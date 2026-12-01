@@ -1,77 +1,264 @@
-name: Continuous Integration
+name: CI
+
+# The checks a branch must pass before it merges into Mycroft_post_election_branch, the branch
+# that gets deployed (PLAN.md section 7). `main` keeps the same checks.
+#
+# For a pull request GitHub checks out the merge of the branch into the current base, so every
+# job tests the code as it would be after merging, not the branch alone.
+#
+# "CI passed" at the bottom is the one check to require in the branch's protection rule. It fails
+# when any job fails; a job skipped because the pull request cannot affect it counts as passed.
 
 on:
   pull_request:
-    branches: [main, develop]
+    branches: [Mycroft_post_election_branch, main]
   push:
-    branches: [main, develop]
+    branches: [Mycroft_post_election_branch, main]
+  merge_group:
+  workflow_dispatch:
+
+# A new push to a pull request replaces the run in progress. Runs on the branch itself finish.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    # Naming bash turns on `pipefail`, so a failing command in a pipe fails the step.
+    shell: bash
+
+env:
+  # The Dockerfiles build on node:20-alpine.
+  NODE_VERSION: ${{ vars.NODE_VERSION || '20' }}
 
 jobs:
-  backend-ci:
-    name: Backend – type-check & build
+  # ---------------------------------------------------------------------------------------------
+  changes:
+    name: Detect changes
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.areas.outputs.backend }}
+      web: ${{ steps.areas.outputs.web }}
+      admin: ${{ steps.areas.outputs.admin }}
+      e2e: ${{ steps.areas.outputs.e2e }}
+      backup: ${{ steps.areas.outputs.backup }}
+      audit: ${{ steps.areas.outputs.audit }}
+      images: ${{ steps.areas.outputs.images }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The merge commit and its two parents: enough to list what the pull request changes.
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: List the areas this change touches
+        id: areas
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: .github/scripts/changed-areas.sh "$EVENT_NAME"
+
+  # ---------------------------------------------------------------------------------------------
+  repository:
+    name: Repository checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ACTIONLINT_VERSION: 1.7.12
+      ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Full history: the secret scan reads every commit the pull request adds.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Conflict markers, case collisions, forbidden and oversized files
+        run: .github/scripts/check-repo-hygiene.sh
+
+      - name: Migration history is only added to
+        # Compares with the base branch, so it needs a pull request's merge commit.
+        if: github.event_name == 'pull_request'
+        run: .github/scripts/check-migrations.sh
+
+      - name: Lint the workflows and their shell scripts
+        run: |
+          curl -fsSL -o actionlint.tar.gz "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          echo "${ACTIONLINT_SHA256}  actionlint.tar.gz" | sha256sum --check
+          tar -xzf actionlint.tar.gz -C "$RUNNER_TEMP" actionlint
+          rm actionlint.tar.gz
+          # actionlint runs shellcheck on every `run:` block.
+          "$RUNNER_TEMP/actionlint" -color
+          shellcheck .github/scripts/*.sh
+          for script in .github/scripts/*.mjs; do node --check "$script"; done
+
+      - name: docker-compose.yml is valid
+        run: |
+          # The backend service reads backend/.env, which is never committed.
+          cp backend/.env.example backend/.env
+          trap 'rm -f backend/.env' EXIT
+          docker compose config --quiet
+
+      - name: No secrets in the files or in the new commits
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          curl -fsSL -o gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum --check
+          tar -xzf gitleaks.tar.gz -C "$RUNNER_TEMP" gitleaks
+          rm gitleaks.tar.gz
+          gitleaks() { "$RUNNER_TEMP/gitleaks" "$@" --config .gitleaks.toml --redact --no-banner; }
+
+          # The tracked files as they would be after merging.
+          mkdir "$RUNNER_TEMP/tree"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/tree"
+          gitleaks dir "$RUNNER_TEMP/tree"
+
+          # Every commit being added, so a secret committed and then deleted is still caught:
+          # it stays in the history, and this repository is public.
+          range=""
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            range='HEAD^1..HEAD^2'
+          elif [[ "$EVENT_NAME" == "push" && -n "$PUSH_BEFORE" && ! "$PUSH_BEFORE" =~ ^0+$ ]] && git cat-file -e "$PUSH_BEFORE^{commit}" 2> /dev/null; then
+            range="$PUSH_BEFORE..HEAD"
+          fi
+          if [[ -n "$range" ]]; then
+            gitleaks git . --log-opts="$range"
+          else
+            echo "No commit range to scan for this event."
+          fi
+
+  # ---------------------------------------------------------------------------------------------
+  backend:
+    name: Backend (types, migrations, tests on Postgres, build)
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
+        shell: bash
         working-directory: backend
+    services:
+      postgres:
+        # Railway's Postgres is version 18 (ops/db-backup/Dockerfile).
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ci_main
+      POLLS_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ci_polls
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
         with:
-          node-version: ${{ vars.NODE_VERSION || '20' }}
-          cache: 'npm'
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
           cache-dependency-path: backend/package-lock.json
 
       - name: Install dependencies
+        # Fails when package-lock.json does not match package.json.
         run: npm ci
 
       - name: Generate Prisma clients
-        # Both the main client and the polls database's (prisma/polls).
+        # The main client and the polls database's (prisma/polls).
         run: npm run prisma:generate
 
       - name: Validate Prisma schemas
-        run: npx prisma validate && npx prisma validate --schema prisma/polls/schema.prisma
-        env:
-          DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
-          POLLS_DATABASE_URL: postgresql://ci:ci@localhost:5432/ci_polls
+        run: |
+          npx prisma validate
+          npx prisma validate --schema prisma/polls/schema.prisma
 
       - name: Type-check
         run: npm run typecheck
 
-      - name: Unit tests
-        run: npm test
+      - name: Every test file is run by npm test
+        run: node ../.github/scripts/check-backend-test-list.mjs
+
+      - name: Apply every migration to empty databases
+        # The command Railway runs before each deploy (railway.toml, preDeployCommand). Prisma
+        # creates both databases. A migration that only works on top of existing data fails here.
+        run: npm run prisma:deploy
+
+      - name: Schemas match their migrations
+        # A model changed in schema.prisma without a migration would type-check, pass unit tests
+        # and then fail in production, where only migrations change the database.
+        run: |
+          check() {
+            local status=0
+            npx prisma migrate diff --from-url "$1" --to-schema-datamodel "$2" --exit-code || status=$?
+            if [[ "$status" -eq 2 ]]; then
+              echo "::error file=backend/$2::$2 differs from the database its migrations build. Add a migration (npm run $3)."
+            fi
+            return "$status"
+          }
+          check "$DATABASE_URL" prisma/schema.prisma prisma:migrate
+          check "$POLLS_DATABASE_URL" prisma/polls/schema.prisma prisma:migrate:polls
+
+      - name: Load the fictional results fixture
+        run: npx prisma db execute --file prisma/fixtures/day0-provider-neutral.mock.sql --url "$DATABASE_URL"
+
+      - name: Tests, including the database tests
         env:
-          # env.ts requires DATABASE_URL at import; unit tests never connect.
-          # Database tests stay skipped because TEST_DATABASE_URL is unset.
-          DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+          # Without these two, every database test is skipped (42 of 268 when this was written).
+          TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ci_main
+          TEST_POLLS_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ci_polls
+        run: |
+          npm test 2>&1 | tee "$RUNNER_TEMP/backend-tests.log"
+          # The summary line is "# skipped N" (TAP, Node 20) or "ℹ skipped N" (Node 22 and later).
+          skipped="$(grep -E '^(#|ℹ) skipped [0-9]+$' "$RUNNER_TEMP/backend-tests.log" | tail -n 1 | grep -oE '[0-9]+$' || true)"
+          if [[ "$skipped" != "0" ]]; then
+            echo "::error::${skipped:-An unknown number of} backend tests were skipped. CI has both databases, so none should be: a skipped test checks nothing."
+            exit 1
+          fi
 
       - name: Build
         run: npm run build
 
-  frontend-ci:
-    name: Frontend – lint & build
+  # ---------------------------------------------------------------------------------------------
+  web:
+    name: Web app (lint, types, tests, build, bundle)
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
+    timeout-minutes: 15
     defaults:
       run:
+        shell: bash
         working-directory: CODE
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
         with:
-          node-version: ${{ vars.NODE_VERSION || '20' }}
-          cache: 'npm'
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
           cache-dependency-path: CODE/package-lock.json
 
       - name: Install dependencies
         run: npm ci
 
       - name: Dockerfile build args
-        # Every VITE_* name read in src needs an ARG in CODE/Dockerfile.
+        # Every VITE_* name read in src needs an ARG in CODE/Dockerfile, or Railway's value never reaches the build.
         run: npm run check:build-args
 
       - name: Lint
@@ -80,27 +267,35 @@ jobs:
       - name: Type-check
         run: npm run typecheck
 
-      - name: Test
+      - name: Unit tests
         run: npm test
 
       - name: Build
         run: npm run build
 
-  admin-ci:
-    name: Admin Dashboard – build
+      - name: Bundle holds no secrets and loads its own files
+        run: node ../.github/scripts/check-web-bundle.mjs .
+
+  # ---------------------------------------------------------------------------------------------
+  admin:
+    name: Admin dashboard (types, build, bundle)
+    needs: changes
+    if: needs.changes.outputs.admin == 'true'
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
+    timeout-minutes: 10
     defaults:
       run:
+        shell: bash
         working-directory: admin-dashboard
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
         with:
-          node-version: ${{ vars.NODE_VERSION || '20' }}
-          cache: 'npm'
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
           cache-dependency-path: admin-dashboard/package-lock.json
 
       - name: Install dependencies
@@ -111,3 +306,264 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: Bundle holds no secrets and loads its own files
+        run: node ../.github/scripts/check-web-bundle.mjs .
+
+  # ---------------------------------------------------------------------------------------------
+  e2e:
+    name: Smoke tests (built API and web app in a browser)
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        # Railway's Postgres is version 18 (ops/db-backup/Dockerfile).
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ci_main
+      POLLS_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ci_polls
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            CODE/package-lock.json
+            e2e/package-lock.json
+
+      - name: Build the API and prepare its databases
+        working-directory: backend
+        run: |
+          npm ci
+          npm run build
+          npm run prisma:deploy
+          npx prisma db execute --file prisma/fixtures/day0-provider-neutral.mock.sql --url "$DATABASE_URL"
+
+      - name: Build the web app with every screen switched on
+        working-directory: CODE
+        env:
+          # Must match e2e/env.ts: Vite inlines the API address.
+          VITE_API_URL: http://127.0.0.1:3001
+          # Whitehall (still /war-room in the code) and the news page are off unless set.
+          VITE_FEATURE_WAR_ROOM: 'true'
+          VITE_FEATURE_NEWS: 'true'
+          VITE_FEATURE_ELECTION_DASHBOARD: 'true'
+          VITE_RESULTS_PROVIDER_MOCK_ENABLED: 'true'
+        run: |
+          npm ci
+          npm run build
+
+      - name: Install the test runner and its browser
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Type-check the tests
+        working-directory: e2e
+        run: npm run typecheck
+
+      - name: Run the smoke tests
+        working-directory: e2e
+        run: npm test
+
+      - name: Keep the report, traces and screenshots of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: smoke-test-report
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------------------------
+  images:
+    name: Docker image (${{ matrix.image }})
+    needs: changes
+    if: needs.changes.outputs.images != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.changes.outputs.images) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build the image
+        uses: docker/build-push-action@v7
+        with:
+          context: ./${{ matrix.image }}
+          tags: mycroft-ci:${{ github.sha }}
+          load: true
+          push: false
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+      - name: The API container starts and answers its liveness check
+        if: matrix.image == 'backend'
+        env:
+          IMAGE: mycroft-ci:${{ github.sha }}
+        run: |
+          # No database: liveness must not need one, so a deploy can tell a running process from a ready one.
+          docker run -d --name api-smoke \
+            -e DATABASE_URL="postgresql://dummy:dummy@localhost:5432/dummy" \
+            -e NODE_ENV="production" \
+            -e RESEARCHER_JWT_SECRET="ci-only-researcher-secret-0123456789abcdef" \
+            -p 3001:3001 \
+            "$IMAGE"
+
+          # The container runs `prisma generate` before the server starts, so poll for up to 60 seconds.
+          code=000
+          for _ in $(seq 1 30); do
+            code="$(curl -s -m 5 -o /dev/null -w '%{http_code}' http://localhost:3001/api/health/live || true)"
+            [[ "$code" == "200" ]] && break
+            sleep 2
+          done
+          ready="$(curl -s -m 20 -o /dev/null -w '%{http_code}' http://localhost:3001/api/health/ready || true)"
+          echo "liveness: HTTP $code, readiness without a database: HTTP $ready"
+
+          if [[ "$code" != "200" || "$ready" != "503" ]]; then
+            docker logs api-smoke || true
+            echo "::error::Expected liveness 200 and readiness 503 (no database), got $code and $ready."
+            exit 1
+          fi
+          docker rm -f api-smoke > /dev/null
+
+      - name: nginx serves the app as Railway runs it
+        if: matrix.image != 'backend'
+        env:
+          IMAGE: mycroft-ci:${{ github.sha }}
+          KIND: ${{ matrix.image == 'CODE' && 'public' || 'admin' }}
+        run: .github/scripts/smoke-web-image.sh "$IMAGE" "$KIND"
+
+  # ---------------------------------------------------------------------------------------------
+  backup:
+    name: Database backup (dump, restore, compare)
+    needs: changes
+    if: needs.changes.outputs.backup == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        # Railway's Postgres is version 18 (ops/db-backup/Dockerfile).
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ci_main
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Build a database from the migrations and the fixture
+        working-directory: backend
+        run: |
+          npm ci
+          npx prisma migrate deploy
+          npx prisma db execute --file prisma/fixtures/day0-provider-neutral.mock.sql --url "$DATABASE_URL"
+
+      - name: Build the backup image
+        run: docker build --tag db-backup:ci ops/db-backup
+
+      - name: Back the database up and prove the dump restores
+        # ops/db-backup/backup.sh dumps the database, restores the dump into a throwaway Postgres
+        # and compares every table's row count. A migration that pg_dump or pg_restore cannot
+        # handle fails here, before the nightly backup of the real database would.
+        run: |
+          docker run --rm --network host \
+            -e DATABASE_URL="$DATABASE_URL" \
+            -e BACKUP_SKIP_UPLOAD=true \
+            db-backup:ci
+
+  # ---------------------------------------------------------------------------------------------
+  audit:
+    name: Dependencies (${{ matrix.package }})
+    needs: changes
+    if: needs.changes.outputs.audit == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [backend, CODE, admin-dashboard, e2e]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+
+      - name: No new high or critical advisories
+        env:
+          PACKAGE: ${{ matrix.package }}
+          # A pull request's merge commit has the base branch as its first parent.
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+        run: node .github/scripts/check-new-vulnerabilities.mjs "$PACKAGE" ${BASE:+"$BASE"}
+
+  # ---------------------------------------------------------------------------------------------
+  ci-passed:
+    name: CI passed
+    # Runs even when a job above failed or was skipped, so this check always reports.
+    if: always()
+    needs: [changes, repository, backend, web, admin, e2e, images, backup, audit]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job succeeded or was skipped
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.value.result)\t\(.key)"'
+          failed="$(echo "$RESULTS" | jq -r '[to_entries[] | select(.value.result != "success" and .value.result != "skipped") | .key] | join(", ")')"
+          if [[ -n "$failed" ]]; then
+            echo "::error::These jobs did not pass: $failed"
+            exit 1
+          fi
+          # `changes` decides what the others may skip, so it must have run.
+          if [[ "$(echo "$RESULTS" | jq -r '.changes.result')" != "success" ]]; then
+            echo "::error::Change detection did not run."
+            exit 1
+          fi

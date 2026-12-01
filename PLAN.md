@@ -42,7 +42,12 @@ This is the single planning document for the repo. It replaces all earlier plans
   It has no `admin`, Redis, workers, cron services, raw-payload bucket or `staging` environment yet.
 - **The Nov 3 record and the #136 lock** are known to be in the legacy `Testing_database`. It isn't confirmed that they were restored into Mycroft's `Postgres`; check this before F-10.
 - **Not stored yet:** price ticks (only hourly snapshots exist) and the daily signal archive. Both are lost every day they don't run.
-- **CI** (`ci.yml`) runs only on `main` and `develop`, not on PRs into `Mycroft_post_election_branch`.
+- **CI** (`ci.yml`, rewritten Nov 30) runs on every PR into `Mycroft_post_election_branch`, on the merge of the PR into the branch:
+  - backend types, every migration applied to empty Postgres 18 databases, a schema drift check, and all tests including the database tests (they used to be skipped)
+  - web app and admin lint, types, tests, build, and a scan of the bundles for secrets
+  - browser smoke tests of the built API and web app together (`e2e/`), with every outside provider unreachable
+  - the three Docker images, built and started; the backup's dump-and-restore check; a secret scan of the new commits; new high or critical dependency advisories
+  - A PR runs only the jobs its files can affect. One check, **CI passed**, reports the result. It still has to be made a required check in the branch's protection rule on GitHub.
 - **Security:** the anonymous Gemini chat is still an open LLM proxy (M4), and the researcher login has no lockout (M5).
 
 ### 0.4 Whitehall features, in order
@@ -128,7 +133,6 @@ Rules between TypeScript and Python are in the tech stack review, section 8.3:
   - which ratings and models go into the archive
   - the scorecard's cut-off time
   - adding a `staging` environment
-  - running CI on PRs into `Mycroft_post_election_branch`
   - removing the Gemini chat
   - when the code's `war-room` names change
 
@@ -1391,6 +1395,11 @@ If no provider is licensed in time, the site links to official state results and
 
 - **All work merges into `Mycroft_post_election_branch`.** *Changed Nov 13: it is now the main branch for the Mycroft post-election product and the one that gets deployed, replacing `2026Midterm_intel_v2`.* Branch from it, open every PR against it (never `main` or `2026Midterm_intel_v2`), and merge it into your branch to resolve conflicts.
 - **Verify before merging.** In `CODE/`, run `npm run lint -- --max-warnings 0 && npm run typecheck && npm run check:build-args && npm run build`. In `backend/`, run `npm run typecheck && npm run build && npm run test:results`.
+  - **CI passed** must be green on the PR (`.github/workflows/ci.yml`; section 0.3 lists what it runs). The scripts it uses are in `.github/scripts/` and run locally too.
+  - The database tests need `TEST_DATABASE_URL` and `TEST_POLLS_DATABASE_URL`; CI sets both and fails if any test is skipped.
+  - A new backend test file must be added to `test:results` in `backend/package.json`, or CI fails.
+  - Never edit or delete a migration that is on the branch; add a new one with a later timestamp. CI fails otherwise.
+  - The browser smoke tests are in `e2e/`; `e2e/playwright.config.ts` says how to run them locally. A new screen gets a line in `e2e/tests/pages.spec.ts`.
 - **Feature flags** gate every new module. `VITE_*` flags need a rebuild of `web`, and each one needs an `ARG` line in `CODE/Dockerfile` or its Railway value never reaches the build.
 - **No secrets in frontend bundles.** All keys live in Railway service variables.
 - **Whitehall first.** Until Whitehall ships, only work on Whitehall's features (section 0.4) and the platform work they need. Don't start work for another Mycroft app.
