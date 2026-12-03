@@ -113,6 +113,8 @@ The feature IDs match the Spec Kit inputs (`06-features.md`). Each feature becom
 | Later, for Whitehall | Share images (#198); PostGIS geometry and PMTiles for the redistricting tracker (#162) | Spring 2027 |
 | Deferred with the suite | Better Auth accounts and API keys, OpenAPI clients, hub server rendering, the MCP server, DuckDB ask the data, the `shared` package | After Whitehall ships |
 
+The phase-by-phase breakdown, with tasks, diagrams and "done when" tests for each phase, is in `Phase_dev.md` (Dec 3). Its numbering covers features too, so its Phase 4 is Phase 2 in the table above.
+
 Rules between TypeScript and Python are in the tech stack review, section 8.3:
 - Prisma migrations are the only schema changes.
 - Python writes only `model_*` tables.
