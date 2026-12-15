@@ -217,7 +217,7 @@ Differentiators:
   - **API:** `GET /api/indicators?state=CA` adds that state's series; `supported: false` for Puerto Rico.
   - **Strip:** with a state selected, 5 state tiles replace the national ones and the U.S.-only tiles are hidden; the U.S. figure is in each tooltip.
   - **Dialog:** 1Y / 2Y / 5Y history, with the U.S. on the same axis (rates, growth, home prices) or on a second chart (jobs, claims).
-- Kalshi odds map (Oct 22): a "Market odds" mode next to "2026 races | Past results" on the map, with a U.S. Senate / U.S. House picker (`?mode=odds&ooffice=house`). Plan: `docs/plans/kalshi-odds-map.md`.
+- Kalshi odds map (Oct 22): a "Market odds" mode next to "2026 races | Past results" on the map, with a U.S. Senate / U.S. House picker (`?mode=odds&ooffice=house`). Plan: `docs/archive/plans/kalshi-odds-map.md`.
   - **Colours:** each Senate state or House district takes the colour of the outcome its live Kalshi market prices highest, from pale (under 60%) to saturated (90% and up), as on Kalshi's own maps. Independents have their own hue.
   - **Never 50/50:** no 2026 race, no open market, and no price yet each get their own grey; a tie at the top is gold.
   - **Flips:** hatching marks a race led by a different party than the member holding the seat today. A vacant seat is compared with its last holder, and an independent holder counts as neither party. Redistricted seats are never hatched.
@@ -382,7 +382,7 @@ Shared requirements for all of these:
 - **Indexes, each with a published methodology:** a polarization index (DW-NOMINATE gap, party-line votes, affective polarization, split-ticket districts) and a democratic-institutions tracker (V-Dem, Freedom House, Bright Line Watch).
 - **Phase 2: Elections Monitor.** 2027 governor races, the 2028 primaries, and a global calendar of major foreign elections. We are not expanding into general geopolitics.
 - **War Room frontend (now Whitehall).** A redesign of the monitor as an operations dashboard (Command, Race dossier, Election night, and Signals screens). It is built at `/war-room` behind `VITE_FEATURE_WAR_ROOM` (off by default) and becomes the home page only after the election. Tipping-point panels stay "Coming soon" until the simulation exists. Plan: `docs/plans/war-room-frontend.md`.
-- **Analyst workbench mockups (Nov 13).** A lighter, analyst-facing alternative to the War Room look, with five screens in light and dark themes: Desk, Race file, Swing explorer, Signal scorecard, and Notebook. Static exports, screenshots and the design tokens are in `docs/prototypes/analyst-workbench/`. They are design references only and change nothing in `CODE/`.
+- **Analyst workbench mockups (Nov 13).** A lighter, analyst-facing alternative to the War Room look, with five screens in light and dark themes: Desk, Race file, Swing explorer, Signal scorecard, and Notebook. Static exports, screenshots and the design tokens are in `docs/archive/prototypes/analyst-workbench/`. They are design references only and change nothing in `CODE/`.
 - **Business model:** core voter information stays free. Institutional embeds and research exports come only after we validate partner demand. We will never monetize vote intentions or reading profiles.
 
 ### 4.5 Demographics (ACS 5-year)

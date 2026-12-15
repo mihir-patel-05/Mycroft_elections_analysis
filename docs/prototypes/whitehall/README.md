@@ -27,7 +27,7 @@ Whitehall is drawn as professional analyst software: a dense tool surface built 
 - **Charts** are stepped lines that hold until the next stored snapshot, with gaps left as gaps. Market prices are unjoined hourly marks, never a line.
 - **Maps are one real map** (F-17): actual state, district and county shapes that pan and zoom, with the War Room map's seven layers and three geographies. The tile maps are gone. See "The map" below.
 
-It shares no tokens, typefaces, shell or screen layouts with `../analyst-workbench/` (IBM Plex, indigo accent, left sidebar, white cards on grey) or `../dashboard-mockups/`.
+It shares no tokens, typefaces, shell or screen layouts with `../../archive/prototypes/analyst-workbench/` (IBM Plex, indigo accent, left sidebar, white cards on grey) or `../../archive/prototypes/dashboard-mockups/`.
 
 ## Screens
 

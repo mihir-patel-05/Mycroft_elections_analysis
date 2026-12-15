@@ -49,7 +49,7 @@ The diagrams are written in Mermaid. GitHub draws them when you open this file t
 
 ## 2. What we're building: the requirements
 
-Sources: PLAN.md §1 and §4.13 to §5.6, all 58 issues labelled `war-room-2.0` (#136 to #198), `docs/plans/lock-2026-record.md`, `docs/plans/civicapi-results.md` and `SECURITY_REVIEW.md`.
+Sources: PLAN.md §1 and §4.13 to §5.6, all 58 issues labelled `war-room-2.0` (#136 to #198), `docs/plans/lock-2026-record.md`, `docs/plans/civicapi-results.md` and `docs/reviews/SECURITY_REVIEW.md`.
 
 ### 2.1 The product in one picture
 
@@ -1044,7 +1044,7 @@ Recommended answers are in bold.
 
 ## 13. Sources
 
-**In this repo:** `PLAN.md` (§1, §4.1 to §4.14, §5, §6, §7), `SECURITY_REVIEW.md` (H1, H2, M3, M9), `docs/plans/lock-2026-record.md`, `docs/plans/civicapi-results.md`, `docs/plans/war-room-frontend.md`, `docs/prototypes/analyst-workbench/README.md`, `backend/package.json`, `CODE/package.json`, `backend/railway.toml`, `backend/src/server.ts`, `docker-compose.yml`, and the GitHub issues labelled `war-room-2.0` (#136 to #198).
+**In this repo:** `PLAN.md` (§1, §4.1 to §4.14, §5, §6, §7), `docs/reviews/SECURITY_REVIEW.md` (H1, H2, M3, M9), `docs/plans/lock-2026-record.md`, `docs/plans/civicapi-results.md`, `docs/plans/war-room-frontend.md`, `docs/archive/prototypes/analyst-workbench/README.md`, `backend/package.json`, `CODE/package.json`, `backend/railway.toml`, `backend/src/server.ts`, `docker-compose.yml`, and the GitHub issues labelled `war-room-2.0` (#136 to #198).
 
 **Railway (checked Nov 16, 2026):**
 - [Pricing plans](https://docs.railway.com/pricing/plans)

@@ -27,7 +27,7 @@ What already exists (no backend work needed):
 ## Commits (each passes `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` in `CODE/`; no push without asking)
 
 ### 0. `docs(plans): Kalshi odds map`
-- Add `docs/plans/kalshi-odds-map.md` (this plan, in the same format as `docs/plans/state-fred-indicators.md`).
+- Add `docs/archive/plans/kalshi-odds-map.md` (this plan, in the same format as `docs/archive/plans/state-fred-indicators.md`).
 
 ### 1. `refactor(map): drive ElectionMap colouring from a generic overlay`
 No behaviour change, so Past results looks the same afterwards.

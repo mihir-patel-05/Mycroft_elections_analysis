@@ -45,7 +45,7 @@ Dates marked *(proposed)* are new in this file and aren't in PLAN.md yet. Every 
   In December the two run side by side as Phases 1 and 2, because the release date (Jan 15) doesn't leave room to do them one after the other.
 - **Nothing is rewritten.** Each phase leaves the site working, and every step can be undone. Option B grows out of today's code. It doesn't replace it.
 - **Whitehall first.** Phases 0 to 5 are Whitehall only. The rest of the suite (Markets, legAI, Money, Referee, Simulator, shared accounts, the public API, the hub) waits for Phase 6.
-- **IDs.** F-nn is a feature in PLAN.md §0.4, and `#nnn` is a GitHub issue. H2, M4 and similar codes are findings in `SECURITY_REVIEW.md`.
+- **IDs.** F-nn is a feature in PLAN.md §0.4, and `#nnn` is a GitHub issue. H2, M4 and similar codes are findings in `docs/reviews/SECURITY_REVIEW.md`.
 
 ---
 
