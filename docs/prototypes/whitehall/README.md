@@ -4,6 +4,8 @@ A new UI prototype for Whitehall's first public release (Jan 15, 2027, post-elec
 
 **Canvas:** [Mycroft Whitehall Prototype](https://claude.ai/artifact/BpiRmn8W1R7f2ChcCv8Sjb). It is private until shared from the page's Share menu.
 
+**Clickable prototype:** [Mycroft Whitehall clickable prototype](https://claude.ai/artifact/VQVbGCmH6z6RQmkmV6CHLz). It is private until shared from the page's Share menu.
+
 The canvas has two pages:
 
 - **Prototype:** the playable app (light), the replay in dark, four phone frames (the result, election night, the race page in dark, a place profile) and the design-system board.
