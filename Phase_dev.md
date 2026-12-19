@@ -1,6 +1,6 @@
 # Mycroft development phases (Option B, Whitehall first)
 
-Written Dec 3, 2026. This file breaks the build of Mycroft into phases using the accepted tech stack, **Option B: TypeScript product, Python models** (`docs/plans/mycroft-tech-stack-options.md`).
+Written Dec 3, 2026. Updated Dec 19, 2026: the War Room dashboard merges into Whitehall (section 4.4). This file breaks the build of Mycroft into phases using the accepted tech stack, **Option B: TypeScript product, Python models** (`docs/plans/mycroft-tech-stack-options.md`).
 
 **How this file fits with the others**
 
@@ -56,9 +56,9 @@ Dates marked *(proposed)* are new in this file and aren't in PLAN.md yet. Every 
 | **0** | Capture and watch | Dec 3 to Dec 11 *(proposed; PLAN.md says Dec 4)* | Start storing the data we can never get back, and see errors and outages | Tick and archive tables in plain Postgres; Sentry, cookieless analytics, uptime checks | F-20, F-50, F-04 |
 | **1** | Upgrade the platform | Dec 7 to Jan 4 | Split the one backend process into services, and move to the upgraded database | `staging`; `api`, `market-feed`, `results-ingestor`, `workers` and `cron-*` services; Redis; Postgres with TimescaleDB, PostGIS and pgvector; hypertables; nightly CSV and Parquet exports; cache headers | None directly. It enables F-03 and F-15 |
 | **2** | Build Whitehall's core screens | Dec 7 to Jan 4, alongside Phase 1 | Build the screens the release needs | None. It uses the TypeScript stack | F-13, #137, #138, F-17, F-10, F-16, F-11, F-12 |
-| **3** | Whitehall's public release | Jan 4 to Jan 15, 2027 | Ship Whitehall to the public | Cloudflare in front of the domain | F-15, F-03, F-07, F-05, F-09 |
+| **3** | Whitehall's public release | Jan 4 to Jan 15, 2027 | Ship Whitehall to the public | Cloudflare in front of the domain | F-15, F-03, F-07, F-05, F-09, the War Room merge (section 4.4) |
 | **4** | The Python model layer | Jan 18 to Feb 26, 2027 | Add Python for statistics and ship the first model | The `models/` folder, `model_runs`, the TypeScript–Python contract | F-60, F-14 |
-| **5** | Whitehall after the release | March to June 2027 | Work through Whitehall's backlog | Share images, PostGIS shapes, PMTiles, more Python models | #198, #177, #162, #179, the 2028 map, and more |
+| **5** | Whitehall after the release | March to June 2027 | Work through Whitehall's backlog | Share images, PostGIS shapes, PMTiles, more Python models | #198, #177, #162, #179, the 2028 map, finishing the War Room merge, and more |
 | **6** | The Mycroft suite | After Whitehall ships (no date yet) | Turn Whitehall's platform into a suite | Better Auth, API keys, OpenAPI, the Astro hub, the MCP server, DuckDB ask the data | F-01, F-02, F-06, then the other apps |
 
 **How these numbers match PLAN.md §0.5.** PLAN.md numbers only the tech stack work. Here, Phase 0 and Phase 1 match PLAN.md's Phases 0 and 1. PLAN.md's Phase 2 (Python) is **Phase 4 here**. PLAN.md's "Later, for Whitehall" is Phase 5, and "Deferred with the suite" is Phase 6. Phases 2 and 3 here are the feature rows of PLAN.md §0.4.
@@ -86,6 +86,7 @@ gantt
     section 3 Release
     F-15, F-03, F-07, F-05            :p3a, 2027-01-04, 6d
     F-09 release work and Cloudflare  :p3b, 2027-01-06, 5d
+    War Room screens into the shell   :p3d, 2027-01-04, 6d
     Freeze and QA                     :p3c, 2027-01-11, 4d
     Release                           :milestone, m3, 2027-01-15, 0d
     section 4 Python
@@ -94,6 +95,7 @@ gantt
     F-14 special elections            :p4c, 2027-01-25, 21d
     section 5 Later
     Whitehall backlog                 :p5, 2027-03-01, 120d
+    Finish War Room merge, rename     :p5b, 2027-03-01, 30d
 ```
 
 ---
@@ -186,6 +188,36 @@ From PLAN.md §0.4:
   2. *(proposed)* the DOI in F-07 and the margin-shift view in F-16
   3. The scorecard's calibration chart
   4. The swing scatter
+
+### 4.4 The War Room dashboard merges into Whitehall
+
+**Decided Dec 19.** The War Room dashboard, the pre-election app at `/war-room/*` (`CODE/src/features/war-room/`), merges into Whitehall. Whitehall ships as one app, with one shell, one look and one address. The War Room doesn't carry on as a separate dashboard beside it.
+
+- **One app.** Whitehall's new screens (the prototype in `docs/prototypes/whitehall/`) and the War Room's screens share one React app and one tab strip. Whitehall's shell and tokens (`docs/prototypes/whitehall/source/whitehall.css`) replace the War Room's rail, amber accent and IBM Plex type.
+- **Moved, not rebuilt.** Each War Room screen moves over with its data hooks, panels and tests, then takes Whitehall's look. This follows section 1: nothing is rewritten.
+- **Old links keep working.** Each `/war-room/...` path redirects to its Whitehall screen and keeps its query string, which already follows the monitor's URL contract.
+- **Still Whitehall only.** Screens that belong to a later Mycroft app (markets, outside money, the simulator) move over as they are, with no new work, and go to their own app in Phase 6.
+
+**Where each War Room screen goes** *(proposed)*
+
+| War Room screen (rail item) | Path today | Where it goes in Whitehall | Phase |
+|---|---|---|---|
+| Command (CMD) | `/war-room` | The result, Whitehall's home. Its live panels (the seat tally by market leader, the watchlist, movers, the macro ticker, the intel feed) move to the election-night screen | 3 |
+| Map (MAP, PAST) | `/war-room/map` | The Whitehall map (F-17). The intel panel's Brief, Demographics, Economy, Cost of living and News tabs become panes on the place profile | 2 (the map), 3 (the panes) |
+| Race dossier (RACES) | `/war-room/race/:code` | The race page. The dossier's panels (candidates, market, money, profile, race log, terrain) become its panes | 3 |
+| Election night (NIGHT) and Wall (WALL) | `/war-room/night`, `/war-room/wall` | Whitehall's election-night screen, with Wall as its full-screen layout. It shares its parts with the replay (F-10), which shows Nov 3. Its first live use is the 2027 specials (F-14) | 3; used live in 4 |
+| Signals (MKTS, MONEY, ECON) | `/war-room/signals` | A Signals tab beside the scorecard (F-12): live prices, outside spending and the economy. Moves as it is | 3 |
+| Simulator (SIM) | `/war-room/sim`, `/war-room/sim/ec` | Moves as it is, behind its flag, until the Simulator app (Phase 6) | 3 |
+| News (NEWS) | `/war-room/news` | Moves as it is, behind `VITE_FEATURE_NEWS` | 3 |
+| Early vote (EARLY) | `/war-room/early-vote`, and the map's Early vote tab | Hidden in post-election mode (#191). Comes back before the next general election | 5 or later |
+
+**The merge, by phase**
+
+1. **Phase 2:** build Whitehall's new screens in the War Room's app, reusing its map, data hooks and panels. Don't start a second app or copy a War Room component.
+2. **Phase 3, as part of F-09:** Whitehall's shell replaces the War Room rail. Every screen in the table opens from Whitehall's tab strip or find box, and the `/war-room/...` redirects go live. A screen that isn't redrawn yet keeps its layout but uses Whitehall's tokens, so both themes look like one app.
+3. **Phase 5:** redraw the screens that moved over as they were, delete the War Room shell and its styles, then rename the `war-room` code (section 10).
+
+**If the release runs late,** Signals, the simulator and News stay at `/war-room/...` behind `VITE_FEATURE_WAR_ROOM` and move in Phase 5. The shell, the home, the map, the race page and the election-night screen still move for the release.
 
 ---
 
@@ -443,6 +475,8 @@ flowchart LR
     F13["F-13 certification"] --> F12
 ```
 
+**Build inside the War Room's app** (section 4.4). Each screen above goes into the same app as the War Room and reuses its map, data hooks and panels. In Phase 3 the race page and the place profile also take over the War Room dossier's panels and the map's intel panel, so leave room for those panes.
+
 ### 7.2 Done when
 
 - [ ] Each feature has a spec in `specs/NNN-name/`, merged code behind its flag, and a line in `e2e/tests/pages.spec.ts`.
@@ -466,6 +500,7 @@ flowchart LR
 | **F-07** Dataset versions, DOI and changelog | Each dataset release gets a version, a DOI and a "cite this" line. A changelog lists every revised number. The DOI may be cut (section 4.3) | Jan 6 to 8 |
 | **F-05** Trust pages (#194, #195) | Privacy, terms, attribution, and "report a data error" with no account needed. New `data_error_reports` and `corrections` tables | Jan 6 to 8 |
 | **F-09** Release work | Post-election mode (#191); the research rail (#142); the Whitehall name, page metadata and domain (#192); production checks (#145); updates sign-up (#196) | Jan 6 to 11 |
+| **War Room merge** (section 4.4) | Whitehall's shell replaces the War Room rail; each War Room screen opens from Whitehall's tab strip; `/war-room/...` links redirect with their query string | Jan 4 to 9 *(proposed)* |
 | **Cloudflare** | Point the domain's DNS through Cloudflare. Cache public GETs by their `Cache-Control` headers. Set SSL to "Full (strict)" | Once the domain is chosen; no later than Jan 8 |
 | **Security re-check** (#197) | Re-check the Oct 29 security review, including M4 (the Gemini chat) and M5 (login lockout) | Jan 8 to 11 |
 | **Code freeze** (#146) | From Monday Jan 11, only fixes merge | Jan 11 |
@@ -495,6 +530,7 @@ flowchart LR
 - [ ] Sentry shows no new errors and the uptime checks stay green for 48 hours after the release.
 - [ ] The security re-check (#197) has no open high or medium findings, or each remaining one is accepted in writing.
 - [ ] `/data` offers every listed dataset as CSV and Parquet, each with its version.
+- [ ] Every War Room screen opens inside Whitehall's shell, apart from any left at `/war-room/...` under the fallback in section 4.4, and an old `/war-room/...` link lands on the matching Whitehall screen.
 
 ---
 
@@ -577,7 +613,11 @@ sequenceDiagram
 
 **Not before Phase 6:** anything that needs accounts or the public API, because they're part of the suite.
 
-**Rename the code** *(proposed)*. Change the code's `war-room` names (folders, routes, flags) early in Phase 5, once the release is stable. A rename during December's two tracks would cause merge conflicts in every open branch.
+**Finish the War Room merge, then rename the code** *(proposed)*. Early in Phase 5, once the release is stable:
+
+1. Redraw the War Room screens that moved over as they were (section 4.4) in Whitehall's look, and move any the fallback left at `/war-room/...`.
+2. Delete the War Room shell and its styles.
+3. Change the code's `war-room` names (folders, routes, flags). A rename during December's two tracks would cause merge conflicts in every open branch.
 
 **Done when** the release plan for each item is met. Phase 5 doesn't end on a date; it hands over to Phase 6 when Whitehall is declared shipped.
 
@@ -599,6 +639,8 @@ sequenceDiagram
 | — | **Ask the data** | **DuckDB** over the public Parquet exports, with read-only checks and limits (#165), then the query builder (#154). It never touches the production database |
 | 4 | **Markets** | In its own repo, with the `shared` UI package (F-21 to F-23) |
 | 5 | **legAI**, then the rest | legAI moved onto the core API (F-30 to F-32); then Money (F-40 to F-42), Referee (F-51, F-52), Simulator (F-61, F-62) and the voter guide (F-70) |
+
+**War Room screens that move on.** The markets, outside money and simulator screens that Whitehall carries from the War Room (section 4.4) move to Markets, Money and Simulator when those apps are built.
 
 ### 11.1 The target architecture (the end of Phase 6)
 
@@ -649,6 +691,7 @@ flowchart TB
     SCALE --> REL
     F03 --> REL
     F10 --> REL
+    WRM["War Room merge:<br/>shell and redirects (4.4)"] --> REL
     REL --> PYL["Python layer (4.1)"]
     PYL --> F60["F-60 seats"]
     PYL --> S177
@@ -689,6 +732,7 @@ Recommended answers are in **bold**.
 | 7 | The domain | **Dec 18** *(proposed)* | Cloudflare, F-09 | Choose early: DNS, SSL and Cloudflare need a few days of slack |
 | 8 | Where DOIs are registered | Jan 4 | F-07 | **Zenodo**, as proposed; if it isn't set up, cut the DOI first |
 | 9 | When the code's `war-room` names change | Jan 18 | Nothing before the release | **After the release, early in Phase 5** |
+| 10 | Which War Room screens move into Whitehall for the release, and which move as they are (section 4.4) | Jan 4 | F-09 | **All of them under Whitehall's shell; Signals, the simulator and News as they are; Early vote hidden until the next general election** |
 
 ---
 
@@ -704,6 +748,7 @@ Recommended answers are in **bold**.
 | **Cloudflare drops the live price stream** | 3 | Send an SSE heartbeat at least every 30 seconds, and bypass the cache on the stream's path |
 | **Tick storage grows faster than planned** | 0 to 1 | Check size weekly. Compress after 7 days. Alert past 70% of the volume |
 | **Two languages slow things down** | 4 | Python only for models. One CI pipeline. The contract test catches drift between the two sides |
+| **The War Room merge adds work to a tight release** | 2, 3 | In Phase 3, move screens and switch tokens only; redraw in Phase 5. Keep each screen's tests passing as it moves. Use the fallback in section 4.4 |
 | **Spec inputs fall out of step with the prototype** | 2 | Update F-11's spec input (any two elections, 2018 to 2026) before running `/speckit-specify` |
 
 ---

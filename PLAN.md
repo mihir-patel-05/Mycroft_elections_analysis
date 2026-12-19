@@ -1,6 +1,6 @@
 # Mycroft: plan, product ideas, and tech stack (Whitehall first)
 
-Last updated: November 26, 2026
+Last updated: December 19, 2026
 Election day: Tuesday, November 3, 2026
 
 This is the single planning document for the repo. It replaces all earlier plans, day reports, PRDs, and deployment guides. Those plans covered AWS, Supabase, and Vercel. **Everything now runs on Railway, in the "Mycroft" project.**
@@ -30,6 +30,7 @@ This is the single planning document for the repo. It replaces all earlier plans
 | Tech stack | **Option B** from `docs/plans/mycroft-tech-stack-options.md`: TypeScript product, Python models; Postgres with TimescaleDB, PostGIS and pgvector; Cloudflare in front; stay on Railway. Only the parts Whitehall uses are built now (0.5) |
 | Hosting | The Railway project **"Mycroft"** is primary. "attractive-victory" (Testing, main-prod) and "impartial-expression" (landing page) are legacy, to retire once their data is confirmed in Mycroft |
 | Business model | Free now, paid later. All of Whitehall is free; paid tiers come only with the suite and only after partner demand is validated. We never monetize vote intentions or reading profiles |
+| War Room dashboard (Dec 19) | Merged into Whitehall. The pre-election dashboard at `/war-room/*` doesn't stay a separate app: its screens move into Whitehall's app and shell, and old `/war-room/...` links redirect. Where each screen goes and in which phase: `Phase_dev.md` section 4.4 |
 
 ### 0.3 Where we are (checked Nov 26)
 
@@ -69,7 +70,7 @@ The feature IDs match the Spec Kit inputs (`06-features.md`). Each feature becom
 | 11 | F-03 | `/data` page: downloads and methodology | #144 | P1 | Early January |
 | 12 | F-07 | Dataset versions, DOI and changelog | No issue yet | P1 | Early January |
 | 13 | F-05 | Trust pages: privacy, terms, attribution, "report a data error" | #194, #195 | P1 | Early January |
-| 14 | F-09 | **Whitehall public release:** post-election mode, research rail, the Whitehall name, domain, production on Railway, security re-check, freeze and QA | #145, #142, #191, #192, #197, #146, #196 | P1 | **Jan 15, 2027** |
+| 14 | F-09 | **Whitehall public release:** post-election mode, research rail, the War Room's screens moved into Whitehall's shell (`Phase_dev.md` section 4.4), the Whitehall name, domain, production on Railway, security re-check, freeze and QA | #145, #142, #191, #192, #197, #146, #196 | P1 | **Jan 15, 2027** |
 | 15 | F-14 | Special elections tracker | #176 | P2 | Before the first 2027 special it covers |
 | 16 | F-60 | Monte Carlo seats and tipping points (the first Python model) | #150 | P2 | January to February 2027 |
 | 17 | — | Whitehall backlog: share links #198, "what's still out" #177, redistricting tracker #162, "as of" #179, the 2028 map #148 and #161, then #158, #172, #184, #147, #170, #169 and #171, #174 | — | P2–P3 | Spring 2027 on |
