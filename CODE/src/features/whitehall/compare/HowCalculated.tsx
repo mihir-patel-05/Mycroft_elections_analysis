@@ -10,7 +10,7 @@ export const HowCalculated = ({ formula }: { formula: string }) => (
         <li><b>The median swing</b> counts every place once, however many people live there.</li>
         <li><b>Different offices</b> can be compared, and the page says so. The candidates differ, so part of the change is about them.</li>
         <li><b>House districts</b> are compared only where the lines are the same in both elections. Compare by county to see across a redraw.</li>
-        <li><b>Unopposed races</b> have no two-sided margin. They are left out and counted.</li>
+        <li><b>Races without both a Democrat and a Republican</b> have no two-sided margin. They are left out and counted.</li>
         <li><b>Changed boundaries:</b> a county whose code doesn’t exist in both years is listed, not compared. Connecticut’s planning regions are the main case.</li>
         <li><b>Change in votes</b> is the percent change in votes cast, not a turnout rate.</li>
         <li><b>Provisional</b> results aren’t certified by the state yet and can still change.</li>

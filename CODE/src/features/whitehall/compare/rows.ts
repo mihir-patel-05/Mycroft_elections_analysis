@@ -13,7 +13,7 @@ export const stateName = (code: string) => (code === "DC" ? "District of Columbi
 export const LEFT_OUT: Record<Exclude<CompareStatus, "compared">, { label: string; why: string; chip: ChipKind }> = {
   redrawn: { label: "Redrawn", why: "district lines were redrawn between the two elections", chip: "hatch" },
   "boundaries-changed": { label: "Boundaries changed", why: "boundaries changed; not comparable", chip: "hatch" },
-  unopposed: { label: "Unopposed", why: "a candidate ran unopposed in one of the two elections", chip: "hatch" },
+  unopposed: { label: "Not two-sided", why: "in one of the two elections, only one of the two major parties ran, or neither did", chip: "hatch" },
   "no-contest": { label: "No race", why: "no race for this office in one of the two years", chip: "plain" },
   "no-result": { label: "No result", why: "the source has no result here", chip: "dash" },
 };

@@ -22,7 +22,7 @@ export function resultLabel({ election, special, stage }: PlaceElection) {
 }
 /** The margin, or the reason there is none. */
 export const resultText = (result: PlaceElection) =>
-  result.status === "unopposed" ? "Unopposed" : result.status === "no-result" || result.margin === null ? "No result" : margin(result.margin);
+  result.status === "unopposed" ? (result.margin === null ? "Unopposed" : "Not two-sided") : result.status === "no-result" || result.margin === null ? "No result" : margin(result.margin);
 export const hasMargin = (result: PlaceElection) => result.status === "ok" && result.margin !== null;
 
 /** Where one election has several results here: the regular race before a special, and a runoff before the round it settled. */
@@ -50,7 +50,7 @@ export type PlaceChange = { swing: number; votesChange: number | null } | { reas
 export function placeChange(data: PlaceData, from: PlaceElection, to: PlaceElection): PlaceChange {
   if (!sameLines(data, from, to)) return { reason: `District lines changed; not comparable. ${data.place.name} covered a different area in ${from.election.year} than in ${to.election.year}.` };
   for (const result of [from, to]) {
-    if (result.status === "unopposed") return { reason: `${resultLabel(result)} was unopposed, so there is no two-sided margin to compare.` };
+    if (result.status === "unopposed") return { reason: `${resultLabel(result)} did not have both a Democrat and a Republican, so there is no two-sided margin to compare.` };
     if (!hasMargin(result)) return { reason: `We have no result here for ${resultLabel(result)}.` };
   }
   return {

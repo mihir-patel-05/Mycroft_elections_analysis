@@ -25,7 +25,7 @@ describe("one place's results", () => {
     const unopposed = result("2024-house", tally(100, 0), { status: "unopposed", margin: null });
     const data = place("PA-03", "district", [now, unopposed, result("2022-house", tally(60, 40))]);
     expect([resultText(unopposed), resultText(result("2024-house", null)), resultText(now)]).toEqual(["Unopposed", "No result", "D+4.0"]);
-    expect(placeChange(data, unopposed, now)).toMatchObject({ reason: expect.stringContaining("unopposed") });
+    expect(placeChange(data, unopposed, now)).toMatchObject({ reason: expect.stringContaining("both a Democrat and a Republican") });
     const chart = historyChart(data, frame);
     expect(chart.undrawn).toEqual([unopposed]);
     expect(chart.joins).toEqual([]);

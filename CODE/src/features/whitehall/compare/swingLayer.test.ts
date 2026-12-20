@@ -30,7 +30,7 @@ describe("the Swing layer", () => {
     expect(view.styles.has("02020")).toBe(false);
     expect(view.fallback.pattern).toBe("none");
     expect(view.legend).toHaveLength(7 + 3);
-    expect(view.legend.slice(7).map((item) => item.label)).toEqual(["Boundaries changed", "Unopposed", "Outside your filters"]);
+    expect(view.legend.slice(7).map((item) => item.label)).toEqual(["Boundaries changed", "Not two-sided", "Outside your filters"]);
     expect(view.notes).toContain("Showing 3 of 4 counties.");
     for (const style of view.styles.values()) expect(view.legend.map((item) => item.style)).toContainEqual(style);
     expect(new Set(view.legend.map((item) => item.label)).size).toBe(view.legend.length);
