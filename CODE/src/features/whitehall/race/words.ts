@@ -139,7 +139,14 @@ export interface Step {
   certified?: boolean;
 }
 
-/** The certification record we hold, in order. Nothing here is guessed: a step with no record is left out. */
+const etDay = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
+/** An entered date is a day, not a moment: "2026-11-24", never a made-up noon. */
+const dayOf = (when: string | null | undefined) => (when ? (/^\d{4}-\d{2}-\d{2}$/.test(when) ? when : etDay.format(new Date(when))) : null);
+
+/**
+ * The certification record we hold, by day. Steps on the same day keep the order they happen in (the last unofficial
+ * count, then certification). Nothing here is guessed: a step with no record is left out.
+ */
 export function certificationSteps(race: LiveRace): Step[] {
   const status = race.finalStatus;
   const record = race.certification;
@@ -148,19 +155,22 @@ export function certificationSteps(race: LiveRace): Step[] {
   else if (status) steps.push({ key: "unofficial", when: status.lastChangedAt, what: "Last change in the count", detail: `${votes(race.totalVotes)} votes` });
   if (race.certified) {
     steps.push({
-      key: "certified", when: certifiedAt(race), what: "Certified by the state", certified: true, sourceUrl: record?.sourceUrl ?? status?.sourceUrl,
-      detail: record?.countsFrom === "STATE" ? "Race totals entered from the state's certified results. County rows stay unofficial." : record ? "The state's certified totals match the count we hold." : undefined,
+      key: "certified", when: dayOf(certifiedAt(race)), what: race.runoff ? "Runoff result certified by the state" : "Certified by the state", certified: true,
+      sourceUrl: race.runoff?.sourceUrl ?? record?.sourceUrl ?? status?.sourceUrl,
+      detail: race.runoff ? "The runoff decided the seat; the first round stays as counted."
+        : record?.countsFrom === "STATE" ? "Race totals entered from the state's certified results. County rows stay unofficial."
+          : record ? "The state's certified totals match the count we hold." : undefined,
     });
-  }
+  } else if (race.runoff) steps.push({ key: "runoff", when: null, what: "Runoff result recorded", sourceUrl: race.runoff.sourceUrl });
   if (status?.status === "RECOUNT" || status?.status === "CONTESTED") {
-    steps.push({ key: "status", when: status.effectiveAt ?? null, what: status.status === "RECOUNT" ? "Recount" : "Result contested", detail: status.notes, sourceUrl: status.sourceUrl });
+    steps.push({ key: "status", when: dayOf(status.effectiveAt), what: status.status === "RECOUNT" ? "Recount" : "Result contested", detail: status.notes, sourceUrl: status.sourceUrl });
   }
-  if (race.runoff) steps.push({ key: "runoff", when: null, what: "Runoff result certified", sourceUrl: race.runoff.sourceUrl });
   if (status?.certificationDeadline) {
-    steps.push({ key: "deadline", when: status.certificationDeadline, what: "The state's deadline to certify", sourceUrl: status.certificationDeadlineSourceUrl });
+    steps.push({ key: "deadline", when: dayOf(status.certificationDeadline), what: "The state's deadline to certify", sourceUrl: status.certificationDeadlineSourceUrl });
   }
-  // Undated steps go last; the rest go by time. A day sorts as its own start.
-  return steps.sort((a, b) => (a.when === null ? 1 : b.when === null ? -1 : a.when.localeCompare(b.when)));
+  // Undated steps go last. Array sort is stable, so steps on the same day keep the order above.
+  const day = (step: Step) => dayOf(step.when);
+  return steps.sort((a, b) => (day(a) === null ? (day(b) === null ? 0 : 1) : day(b) === null ? -1 : day(a)!.localeCompare(day(b)!)));
 }
 
 export interface ChangeRow { candidate: LiveCandidate | null; candidateId: string; before: number | null; after: number; change: number | null }

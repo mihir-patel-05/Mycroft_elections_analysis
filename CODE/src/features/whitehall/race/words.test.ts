@@ -85,3 +85,16 @@ describe("certification", () => {
     expect([signed(12), signed(-3), signed(0)]).toEqual(["+12", "−3", "0"]);
   });
 });
+
+describe("the certification steps", () => {
+  it("shows an entered date as a day and keeps the last unofficial count before certification on the same day", () => {
+    const certified = race([["a", "D", 60], ["b", "R", 40]], {
+      certified: true,
+      finalStatus: { status: "CERTIFIED", label: "", lastChangedAt: "", effectiveAt: "2026-11-24T17:00:00.000Z", certificationDeadline: "2026-12-02" },
+      certification: { certifiedAt: "2026-11-24T17:00:00.000Z", sourceUrl: "https://example.gov", countsFrom: "AS_COUNTED", lastUnofficial: { snapshotId: "s", asOf: "2026-11-24T19:11:00.000Z", totalVotes: 100 }, totalChange: 0, candidates: [] },
+    }, "a");
+    expect(certificationSteps(certified).map((step) => [step.key, step.when])).toEqual([
+      ["unofficial", "2026-11-24T19:11:00.000Z"], ["certified", "2026-11-24"], ["deadline", "2026-12-02"],
+    ]);
+  });
+});

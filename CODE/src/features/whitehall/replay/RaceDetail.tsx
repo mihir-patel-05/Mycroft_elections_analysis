@@ -86,7 +86,8 @@ export function RaceDetail({ index, axis, race, at, prices, priceState, onSeek, 
   const { a, b } = charts;
   const { candidates } = contest;
   const calls = useMemo(() => index.log.filter((entry) => entry.call.code === race.code), [index, race.code]);
-  const callTimes = useMemo(() => calls.map((entry) => entry.at), [calls]);
+  // Two candidates advancing to a runoff are called at the same moment: one mark.
+  const callTimes = useMemo(() => [...new Set(calls.map((entry) => entry.at))], [calls]);
   const onPosition = useMemo(() => (position: number) => onSeek(frameNear(axis, index.night.frames, position)), [axis, index, onSeek]);
   const price = priceAt(own?.prices ?? prices, at);
   const status = STATUS[race.status];

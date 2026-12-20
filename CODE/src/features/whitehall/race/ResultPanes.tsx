@@ -144,7 +144,9 @@ const margin2 = (value: number | null) => (value === null ? DASH : value === 0 ?
 export function ChangePane({ race }: { race: LiveRace }) {
   const change = certifiedChange(race);
   if (!change) return null;
-  const moved = change.margin && change.margin.before !== null ? change.margin.after - change.margin.before : null;
+  // From the margins as shown, so the change always matches the two numbers beside it.
+  const round2 = (value: number) => Math.round(value * 100) / 100;
+  const moved = change.margin && change.margin.before !== null ? round2(round2(change.margin.after) - round2(change.margin.before)) : null;
   return (
     <Pane id="change" title="Unofficial against certified count">
       <div className="stack">
