@@ -6,7 +6,7 @@ import { decisiveRace, personName, presidentResult, raceResult, type AreaResult,
 import { HOUSE_DISTRICT_CODES, SENATE_RACE_CODES } from "@/features/simulator/midterms/races2026";
 import { exposureBand, ordinal, type TariffExposure } from "@/features/war-room/costOfLiving/costOfLiving";
 import type { Geography, Party, PlaceId, RaceCode, SourceNote } from "../api/types";
-import { dateEt, dateTimeEt, PARTY_NAMES, PARTY_PLURALS, percent, points, price } from "../format";
+import { dateTimeEt, PARTY_NAMES, PARTY_PLURALS, percent, points, price } from "../format";
 import { raceOf } from "./places";
 import { toParty, type PriceReading, type RaceReading } from "./races";
 import type { FillToken, LayerView, LegendItem, MapLayerId, PlaceStyle, PlaceText } from "./types";

@@ -63,6 +63,7 @@ One owner per file. A piece that needs a change in another piece's file asks for
 | `specs/006-signal-scorecard/` | F-12 | `CODE/src/features/whitehall/scorecard/`, `screens/ScorecardScreen.tsx` |
 | `specs/007-certification-updates/` | F-13 | `admin-dashboard/`, the certification code and results-finals code in `backend/`, `backend/src/config/env.ts` |
 | `specs/008-election-night-replay/` | F-10 and F-16 | `CODE/src/features/whitehall/replay/`, `screens/ReplayScreen.tsx` |
-| `specs/009-home-and-race-page/` | Home, the race page, post-election mode (#191) | `CODE/src/features/whitehall/home/`, `CODE/src/features/whitehall/race/`, `screens/HomeScreen.tsx`, `screens/RaceScreen.tsx`. Starts after 003 and 004 merge |
+| `specs/009-home/` | Home and post-election mode (#191), and the election-night screen that takes the old home's live panels | `CODE/src/features/whitehall/home/`, `screens/HomeScreen.tsx`, `CODE/src/features/war-room/{command,night,wall}/`. Starts after 003 and 004 merge |
+| `specs/010-race-page/` | The race list and the race page, with the old dossier's panels | `CODE/src/features/whitehall/race/`, `screens/RaceScreen.tsx`, `CODE/src/features/war-room/{dossier,results}/`. Starts after 003 and 004 merge |
 
 `api/types.ts`, `api/client.ts`, `paths.ts`, `format.ts` and `ui/parts.tsx` are shared. They change only on `phase-two`.
