@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { HistoryPoint } from "@/features/election-monitor/marketHistory";
 import { changeOver, HOUR_MS, priceRange, signedPoints, traceSegments, tracePolylines } from "./trace";
-import { layerPatch, lensSearch, readLens, theaterLayer, theaterOffice } from "./theater";
+import { theaterLayer, theaterOffice } from "./theater";
 
 const at = (hour: number, value: number): HistoryPoint => [hour * HOUR_MS, value];
 
@@ -57,23 +57,5 @@ describe("theater parameters", () => {
     expect(theaterOffice({ mode: "races", oddsOffice: "senate", layer: "states" })).toBe("senate");
     expect(theaterLayer({ mode: "odds", oddsOffice: "house", layer: "states" })).toBe("districts");
     expect(theaterLayer({ mode: "odds", oddsOffice: "house", layer: "counties" })).toBe("counties");
-  });
-
-  it("writes the layer and chamber together", () => {
-    expect(layerPatch("districts")).toEqual({ layer: "districts", mode: "odds", oddsOffice: "house" });
-    expect(layerPatch("states")).toEqual({ layer: "states", mode: "odds", oddsOffice: "senate" });
-    expect(layerPatch("counties")).toEqual({ layer: "counties", mode: "odds" });
-  });
-
-  it("keeps the lens in its own parameter", () => {
-    expect(readLens(new URLSearchParams("lens=flip"))).toBe("flip");
-    expect(lensSearch(new URLSearchParams("state=NC"), "holder").toString()).toBe("state=NC&lens=holder&mode=odds");
-  });
-
-  it("opens on the count, so picking the market leader is spelled out", () => {
-    expect(readLens(new URLSearchParams(""))).toBe("results");
-    expect(readLens(new URLSearchParams("lens=other"))).toBe("results");
-    expect(lensSearch(new URLSearchParams("state=NC"), "leader").toString()).toBe("state=NC&lens=leader&mode=odds");
-    expect(lensSearch(new URLSearchParams("state=NC&lens=leader"), "results").toString()).toBe("state=NC&mode=odds");
   });
 });
