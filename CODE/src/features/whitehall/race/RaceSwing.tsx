@@ -6,12 +6,12 @@ import type { PlaceId, RaceCode } from "../api/types";
 import { margin, votes } from "../format";
 import { comparePath, placePath } from "../paths";
 import { WhitehallMap } from "../map/WhitehallMap";
-import { NoData, Pane, ReadState, SourceLine } from "../ui/parts";
+import { NoData, Pane, ReadState } from "../ui/parts";
 import { DifferentOffices, SwingText } from "../compare/parts";
 import { geographyChoices } from "../compare/pairs";
 import { SWING_LAYER } from "../compare/params";
 import { LEFT_OUT, type LeftOutStatus } from "../compare/rows";
-import { bothSources, buildSwingLayer, loadingLayer } from "../compare/swingLayer";
+import { buildSwingLayer, loadingLayer } from "../compare/swingLayer";
 import { countSwing, raceCounties, swingPair, whyNoSwing } from "./swing";
 import { aboutRace } from "./useRace";
 
@@ -56,7 +56,7 @@ export function RaceSwing({ code, race }: { code: RaceCode; race: LiveRace | und
               selected={selected} onSelect={setSelected} mark={house ? code : state} focus={house ? code : state} height={400} />
             {data && rows.length ? (
               <div className="tbl-box rc-scroll">
-                <table className="tbl">
+                <table className="tbl rc-wide-tbl">
                   <caption className="wh-sr">Swing by county, 2024 President to {toLabel}</caption>
                   <thead><tr><th scope="col">County</th><th scope="col">Swing</th><th scope="col" className="r">2024 President</th><th scope="col" className="r">{toLabel}</th><th scope="col" className="r">Votes in this race</th><th scope="col">Note</th></tr></thead>
                   <tbody>
@@ -76,7 +76,8 @@ export function RaceSwing({ code, race }: { code: RaceCode; race: LiveRace | und
                 </table>
               </div>
             ) : null}
-            {data ? <SourceLine sources={[bothSources(data.from, data.to)]}>Margin is Democratic minus Republican share of all votes; swing is the 2026 margin minus the 2024 margin.</SourceLine> : null}
+            {/* The map above carries the source line for both elections; the table reads the same rows. */}
+            {data ? <p className="small">Margin is Democratic minus Republican share of all votes; swing is the 2026 margin minus the 2024 margin.</p> : null}
             <p className="row">
               {selected ? <Link className="btn sm" to={placePath(selected)}>Open the county’s profile</Link> : null}
               <Link className="btn sm" to={comparePath({ from: pair.from, to: pair.to, geo: "county", state })}>Compare with other elections</Link>

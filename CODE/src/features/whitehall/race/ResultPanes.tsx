@@ -153,7 +153,7 @@ export function ChangePane({ race }: { race: LiveRace }) {
     <Pane id="change" title="Unofficial against certified count">
       <div className="stack">
         <div className="tbl-box">
-          <table className="tbl">
+          <table className="tbl rc-change-tbl">
             <thead><tr><th scope="col">Candidate</th><th scope="col" className="r">Last unofficial</th><th scope="col" className="r">Certified</th><th scope="col" className="r">Change</th></tr></thead>
             <tbody>
               {change.rows.map((row) => (

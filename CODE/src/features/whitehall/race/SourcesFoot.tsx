@@ -5,7 +5,7 @@ import { resultSources } from "./sources";
 
 interface Row { part: string; label: string; source: string; url: string | null; asOf?: string | null }
 
-/** Every source on the page in one table. Each part's own line carries its "as of"; the count's is repeated here. */
+/** Every source on the page in one table. Each part's own line carries its "as of"; the count's and certification's are repeated here. */
 export function SourcesFoot({ race, house }: { race: LiveRace | undefined; house: boolean }) {
   const [feed, state] = race ? resultSources(race) : [];
   const rows: Row[] = [
@@ -24,13 +24,15 @@ export function SourcesFoot({ race, house }: { race: LiveRace | undefined; house
       <div className="tbl-box">
         <table className="tbl">
           <caption className="wh-sr">Every source on this page</caption>
-          <thead><tr><th scope="col">What</th><th scope="col">Source</th><th scope="col">As of</th></tr></thead>
+          <thead><tr><th scope="col">What</th><th scope="col">Source</th></tr></thead>
           <tbody>
             {rows.map((row) => (
               <tr key={row.part}>
                 <th scope="row"><a className="lnk" href={`#${row.part}`}>{row.label}</a></th>
-                <td>{row.url ? <a href={row.url} target="_blank" rel="noreferrer">{row.source}</a> : row.source}</td>
-                <td className="num small">{row.asOf ? asOfEt(row.asOf) : row.asOf === undefined ? "Shown in its part" : "Not known"}</td>
+                <td>
+                  {row.url ? <a href={row.url} target="_blank" rel="noreferrer">{row.source}</a> : row.source}
+                  <span className="small">{row.asOf ? <>, as of <span className="num">{asOfEt(row.asOf)}</span></> : row.asOf === undefined ? ". Its time is shown in its part." : ", time not known"}</span>
+                </td>
               </tr>
             ))}
           </tbody>

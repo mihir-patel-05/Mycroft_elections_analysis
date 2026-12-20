@@ -141,7 +141,7 @@ export interface Step {
 
 const etDay = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
 /** An entered date is a day, not a moment: "2026-11-24", never a made-up noon. */
-const dayOf = (when: string | null | undefined) => (when ? (/^\d{4}-\d{2}-\d{2}$/.test(when) ? when : etDay.format(new Date(when))) : null);
+export const dayOf = (when: string | null | undefined) => (when ? (/^\d{4}-\d{2}-\d{2}$/.test(when) ? when : etDay.format(new Date(when))) : null);
 
 /**
  * The certification record we hold, by day. Steps on the same day keep the order they happen in (the last unofficial

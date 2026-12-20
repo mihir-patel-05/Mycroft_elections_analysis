@@ -63,3 +63,8 @@
   .wh .rc-filters .field:first-child { grid-column: 1 / -1; }
   .wh .rc-list .rc-wide { display: none; }
 }
+/* Wider than a phone: these tables scroll inside their box, never the page, rather than squeezing a column. */
+.wh .rc-wide-tbl { min-width: 860px; }
+.wh .rc-wide-tbl th[scope="row"] { white-space: nowrap; }
+.wh .rc-wide-tbl td:last-child { min-width: 260px; }
+.wh .rc-change-tbl { min-width: 560px; }
