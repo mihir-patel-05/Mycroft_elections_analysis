@@ -21,3 +21,10 @@
 .wh .tbl th[scope="row"] { position: static; text-transform: none; letter-spacing: 0; font-size: 12.5px; font-weight: 500; color: var(--ink); background: none; height: auto; white-space: normal; border-bottom: 1px solid var(--hair); padding: 5px 12px 5px 10px; vertical-align: top; }
 .wh .rc-total th, .wh .rc-total td { font-weight: 650; }
 .wh .tbl tr:last-child th[scope="row"] { border-bottom: 0; }
+
+.wh .rc-card { border: 1px solid var(--hair); padding: 10px 12px; }
+.wh .rc-card p { margin: 0; }
+/* The scorecard's sentence starts mid-sentence; here it starts one. */
+.wh .rc-said::first-letter { text-transform: uppercase; }
+/* A state's 159 counties scroll inside their table, under a header that stays. */
+.wh .rc-scroll { max-height: 460px; overflow: auto; }

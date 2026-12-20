@@ -5,6 +5,7 @@ import { PATHS, replayPath } from "../paths";
 import { Chip } from "../ui/parts";
 import { ChangePane, CertificationPane, ResultPane, ResultState } from "./ResultPanes";
 import { RaceNight } from "./RaceNight";
+import { RaceSignals } from "./RaceSignals";
 import { RaceSwing } from "./RaceSwing";
 import { WhenSeen } from "./WhenSeen";
 import { aboutRace, raceWords, useHolder, useLiveRace } from "./useRace";
@@ -54,6 +55,7 @@ export function RacePage({ code }: { code: string }) {
 
       <WhenSeen id="night" title="The night" height={520}><RaceNight code={code} /></WhenSeen>
       <WhenSeen id="swing" title="Swing by county" height={520}><RaceSwing code={code} race={race} /></WhenSeen>
+      <WhenSeen id="signals" title="Signals at the cut-off"><RaceSignals code={code} /></WhenSeen>
     </div>
   );
 }

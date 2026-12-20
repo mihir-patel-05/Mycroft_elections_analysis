@@ -55,7 +55,7 @@ export function RaceSwing({ code, race }: { code: RaceCode; race: LiveRace | und
             <WhitehallMap layer={tab} onLayer={setTab} geography="county" onGeography={() => undefined} geographies={COUNTY} layers={[]} extra={layer}
               selected={selected} onSelect={setSelected} mark={house ? code : state} focus={house ? code : state} height={400} />
             {data && rows.length ? (
-              <div className="tbl-box">
+              <div className="tbl-box rc-scroll">
                 <table className="tbl">
                   <caption className="wh-sr">Swing by county, 2024 President to {toLabel}</caption>
                   <thead><tr><th scope="col">County</th><th scope="col">Swing</th><th scope="col" className="r">2024 President</th><th scope="col" className="r">{toLabel}</th><th scope="col" className="r">Votes in this race</th><th scope="col">Note</th></tr></thead>
