@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import type { PrismaClient } from '@prisma/client';
 import { acquireSyncLease, releaseSyncLease } from '../../../services/sync-lock.service.js';
 import { CivicApiClient, sha256, type FetchedDocument } from './client.js';
+import { currentEvent } from '../final-status.js';
 import { civicSource, IngestMemory, ingestDocument, loadCycleContext, purgeTestData, recordIssues, type CycleContext, type IngestOutcome } from './ingest.js';
 import { CIVICAPI_PARSER_VERSION, parseAggregateResults, parseDetailResults, raceSignature, type ParsedDocument, type RaceUpdate } from './parser.js';
 import { chooseTierA } from './tiers.js';
@@ -389,16 +390,13 @@ export class CivicApiIngestor {
   }
 }
 
-/** Contests whose latest certification event says CERTIFIED (#136). */
+/** Contests whose standing certification event says CERTIFIED (#136). */
 export async function certifiedContestIds(db: PrismaClient, sourceId: string): Promise<Set<string>> {
-  const events = await db.certificationEvent.findMany({
-    where: { contest: { sourceId } },
-    orderBy: [{ effectiveAt: 'desc' }, { createdAt: 'desc' }],
-    select: { contestId: true, certification: true },
+  const contests = await db.contest.findMany({
+    where: { sourceId, certificationEvents: { some: {} } },
+    select: { id: true, certificationEvents: { include: { ingestionRun: { select: { id: true, metadata: true } } } } },
   });
-  const latest = new Map<string, string>();
-  for (const event of events) if (!latest.has(event.contestId)) latest.set(event.contestId, event.certification);
-  return new Set([...latest].filter(([, certification]) => certification === 'CERTIFIED').map(([contestId]) => contestId));
+  return new Set(contests.filter((contest) => currentEvent(contest.certificationEvents)?.certification === 'CERTIFIED').map((contest) => contest.id));
 }
 
 function emptyDoc(): ParsedDocument {
