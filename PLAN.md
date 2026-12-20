@@ -35,6 +35,7 @@ This is the single planning document for the repo. It replaces all earlier plans
 | War Room dashboard (Dec 19) | Merged into Whitehall. The pre-election dashboard at `/war-room/*` doesn't stay a separate app: its screens move into Whitehall's app and shell, and old `/war-room/...` links redirect. Where each screen goes and in which phase: `Phase_dev.md` section 4.4 |
 | Run cheaply for one user (Dec 20) | Until the public release: one `api` copy, plain Postgres, no Redis, no always-on `staging`. The service split comes just before the release, and TimescaleDB when the main database passes about 3 GB. Mycroft costs about $7 a month today. Details: `Phase_dev.md` section 6 |
 | Features first (Dec 20) | Phase 2 in `Phase_dev.md` runs Dec 20 to 23, ahead of the rest of Phases 0 and 1. The War Room merge and post-election mode (#191) move into it. CSV exports move to the public release |
+| Sign in to use Whitehall (Dec 20) | Visitors sign in with Google before Whitehall opens, instead of going straight to it. This brings forward the Google sign-in part of F-01 (accounts), which was deferred with the suite; API keys and shared suite accounts stay deferred. The flow is section 4.12's. Planned for Phase 1, Jan 4 to 15 (`Phase_dev.md` section 6.4a). Still to decide: which pages stay open without signing in |
 
 ### 0.3 Where we are (checked Dec 20)
 
