@@ -25,6 +25,11 @@ describe("old War Room map links", () => {
     expect(open("lens=past&pyear=2016&layer=counties")).toMatchObject({ layer: "past", geography: "county", pastYear: 2016 });
     expect(open("state=PA&district=08&districts=07,08&layer=districts")).toMatchObject({ selected: "PA-08", alsoSelected: ["PA-07"] });
   });
+
+  it("select nothing when the state is not one", () => {
+    expect(open("state=ZZ")).toMatchObject({ selected: null, alsoSelected: [] });
+    expect(open("state=ZZ&district=07&layer=districts")).toMatchObject({ selected: null });
+  });
 });
 
 describe("the map's address", () => {

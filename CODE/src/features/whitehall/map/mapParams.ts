@@ -3,6 +3,7 @@ import { stateFipsToPostal } from "@/features/election-monitor/map/fips";
 import { districtSelectionPatch, selectedDistricts, toggleItem } from "@/features/election-monitor/selection";
 import type { MapLayer } from "@/features/election-monitor/types";
 import type { MonitorParams } from "@/features/election-monitor/useMonitorParams";
+import { STATE_NAMES } from "@/features/war-room/raceCodes";
 import { theaterLayer } from "@/features/war-room/theater";
 import type { Geography, PlaceId } from "../api/types";
 import { placeKind } from "../paths";
@@ -30,9 +31,10 @@ const toGeography = (layer: MapLayer) => (Object.keys(GEOGRAPHY_LAYERS) as Geogr
 export function readMap(params: MonitorParams, search: URLSearchParams, defaults: MapDefaults): MapState {
   // Old links named the House by `mode=odds&ooffice=house`, and left out a default.
   const said = search.has("layer") || params.mode === "odds";
-  const districts = params.state ? selectedDistricts(params).map((district) => `${params.state}-${district}`) : [];
-  const focused = params.state && params.district ? `${params.state}-${params.district}` : districts[0];
-  const places = params.counties.length ? params.counties : districts.length ? [focused!, ...districts.filter((place) => place !== focused)] : params.state ? [params.state] : [];
+  const state = params.state && (params.state === "DC" || params.state in STATE_NAMES) ? params.state : null;
+  const districts = state ? selectedDistricts(params).map((district) => `${state}-${district}`) : [];
+  const focused = state && params.district ? `${state}-${params.district}` : districts[0];
+  const places = params.counties.length ? params.counties : districts.length ? [focused!, ...districts.filter((place) => place !== focused)] : state ? [state] : [];
   return {
     layer: search.get("lens") || defaults.layer,
     geography: said ? toGeography(theaterLayer(params)) : defaults.geography,

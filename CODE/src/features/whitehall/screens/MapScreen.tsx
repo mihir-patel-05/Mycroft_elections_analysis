@@ -20,7 +20,7 @@ export default function MapScreen() {
   const counties = useCountyShapes(params.counties.length > 0).data?.names;
   const race = selected ? raceOf(selected) : null;
   // A link to a district or county opens on its state. After that, selecting a place never moves the map.
-  const [focus] = useState(map.geography === "state" ? null : params.state);
+  const [focus] = useState(map.geography === "state" || !selected ? null : params.state);
 
   const onTab = useCallback((tab: IntelTab) => setSearch((current) => {
     const next = new URLSearchParams(current);
@@ -44,7 +44,7 @@ export default function MapScreen() {
         ) : null} />
       <div className="map-screen">
         <WhitehallMap {...map} focus={focus} view={params.view} onView={onView} />
-        <PlaceIntel state={params.state} districts={selectedDistricts(params)} counties={params.counties} tab={search.get("intel")} onTab={onTab} onPlaces={onPlaces} />
+        <PlaceIntel state={selected ? params.state : null} districts={selectedDistricts(params)} counties={params.counties} tab={search.get("intel")} onTab={onTab} onPlaces={onPlaces} />
       </div>
     </>
   );
