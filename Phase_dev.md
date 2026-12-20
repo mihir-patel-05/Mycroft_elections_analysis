@@ -121,7 +121,7 @@ gantt
 
 - **Mycroft's live site is still the older VoteInformed dashboard.** The War Room and the 2026 results are switched off in its build, so `/war-room` gives a 404 and the home page says "No live results provider is connected". Past results for 2020 and 2024 do work on its map.
 - **Polls have stopped updating** (last good sync Dec 18). VoteHub moved its API to `polling.votehub.com`, and our code still calls the old address. National polls show an error.
-- **The fuel price sync fails** when `api` restarts (Dec 19 and 20). The cause isn't known yet.
+- **The fuel price sync failed** after `api` restarted on Dec 19 and 20. EIA was refusing requests that weekend: a check on Dec 20 got "403 Access Denied" from EIA's API and from www.eia.gov, while the Dec 15 run had worked. The sync now logs the reason, and a restart no longer refetches prices that were loaded in the past six days. Still to confirm: the scheduled run on Tuesday, Dec 22 at 9:20 AM ET.
 - **F-20 and F-50 aren't on the branch.** No `market_ticks` or `signal_archive` migration exists yet.
 - **F-20 would record nothing today.** All 929 Kalshi markets we track have settled, and the live feed finds 0 open markets. Someone has to choose which 2027 and 2028 markets to follow first (section 14, decision 3).
 - **No certification is recorded (F-13).** The certification, deadline and ranked-choice tables are empty in both databases, and `admin` isn't deployed to Mycroft. The job that re-reads final results stops on Jan 6, 2027 (`CIVICAPI_FINALS_UNTIL`).
