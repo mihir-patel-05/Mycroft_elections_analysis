@@ -408,17 +408,20 @@ export function censusView({ geography, data, name }: { geography: Geography; da
 
 /* ---------------------------------- Tariff exposure ---------------------------------- */
 
+/** Exposure in green, so it can't be read as a party's colour or as gray "no data". */
+const GREENS: FillToken[] = ["g1", "g2", "g3", "g4", "g5"];
+
 export function tariffView({ data, name }: { data: TariffExposure; name: Name }): LayerView {
   const scores = new Map(data.states.map((state) => [state.state, state]));
   const scored = data.states.filter((state) => state.score !== null).length;
-  const styles = new Map(data.states.map((state) => [state.state, state.score === null ? MISSING : solid(SCALE[exposureBand(state.score)])]));
+  const styles = new Map(data.states.map((state) => [state.state, state.score === null ? MISSING : solid(GREENS[exposureBand(state.score)])]));
   // The diesel period ends with the newest week in the score.
   const newest = Object.values(data.periods).flatMap((period) => period?.match(/\d{4}-\d{2}-\d{2}/g) ?? []).sort().at(-1) ?? null;
   return {
     heading: "Tariff exposure score by state",
     styles,
     fallback: MISSING,
-    legend: [...SCALE.map((fill, index) => item(`${index * 20} to ${index * 20 + 20}`, solid(fill))), ...ifAny("Not scored", MISSING, count(styles, samePattern("missing")))],
+    legend: [...GREENS.map((fill, index) => item(`${index * 20} to ${index * 20 + 20}`, solid(fill))), ...ifAny("Not scored", MISSING, count(styles, samePattern("missing")))],
     source: {
       name: "Census Bureau (imports), BEA (GDP), BLS via FRED (manufacturing jobs), EIA (diesel)", url: null,
       asOf: newest,
