@@ -168,7 +168,8 @@
 .wh .pm.n { border: 1px dashed var(--ink-3); }
 
 /* tables: compact grid, sticky header, row hover */
-.wh .tbl-box { overflow-x: auto; border: 1px solid var(--hair); background: var(--paper); }
+/* Positioned, so screen-reader text in a scrolling table stays in its box and does not stretch the page. */
+.wh .tbl-box { position: relative; overflow-x: auto; border: 1px solid var(--hair); background: var(--paper); }
 .wh .tbl { border-collapse: collapse; width: 100%; font-size: 12.5px; }
 .wh .tbl th { position: sticky; top: 0; z-index: 1; text-align: left; font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-2); background: var(--paper-2); padding: 0 12px 0 0; height: 28px; border-bottom: 1px solid var(--ink-3); white-space: nowrap; vertical-align: middle; }
 .wh .tbl td { padding: 5px 12px 5px 0; border-bottom: 1px solid var(--hair); vertical-align: top; }
@@ -360,6 +361,7 @@
 .wh .tbl tr.sel td .ms { border-color: var(--mark-ink); }
 .wh .tbl tr.sel td .ms.on { background: var(--mark-ink); }
 .wh .tbl tr.sel td .chip { border-color: var(--mark-ink); color: var(--mark-ink); }
+.wh .tbl tr.sel td .chip.solid { background: var(--mark-ink); color: var(--mark); }
 .wh .tbl td .chip.dot { font-size: 9.5px; min-height: 15px; padding: 0 4px; }
 
 /* map swatches on the design-system board */

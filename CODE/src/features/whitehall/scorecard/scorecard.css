@@ -21,8 +21,6 @@
 .wh .sc .sc-reasons { list-style: none; margin: 0; padding: 0; font-size: 12.5px; }
 .wh .sc .sc-reasons li { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; border-bottom: 1px solid var(--hair); }
 
-/* Screen-reader text is positioned: without this it escapes the box and stretches the page. */
-.wh .sc .tbl-box { position: relative; }
 /* row headings look like cells, not like column headings */
 .wh .sc .tbl tbody th { position: static; background: none; font-size: 12.5px; font-weight: 600; letter-spacing: 0; text-transform: none; color: inherit; height: auto; padding: 5px 12px 5px 10px; border-bottom: 1px solid var(--hair); vertical-align: top; }
 .wh .sc .tbl tbody th .small { font-weight: 400; }
@@ -58,7 +56,7 @@
 .wh .sc .sc-races thead th { vertical-align: middle; }
 .wh .sc .tbl :is(th, td).sc-sig { padding-left: 12px; border-left: 1px solid var(--hair); }
 /* On the highlighter, marks take its ink in both themes. */
-.wh .sc .tbl tr.sel .chip.solid, .wh .sc .tbl tr.sel .sc-verdict.sc-wrong i { background: var(--mark-ink); border-color: var(--mark-ink); color: var(--mark); }
+.wh .sc .tbl tr.sel .sc-verdict.sc-wrong i { background: var(--mark-ink); border-color: var(--mark-ink); color: var(--mark); }
 .wh .sc .sc-verdict.sc-level i { border-radius: 0; border-style: dashed; }
 /* The open row keeps to the part of the table on screen when the table scrolls sideways. */
 .wh .sc .sc-detail { position: sticky; left: 10px; width: calc(100cqi - 24px); }
