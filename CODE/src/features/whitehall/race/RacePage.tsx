@@ -1,0 +1,53 @@
+import { Link, useLocation } from "react-router-dom";
+import { raceLabel } from "@/features/war-room/raceCodes";
+import { targetSearch } from "@/features/war-room/links";
+import { PATHS, replayPath } from "../paths";
+import { Chip } from "../ui/parts";
+import { ChangePane, CertificationPane, ResultPane, ResultState } from "./ResultPanes";
+import { aboutRace, raceWords, useHolder, useLiveRace } from "./useRace";
+import { chipsOf, headline } from "./words";
+
+const OFF: Record<string, string> = {
+  off: "Live results are switched off on this site, so the result isn't shown.",
+  "not-connected": "No results source is connected, so the result isn't shown.",
+  "switched-off": "The results source was switched off, so the result isn't shown.",
+};
+
+/** One 2026 race: its result and certification first, then its night, its swing, the signals and the old dossier. */
+export function RacePage({ code }: { code: string }) {
+  const { search } = useLocation();
+  const about = aboutRace(code);
+  const live = useLiveRace(code);
+  const holder = useHolder(code);
+  const { race } = live;
+  const ready = live.state.kind === "ready";
+  const missing = ready && !race;
+  return (
+    <div className="rc">
+      <header className="rc-head">
+        <p className="eyebrow">{raceWords(code)}</p>
+        <h1 className="h1 rc-title"><span className="num">{raceLabel(code)}</span> · {ready || race ? headline(race, holder) : "Loading the result…"}</h1>
+        <div className="row rc-chips">{(ready ? chipsOf(race, about) : []).map((chip) => <Chip key={chip.text} kind={chip.kind}>{chip.text}</Chip>)}</div>
+        <div className="row rc-actions">
+          <Link className="btn sm" to={{ pathname: PATHS.map, search: targetSearch(search, about.state, code) }}>Show on the map</Link>
+          <Link className="btn sm" to={replayPath(null, code)}>Replay the night</Link>
+          <Link className="btn sm" to={PATHS.races}>Every race</Link>
+        </div>
+      </header>
+
+      {race ? (
+        <>
+          <div className="split">
+            <ResultPane code={code} race={race} />
+            <CertificationPane race={race} />
+          </div>
+          <ChangePane race={race} />
+        </>
+      ) : missing ? (
+        <p className="nodata">The results source has not reported {raceLabel(code)}, so there is no result to show.</p>
+      ) : (
+        <ResultState loading={live.state.kind === "loading"} failed={live.state.kind === "unavailable"} off={OFF[live.state.kind] ?? null} retry={live.retry} />
+      )}
+    </div>
+  );
+}

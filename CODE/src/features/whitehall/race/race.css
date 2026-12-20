@@ -1,0 +1,23 @@
+/* The race page (specs/010-race-page). Built from whitehall.css; only what it lacks is here. */
+.wh .rc-head { display: grid; gap: 8px; padding-top: 14px; }
+.wh .rc-title { font-size: 22px; overflow-wrap: anywhere; }
+.wh .rc-actions { margin-top: 2px; }
+
+.wh .rc-count .chip { vertical-align: 1px; }
+.wh .rc-barcol { width: 32%; min-width: 80px; }
+.wh .rc-bar { display: block; height: 14px; background: var(--zero); margin-top: 2px; }
+.wh .rc-fill { display: block; height: 100%; }
+.wh .rc-fill.d { background: var(--dem); }
+.wh .rc-fill.r { background: var(--rep); }
+.wh .rc-fill.o { background: var(--oth); }
+.wh .rc-stats { margin-top: 4px; }
+.wh .rc-stat { border-top: 1px solid var(--hair); padding-top: 8px; display: grid; gap: 3px; }
+.wh .rc-stat p { margin: 0; }
+
+.wh .rc-steps > li { display: grid; grid-template-columns: 14px 1fr; gap: 8px; align-items: start; }
+.wh .rc-step { width: 10px; height: 10px; margin-top: 4px; background: var(--ink); }
+.wh .rc-steps > li.on .rc-step { background: var(--mark); outline: 1.5px solid var(--ink); }
+
+.wh .tbl th[scope="row"] { position: static; text-transform: none; letter-spacing: 0; font-size: 12.5px; font-weight: 500; color: var(--ink); background: none; height: auto; white-space: normal; border-bottom: 1px solid var(--hair); padding: 5px 12px 5px 10px; vertical-align: top; }
+.wh .rc-total th, .wh .rc-total td { font-weight: 650; }
+.wh .tbl tr:last-child th[scope="row"] { border-bottom: 0; }

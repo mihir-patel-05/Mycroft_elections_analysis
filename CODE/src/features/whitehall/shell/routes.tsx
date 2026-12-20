@@ -11,12 +11,12 @@ const ReplayScreen = lazy(() => import("../screens/ReplayScreen"));
 const CompareScreen = lazy(() => import("../screens/CompareScreen"));
 const PlaceScreen = lazy(() => import("../screens/PlaceScreen"));
 const ScorecardScreen = lazy(() => import("../screens/ScorecardScreen"));
+const RaceScreen = lazy(() => import("../screens/RaceScreen"));
 
 // From the War Room. The first three stand in until their new screens are ready: then home is ../screens/HomeScreen and
 // both race addresses ../screens/RaceScreen.
 const CommandView = named(() => import("@/features/war-room/command/CommandView"), "CommandView");
 const RaceList = named(() => import("@/features/war-room/results/RaceList"), "RaceList");
-const RaceDossier = named(() => import("@/features/war-room/dossier/RaceDossier"), "RaceDossier");
 const SignalsView = named(() => import("@/features/war-room/signals/SignalsView"), "SignalsView");
 const NightOps = named(() => import("@/features/war-room/night/NightOps"), "NightOps");
 const WallRoute = named(() => import("@/features/war-room/wall/WallRoute"), "WallRoute");
@@ -49,7 +49,7 @@ export const WHITEHALL_ROUTES: ScreenRoute[] = [
   { path: `${PATHS.places}/:id?`, title: placeName, element: <PlaceScreen /> },
   { path: PATHS.scorecard, title: "Scorecard", element: <ScorecardScreen /> },
   { path: PATHS.races, title: "Races", element: old(<RaceList />) },
-  { path: `${PATHS.races}/:code`, title: raceName, element: old(<RaceDossier />) },
+  { path: `${PATHS.races}/:code`, title: raceName, element: <RaceScreen /> },
   { path: PATHS.signals, title: "Signals", element: old(<SignalsView />) },
   { path: PATHS.night, title: "Election night", element: old(<NightOps />) },
   { path: PATHS.wall, title: "Election night wall", element: old(<WallRoute />) },
