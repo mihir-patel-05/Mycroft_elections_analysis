@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { pastFileFromCsv } from './medsl-csv.js';
 import { ALL_OTHERS, checkPastFile, parsePastFile, PastFileError, rowsOf, type PastFile, type PastOffice } from './past-file.js';
@@ -149,4 +149,16 @@ test("MIT's odd rows are read by the same rules as the repo's script", () => {
 
   assert.throws(() => pastFileFromCsv('a,b\n1,2', 'house', 2022), /not MIT's house file/);
   assert.throws(() => pastFileFromCsv('year,state_po,district,stage,runoff,special,candidate,party,writein,candidatevotes,totalvotes,unofficial,version\n2020,NY,1,GEN,FALSE,FALSE,X,DEMOCRAT,FALSE,1,1,FALSE,1', 'house', 2022), /no house rows for 2022/);
+});
+
+test('the files the map reads already hold the corrected parties', () => {
+  for (const name of readdirSync(FOLDER)) {
+    const match = /^(senate|house)-(\d{4})\.json$/.exec(name);
+    if (!match) continue;
+    const [office, year] = [match[1] as PastOffice, Number(match[2])];
+    const file = load(office, year);
+    const places = Object.entries('states' in file ? file.states : 'districts' in file ? file.districts : {}) as Array<[string, Array<{ special: boolean; stage: string; candidates: Array<{ name: string; party: string }> }>]>;
+    const filed = places.flatMap(([place, races]) => races.flatMap((race) => race.candidates.map((candidate) => `${place} ${candidate.name} ${candidate.party}`)));
+    assert.deepEqual(filed, rowsOf(file).map((row) => `${row.placeId} ${row.candidateName} ${row.party}`), name);
+  }
 });
