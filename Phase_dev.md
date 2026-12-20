@@ -55,7 +55,7 @@ The dates were reset on Dec 20, 2026 and match PLAN.md §0.4 and §0.5. Dates ma
 | Phase | Name | Dates | Goal | Option B pieces it adds | Features |
 |---|---|---|---|---|---|
 | **0** | Capture and watch | Dec 24 to Jan 1 *(proposed)*; the constitution and security fixes by Dec 21 | Start storing the data we can never get back, and see errors and outages | Tick and archive tables in plain Postgres; Sentry, cookieless analytics, uptime checks | F-20, F-50, F-04 |
-| **1** | Run it cheaply for one user | Jan 4 to Jan 15 *(proposed)* | Stop paying for the legacy project | Cache headers. The service split, Redis and the database move wait (section 6.7) | None directly |
+| **1** | Run it cheaply for one user | Jan 4 to Jan 15 *(proposed)* | Stop paying for the legacy project | Cache headers, and Google sign-in before Whitehall opens (section 6.4a). The service split, Redis and the database move wait (section 6.7) | None directly |
 | **2** | A working Whitehall to test | **Dec 20 to Dec 23, first** | One working app to test on the 2020, 2024 and 2026 elections | None. It uses the TypeScript stack | F-13, #137, #138, F-17, F-10, F-16, F-11, F-12, #191, the War Room merge (section 4.4) |
 | **3** | Whitehall's public release | Feb 8 to Feb 26, 2027 *(proposed)* | Ship Whitehall to the public | The service split with Redis, so `api` can run 2 copies; nightly CSV and Parquet exports; Cloudflare in front of the domain | F-15, F-03, F-07, F-05, F-09 |
 | **4** | The Python model layer | Mar 1 to Apr 9, 2027 *(proposed)* | Add Python for statistics and ship the first model | The `models/` folder, `model_runs`, the TypeScript–Python contract | F-60, F-14 |
@@ -334,6 +334,19 @@ The legacy project, `attractive-victory`, costs about $6 a month and repeats the
 4. **Stop the legacy services** for a week and check that nothing on Mycroft changes.
 5. **Delete the project.** This can't be undone, so it needs an explicit yes at the time.
 
+### 6.4a Step 1.4: Google sign-in (Jan 4 to 15)
+
+Decided Dec 20 (PLAN.md §0.2): visitors sign in with Google before Whitehall opens, instead of going straight to it. Only the plan is written; no work starts before Phase 1.
+
+- **The flow** is PLAN.md section 4.12's: Google's "Sign in with Google" button, the ID token checked on the server (audience, issuer, `email_verified`), the user found or created by Google's `sub`, and our own session token back. We store only `sub`, email and name: no passwords, no profile photo, no Google tokens.
+- **Also:** sign-out, a session that ends after a set time, and a signed-out visitor sent to the sign-in page and then back to the address they asked for.
+- **Its own spec,** `specs/NNN-google-sign-in/`, through Spec Kit as usual. To decide there:
+  - which pages stay open without signing in: the trust pages, `/data` and the exports, shared links, and the public API itself
+  - how long a session lasts
+  - whether the researcher and admin logins stay separate (section 4.12 says yes)
+- **Owner steps:** create the Google OAuth client and set `GOOGLE_CLIENT_ID` on `api` and `web`.
+- **Not in it:** API keys and accounts shared across Mycroft's apps (F-01's other parts), which stay deferred with the suite.
+
 ### 6.5 Architecture at the end of Phase 1
 
 ```mermaid
@@ -358,6 +371,7 @@ flowchart LR
 - [ ] Every public GET sends a `Cache-Control` header.
 - [ ] Mycroft holds the legacy prices and raw documents, and the legacy project is stopped.
 - [ ] The Railway usage page shows Mycroft at about $10 a month or less.
+- [ ] A signed-out visitor sees the Google sign-in page, not Whitehall, and signing in opens the address they asked for (section 6.4a).
 
 ### 6.7 Scaling up later
 
@@ -621,7 +635,6 @@ Also: polls read VoteHub's new service, the fuel sync says why it fails and no l
 
 | Feature or task | What | Target |
 |---|---|---|
-| **Google sign-in** (decided Dec 20, PLAN.md §0.2) | Visitors sign in with Google before Whitehall opens. Uses PLAN.md section 4.12's flow: Google's button, the ID token checked on the server, the user found or created by Google's `sub`, and only `sub`, email and name stored. Sign-out, and a session that lasts a set time. Its own spec, `specs/NNN-google-sign-in/`. To decide in the spec: which pages stay open without signing in (the trust pages, `/data` and the exports, shared links, the API itself) | Before the release QA; can start earlier |
 | **Scale up for visitors** (section 6.7) | Split `backend/` into services and add Redis, so `api` can run 2 copies. Rehearse on a temporary `staging`, which then serves the release QA | Feb 8 to 12 |
 | **Nightly exports** | CSV and Parquet files of every public dataset, described below this table. Moved here from Phase 1 on Dec 20 | Feb 15 to 17 |
 | **F-15** CSV export (#143) | A CSV button on every table, carrying the source and the "as of" time | Feb 15 to 16 |
