@@ -75,7 +75,7 @@ function fixture(): ContestRecord {
       sourceSnapshotId: null, payloadSha256: 'f'.repeat(64), publicationStatus: 'PUBLISHED', reportingStatus: 'PARTIAL',
       certification: 'UNOFFICIAL', sourceUpdatedAt: at, receivedAt: at, publishedAt: at, countChangedAt: at, isPartial: true, isMock: true,
       isTestData: false, notes: null, ...stamps,
-      rawArtifact: { sourceUrl: 'https://example.invalid/results' },
+      rawArtifact: { sourceUrl: 'https://example.invalid/results', metadata: null },
       candidateVotes: [
         vote('a', 'district', 180n), vote('b', 'district', 120n),
         vote('a', 'county', 50n), vote('b', 'county', 30n),
