@@ -19,6 +19,10 @@ FROM nginx:alpine AS runner
 COPY --from=builder /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/templates/default.conf.template
 
+# nginx.conf names the API as the only other site the page may talk to.
+ARG VITE_API_URL=http://localhost:3001
+ENV VITE_API_URL=$VITE_API_URL
+
 # Railway injects PORT at runtime; default to 80 elsewhere (e.g. docker-compose).
 ENV PORT=80
 EXPOSE 80
