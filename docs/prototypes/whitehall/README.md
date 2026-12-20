@@ -1,6 +1,6 @@
 # Mycroft Whitehall prototype: analyst workspace
 
-A new UI prototype for Whitehall's first public release (Jan 15, 2027, post-election mode). It replaces nothing in `CODE/`. Every figure is invented and the prototype says so on every screen; candidates are shown by party and role, never by name.
+A new UI prototype for Whitehall's first public release (proposed for Feb 26, 2027, post-election mode). It replaces nothing in `CODE/`. Every figure is invented and the prototype says so on every screen; candidates are shown by party and role, never by name.
 
 **Canvas:** [Mycroft Whitehall Prototype](https://claude.ai/artifact/BpiRmn8W1R7f2ChcCv8Sjb). It is private until shared from the page's Share menu.
 
