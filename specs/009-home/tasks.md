@@ -2,7 +2,7 @@
 
 - [x] T001 Spec, plan and tasks
 - [x] T002 Export the seat bar's parts from `replay/SeatCounts.tsx`
-- [ ] T003 Seats, count status, open races and certification as pure functions, with tests (stories 1, 2, 3)
+- [x] T003 Seats, count status, open races and certification as pure functions, with tests (stories 1, 2, 3)
 - [ ] T004 The home screen at `/`: chambers, map with Certification, count status, certification, doors (stories 1 to 4)
 - [ ] T005 Loading and failure states with retry
 - [ ] T006 Election night and the wall: the old home's live panels, results as they stand, the replay link (story 5)
