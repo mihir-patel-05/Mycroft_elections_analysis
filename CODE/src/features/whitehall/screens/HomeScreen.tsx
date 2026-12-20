@@ -18,7 +18,11 @@ import { NoData, ReadState, ScreenHead } from "../ui/parts";
 import "../replay/replay.css";
 import "../home/home.css";
 
-const WAITING: ExtraLayer = { id: CERT_LAYER, label: "Certification", views: {}, unavailable: "Certification loads with the results." };
+/** The Certification tab before the results are in: why it can't be chosen yet. */
+const waiting = (failed: boolean): ExtraLayer => ({
+  id: CERT_LAYER, label: "Certification", views: {},
+  unavailable: failed ? "Certification comes with the results, which could not be loaded." : "Certification loads with the results.",
+});
 
 /** Why there is no result to show, when the answer is not "loading" or "failed". */
 function absent(state: LiveResultsState): string | null {
@@ -66,7 +70,7 @@ export default function HomeScreen() {
       {figures && board ? <Chambers board={board} house={figures.seats.house} senate={figures.seats.senate} /> : null}
 
       <div style={{ marginTop: 16 }}>
-        <WhitehallMap {...map} extra={figures?.layer ?? WAITING} />
+        <WhitehallMap {...map} extra={figures?.layer ?? waiting(results.kind !== "loading")} />
       </div>
 
       {figures && board ? (

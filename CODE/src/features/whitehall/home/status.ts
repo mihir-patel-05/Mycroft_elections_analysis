@@ -108,7 +108,8 @@ export function openRaces(board: LiveBoard): OpenRace[] {
       leader: leader ? { party: toParty(leader.party), name: leader.name } : null,
       margin: leadText(race),
       outstanding: race.finalStatus?.label ?? "No status from the source yet",
-      changed: race.finalStatus?.lastChangedAt ?? race.updatedAt,
+      // The count's last change, or a recount, contest or certification recorded after it.
+      changed: [race.finalStatus?.lastChangedAt ?? race.updatedAt, race.finalStatus?.effectiveAt ?? ""].sort().pop()!,
       sourceUrl: race.finalStatus?.sourceUrl ?? null,
     };
   });

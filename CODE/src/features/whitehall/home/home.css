@@ -19,6 +19,7 @@
 .wh .hm-groups [data-empty] .mid { color: var(--ink-3); }
 .wh .hm-open-h { justify-content: space-between; margin: 18px 0 8px; }
 .wh .hm-open .tbl { min-width: 720px; }
+.wh .hm-open td:nth-child(-n+2), .wh .hm-open td:last-child { white-space: nowrap; }
 .wh .hm-open td:first-child a { display: inline-flex; align-items: center; min-height: 24px; }
 .wh .hm-states { display: grid; gap: 12px 20px; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); }
 .wh .hm-states > div { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }

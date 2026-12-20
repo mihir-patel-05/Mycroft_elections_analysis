@@ -193,3 +193,11 @@ describe("words", () => {
     expect(statusSentence({ counts, total: 470, rankedChoice: 0 })).toBe("0 of 470 races certified, 463 unchanged since their last count, 2 in a runoff, 5 unopposed.");
   });
 });
+
+describe("last change", () => {
+  it("is a recount or certification recorded after the count last moved", () => {
+    const recount = race("AZ-06", { status: "RECOUNT", certified: false });
+    recount.finalStatus!.effectiveAt = "2026-11-24T17:00:00Z";
+    expect(openRaces(board([recount], (code) => race(code, { winner: 0 })))[0].changed).toBe("2026-11-24T17:00:00Z");
+  });
+});
