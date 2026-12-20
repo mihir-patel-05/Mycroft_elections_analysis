@@ -19,6 +19,7 @@ These describe code that already runs. The code points to them by path, so they 
 | File | What it covers |
 |---|---|
 | [`plans/lock-2026-record.md`](plans/lock-2026-record.md) | Locking the 2026 record (#136): final counts, certification, Kalshi settlements. Replay, swing and the scorecard read from it |
+| [`plans/deploy-admin.md`](plans/deploy-admin.md) | Putting the admin dashboard on Railway, and how to certify a state with it |
 | [`plans/civicapi-results.md`](plans/civicapi-results.md) | Election-night results from civicAPI: ingest, tiers, validation |
 | [`plans/news-agents.md`](plans/news-agents.md) | News ingestion through Apify and the AI-picked top stories |
 | [`plans/polling-data.md`](plans/polling-data.md) | Polls from VoteHub in the separate polls database |
