@@ -10,7 +10,11 @@ import { z } from 'zod';
  * (still counting, unchanged since a date, recount, certified, unopposed, runoff, or ranked choice) with the
  * source of any certification, and the state's ranked-choice final round when one is recorded.
  */
-export const RESULT_CONTRACT_VERSION = '1.2.0' as const;
+/**
+ * 1.3.0 (additive, #153): `certification` on a certified contest result, with the last unofficial count and the
+ * change per candidate, and `finalStatus.runoff`, the certified result of a runoff held after this contest.
+ */
+export const RESULT_CONTRACT_VERSION = '1.3.0' as const;
 
 export const DataModeSchema = z.enum(['MOCK', 'LIVE']);
 export const ElectionTypeSchema = z.enum(['PRIMARY', 'GENERAL', 'RUNOFF', 'SPECIAL']);
@@ -263,6 +267,9 @@ export const RankedChoiceFinalRoundSchema = z
   })
   .strict();
 
+/** 1.3.0: the runoff's certified result, for a contest where the top two advanced (Louisiana). */
+export const RunoffResultSchema = RankedChoiceFinalRoundSchema.omit({ round: true });
+
 export const FinalStatusSchema = z
   .object({
     status: FinalStatusKindSchema,
@@ -279,6 +286,35 @@ export const FinalStatusSchema = z
     certificationDeadlineSourceUrl: z.string().url().optional(),
     /** Alaska and Maine: the state's ranked-choice final round, beside first-choice votes. */
     rankedChoiceFinalRound: RankedChoiceFinalRoundSchema.optional(),
+    /** 1.3.0 */
+    runoff: RunoffResultSchema.optional(),
+  })
+  .strict();
+
+/**
+ * 1.3.0: what the state's certification changed. `AS_COUNTED` means an editor checked that the state's certified
+ * totals match ours; `STATE` means the race totals were entered from the state, and county rows stay unofficial.
+ */
+export const CertificationChangeSchema = z
+  .object({
+    certifiedAt: IsoDateTimeSchema,
+    sourceUrl: z.string().url(),
+    countsFrom: z.enum(['AS_COUNTED', 'STATE']),
+    lastUnofficial: z.object({ snapshotId: IdentifierSchema, asOf: IsoDateTimeSchema, totalVotes: z.number().int().nonnegative() }).strict(),
+    /** Certified total minus the last unofficial total. */
+    totalChange: z.number().int(),
+    candidates: z.array(
+      z
+        .object({
+          candidateId: IdentifierSchema,
+          candidacyId: IdentifierSchema,
+          votes: z.number().int().nonnegative(),
+          /** Null when the last unofficial count had no number for this candidate; never 0 in its place. */
+          lastUnofficialVotes: z.number().int().nonnegative().nullable(),
+          change: z.number().int().nullable(),
+        })
+        .strict()
+    ),
   })
   .strict();
 
@@ -302,6 +338,8 @@ export const ContestResultSchema = z
     isTestData: z.boolean().optional(),
     /** 1.2.0 */
     finalStatus: FinalStatusSchema.optional(),
+    /** 1.3.0: only on a certified result. */
+    certification: CertificationChangeSchema.optional(),
   })
   .strict()
   .superRefine((result, context) => {

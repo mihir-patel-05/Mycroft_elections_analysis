@@ -72,8 +72,6 @@ export class AdminController {
    */
   async verifyPassword(req: Request, res: Response): Promise<void> {
     const { username, password } = req.body ?? {};
-    
-    console.log('🔐 Login attempt for username:', username);
 
     if (typeof username !== 'string' || typeof password !== 'string' || !username || !password ||
         username.includes('\0') || username.length > 200 || password.length > 1024) {
@@ -89,7 +87,8 @@ export class AdminController {
       });
 
       if (!adminUser || !adminUser.isActive) {
-        console.log('🔍 Login attempt failed:', username);
+        // What was typed is never logged: people type passwords into the username box.
+        console.log('🔍 Admin login failed: no active user with that name');
         res.status(401).json({ error: 'Invalid credentials' });
         return;
       }
@@ -98,7 +97,7 @@ export class AdminController {
       const isValidPassword = await bcrypt.compare(password, adminUser.passwordHash);
 
       if (!isValidPassword) {
-        console.log('🔍 Login attempt failed:', username);
+        console.log('🔍 Admin login failed: wrong password for', adminUser.id);
         res.status(401).json({ error: 'Invalid credentials' });
         return;
       }
@@ -124,7 +123,7 @@ export class AdminController {
         data: { lastLoginAt: new Date() }
       });
 
-      console.log('✅ Admin login successful:', username);
+      console.log('✅ Admin login successful:', adminUser.username);
 
       res.json({
         success: true,

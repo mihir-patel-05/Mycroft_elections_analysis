@@ -24,6 +24,33 @@ export interface CertificationEventInput {
   notes: string | null;
 }
 
+/** An event with the admin entry that wrote it (an ingestion run; `undoes` in its metadata names the entry it undoes). */
+export interface RecordedEvent extends CertificationEventInput {
+  createdAt: Date;
+  ingestionRun: { id: string; metadata: unknown } | null;
+}
+
+const undoneEntry = (event: RecordedEvent): string | null => {
+  const metadata = event.ingestionRun?.metadata;
+  const undoes = metadata && typeof metadata === 'object' && 'undoes' in metadata ? metadata.undoes : null;
+  return typeof undoes === 'string' ? undoes : null;
+};
+
+/** One race's events still standing: an undone event and the undo itself stay in the table and are left out here. */
+export function standingEvents<T extends RecordedEvent>(events: T[]): T[] {
+  const undone = new Set(events.map(undoneEntry).filter((id) => id !== null));
+  return events.filter((event) => undoneEntry(event) === null && !(event.ingestionRun && undone.has(event.ingestionRun.id)));
+}
+
+/** The event that says where one race stands: the latest date, and for the same date the latest entry. */
+export function currentEvent<T extends RecordedEvent>(events: T[]): T | null {
+  return standingEvents(events).reduce<T | null>((latest, event) => {
+    if (!latest) return event;
+    const later = event.effectiveAt.getTime() - latest.effectiveAt.getTime() || event.createdAt.getTime() - latest.createdAt.getTime();
+    return later >= 0 ? event : latest;
+  }, null);
+}
+
 export interface FinalStatusInput {
   now: Date;
   stateCode: string | null;
@@ -37,6 +64,10 @@ export interface FinalStatusInput {
   hasWinnerCall: boolean;
   hasAdvancedCall: boolean;
   rankedChoiceFinalRound?: FinalStatus['rankedChoiceFinalRound'];
+  /** The runoff's result, for a race that went to one. */
+  runoff?: FinalStatus['runoff'];
+  /** No votes were counted for an unopposed candidate (Florida prints none). */
+  uncounted?: boolean;
 }
 
 const etDate = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric' });
@@ -50,19 +81,31 @@ function eventStatus(event: CertificationEventInput): FinalStatusKind | null {
   return null;
 }
 
+function certifiedLabel(input: FinalStatusInput, date: string, uncounted: boolean): string {
+  if (uncounted) return `Unopposed · certified ${date}`;
+  if (input.runoff) return `Certified ${date} · decided in a runoff`;
+  if (input.hasAdvancedCall && !input.hasWinnerCall) return `First round certified ${date} · a runoff decides the seat`;
+  if (input.stateCode && RANKED_CHOICE_STATES.has(input.stateCode) && !input.hasWinnerCall && !input.rankedChoiceFinalRound) {
+    return `Certified ${date} · ranked-choice final round not recorded yet`;
+  }
+  return `Certified ${date}`;
+}
+
 export function deriveFinalStatus(input: FinalStatusInput): FinalStatus {
   const deadline = input.deadline
     ? { certificationDeadline: input.deadline.deadline.toISOString().slice(0, 10), certificationDeadlineSourceUrl: input.deadline.sourceUrl }
     : {};
-  const base = { lastChangedAt: input.lastChangedAt.toISOString(), ...deadline, ...(input.rankedChoiceFinalRound ? { rankedChoiceFinalRound: input.rankedChoiceFinalRound } : {}) };
+  const base = { lastChangedAt: input.lastChangedAt.toISOString(), ...deadline, ...(input.rankedChoiceFinalRound ? { rankedChoiceFinalRound: input.rankedChoiceFinalRound } : {}), ...(input.runoff ? { runoff: input.runoff } : {}) };
   const fromEvent = input.latestEvent ? eventStatus(input.latestEvent) : null;
   if (input.latestEvent && fromEvent) {
     const event = input.latestEvent;
-    const label = fromEvent === 'CERTIFIED' ? `Certified ${day(event.effectiveAt)}`
+    // Nothing was counted, so the race keeps the status that shows "Unopposed" instead of 0 votes.
+    const uncounted = fromEvent === 'CERTIFIED' && input.ballotCandidates <= 1 && Boolean(input.uncounted);
+    const label = fromEvent === 'CERTIFIED' ? certifiedLabel(input, day(event.effectiveAt), uncounted)
       : fromEvent === 'RECOUNT' ? `Recount · since ${day(event.effectiveAt)}`
         : `Contested · since ${day(event.effectiveAt)}`;
     return {
-      status: fromEvent, label, ...base,
+      status: uncounted ? 'UNOPPOSED' : fromEvent, label, ...base,
       effectiveAt: event.effectiveAt.toISOString(), sourceUrl: event.sourceUrl,
       ...(event.notes?.trim() ? { notes: event.notes.trim().slice(0, 1000) } : {}),
     };

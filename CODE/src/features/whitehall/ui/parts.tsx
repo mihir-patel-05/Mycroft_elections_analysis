@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from "react";
 import type { Party, SourceNote } from "../api/types";
-import { dateTimeEt, PARTY_NAMES } from "../format";
+import { asOfEt, PARTY_NAMES } from "../format";
 
 /** The small parts every Whitehall screen shares. Their styles are in whitehall.css. */
 
@@ -57,7 +57,7 @@ export function SourceLine({ sources, children }: { sources: SourceNote[]; child
         <span key={source.name}>
           {index > 0 ? " · " : ""}
           {source.url ? <a href={source.url} target="_blank" rel="noreferrer">{source.name}</a> : source.name}
-          {source.asOf ? <>, as of <span className="num">{dateTimeEt(source.asOf)}</span></> : ", time not known"}
+          {source.asOf ? <>, as of <span className="num">{asOfEt(source.asOf)}</span></> : ", time not known"}
           {source.note ? ` (${source.note})` : ""}
         </span>
       ))}

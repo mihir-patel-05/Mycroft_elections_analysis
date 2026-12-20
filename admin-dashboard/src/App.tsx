@@ -8,6 +8,8 @@ function App() {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
+    // A session lasts 24 hours; when it ends, the next request brings the sign-in page back.
+    adminAPI.onSessionExpired = () => setIsAuthenticated(false);
     // Check if already authenticated
     const adminKey = adminAPI.getAdminKey();
     if (adminKey) {

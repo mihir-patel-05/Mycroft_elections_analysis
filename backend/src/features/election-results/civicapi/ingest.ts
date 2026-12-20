@@ -92,6 +92,9 @@ export class IngestMemory {
   testDataPurged = false;
 }
 
+/** A certified count is replaced only by an admin's entry (#153), never by the feed. */
+export class CertifiedCountError extends Error {}
+
 const SIGNATURE_PREFIX = 'sig:';
 const signatureId = (update: RaceUpdate) => `${SIGNATURE_PREFIX}${sha256(raceSignature(update)).slice(0, 32)}`;
 
@@ -159,7 +162,7 @@ export function hasChanged(update: RaceUpdate, contest: ContestState, testData: 
 }
 
 /** The gzipped payload, in the bucket or on disk. A failed write is logged; the database rows still record its hash. */
-async function storePayload(options: IngestOptions, doc: FetchedDocument): Promise<{ storageKey: string; stored: boolean }> {
+export async function storePayload(options: Pick<IngestOptions, 'artifactStore' | 'artifactDir'>, doc: Pick<FetchedDocument, 'bytes' | 'sha256'>): Promise<{ storageKey: string; stored: boolean }> {
   const name = `sha256/${doc.sha256}.json.gz`;
   const store = options.artifactStore ?? diskArtifactStore(options.artifactDir);
   try {
@@ -277,6 +280,9 @@ async function publishRace(
   const votes = totalVotes(update);
   const status = reportingStatus(votes, update.percentReporting);
   await db.$transaction(async (tx) => {
+    // Read here, not from the cycle's context: an editor may certify the race while a pass is running.
+    const current = await tx.contest.findUnique({ where: { id: contest.id }, select: { currentSnapshot: { select: { certification: true } } } });
+    if (current?.currentSnapshot?.certification === 'CERTIFIED') throw new CertifiedCountError();
     const rootId = await reportingUnit(tx, memory, ctx.sourceId, {
       sourceUnitId: `race:${update.sourceContestId}`, name: update.name, type: update.race.officeType === 'SENATE' ? 'STATE' : 'DISTRICT', parentId: null, geographyUnitId: null,
     });
@@ -470,6 +476,10 @@ export async function ingestDocument(
       memory.units.clear();
       memory.counties.clear();
       memory.countyVersionId = null;
+      if (error instanceof CertifiedCountError) {
+        outcome.warnings.push(`${update.label}: certified; civicAPI's numbers have changed since and were not published. Compare them with the state's page`);
+        continue;
+      }
       outcome.rejected.push({ label: update.label, reason: error instanceof Error ? error.message : String(error) });
     }
   }
