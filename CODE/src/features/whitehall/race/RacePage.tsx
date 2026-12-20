@@ -4,6 +4,8 @@ import { targetSearch } from "@/features/war-room/links";
 import { PATHS, replayPath } from "../paths";
 import { Chip } from "../ui/parts";
 import { ChangePane, CertificationPane, ResultPane, ResultState } from "./ResultPanes";
+import { RaceNight } from "./RaceNight";
+import { WhenSeen } from "./WhenSeen";
 import { aboutRace, raceWords, useHolder, useLiveRace } from "./useRace";
 import { chipsOf, headline } from "./words";
 
@@ -48,6 +50,8 @@ export function RacePage({ code }: { code: string }) {
       ) : (
         <ResultState loading={live.state.kind === "loading"} failed={live.state.kind === "unavailable"} off={OFF[live.state.kind] ?? null} retry={live.retry} />
       )}
+
+      <WhenSeen id="night" title="The night" height={520}><RaceNight code={code} /></WhenSeen>
     </div>
   );
 }
