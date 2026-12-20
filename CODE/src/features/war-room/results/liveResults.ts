@@ -33,6 +33,27 @@ export interface LiveCandidate {
   call: RaceCallContract["kind"] | null;
 }
 
+/**
+ * 1.3.0, not yet in the shared contract types: what the state's certification changed. Only on a certified result.
+ * `STATE` means the race totals were entered from the state's certified results, and county rows stay unofficial.
+ */
+export interface CertificationChange {
+  certifiedAt: string;
+  sourceUrl: string;
+  countsFrom: "AS_COUNTED" | "STATE";
+  lastUnofficial: { snapshotId: string; asOf: string; totalVotes: number };
+  /** Certified total minus the last unofficial total. */
+  totalChange: number;
+  /** `lastUnofficialVotes` and `change` are null when the last unofficial count had no number for the candidate. */
+  candidates: Array<{ candidateId: string; candidacyId: string; votes: number; lastUnofficialVotes: number | null; change: number | null }>;
+}
+
+/** 1.3.0: the certified result of a runoff held after this contest (Louisiana). */
+export interface RunoffResult {
+  sourceUrl: string;
+  results: Array<{ candidateId: string; candidacyId: string; votes: number; isWinner: boolean }>;
+}
+
 export interface LiveRace {
   code: string;
   contestId: string;
@@ -56,6 +77,10 @@ export interface LiveRace {
   finalStatus: FinalStatusContract | null;
   /** The state has certified the result. Not `finalStatus.status`, which says UNOPPOSED for a certified race no one contested. */
   certified: boolean;
+  /** Contract 1.3.0. Optional so fixtures written before it still type; read as null when absent. */
+  certification?: CertificationChange | null;
+  /** The runoff's certified result. Its winner holds the seat, whatever the first round said. */
+  runoff?: RunoffResult | null;
   meta: ResponseMetadataContract;
 }
 
@@ -121,6 +146,7 @@ export function toLiveRace(item: ElectionResultsResponseContract): LiveRace | nu
   const estimate = progress.estimatedPercentage ?? null;
   const counted = progress.precincts.percentage ?? progress.reportingUnits.percentage ?? null;
   const [first, second] = listed;
+  const newer = data as { certification?: CertificationChange; finalStatus?: { runoff?: RunoffResult } };
   return {
     code,
     contestId: data.contest.id,
@@ -138,6 +164,8 @@ export function toLiveRace(item: ElectionResultsResponseContract): LiveRace | nu
     isTestData: data.isTestData ?? false,
     finalStatus: data.finalStatus ?? null,
     certified: data.certificationState === "CERTIFIED",
+    certification: newer.certification ?? null,
+    runoff: newer.finalStatus?.runoff ?? null,
     meta: item.meta,
   };
 }

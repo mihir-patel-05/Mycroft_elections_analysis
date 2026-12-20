@@ -122,6 +122,25 @@ describe("live results", () => {
     expect(test.isTestData).toBe(true);
     expect(toLiveRace({ data: null, meta })).toBeNull();
   });
+
+  it("keeps the certification record and a runoff's result, from contract 1.3.0 (#153)", () => {
+    const certification = {
+      certifiedAt: "2026-12-04T17:00:00.000Z", sourceUrl: "https://sos.example.gov/2026", countsFrom: "STATE" as const,
+      lastUnofficial: { snapshotId: "s-1", asOf: "2026-11-20T12:00:00.000Z", totalVotes: 1000 }, totalChange: 12,
+      candidates: [{ candidateId: "p-Ossoff", candidacyId: "c-Ossoff", votes: 530, lastUnofficialVotes: 520, change: 10 }],
+    };
+    const runoff = { sourceUrl: "https://sos.example.gov/runoff", results: [{ candidateId: "p-Collins", candidacyId: "c-Collins", votes: 600, isWinner: true }] };
+    const race = toLiveRace(result("GA-SEN", [["Ossoff", "D", 530, 52], ["Collins", "R", 480, 48]], {
+      certificationState: "CERTIFIED",
+      finalStatus: { status: "RUNOFF", label: "Runoff held Dec 1", lastChangedAt: "2026-12-04T17:00:00.000Z", runoff },
+      certification,
+    } as Partial<NonNullable<ElectionResultsResponseContract["data"]>>))!;
+    expect(race.certified).toBe(true);
+    expect(race.certification).toEqual(certification);
+    expect(race.runoff).toEqual(runoff);
+    const plain = toLiveRace(result("PA-07", [["Brooks", "D", 1, 100]]))!;
+    expect([plain.certification, plain.runoff]).toEqual([null, null]);
+  });
 });
 
 describe("live coverage embeds", () => {
