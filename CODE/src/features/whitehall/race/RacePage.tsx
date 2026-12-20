@@ -14,13 +14,14 @@ import { ProfilePane } from "./ProfilePane";
 import { RaceNight } from "./RaceNight";
 import { RaceSignals } from "./RaceSignals";
 import { RaceSwing } from "./RaceSwing";
+import { SourcesFoot } from "./SourcesFoot";
 import { WhenSeen } from "./WhenSeen";
 import { aboutRace, raceWords, useHolder, useLiveRace } from "./useRace";
 import { chipsOf, headline } from "./words";
 
 const PARTS = [
   ["result", "Result"], ["certification", "Certification"], ["night", "The night"], ["swing", "Swing"], ["signals", "Signals"], ["candidates", "Candidates"],
-  ["market", "Market"], ["money", "Money"], ["polls", "Polls"], ["past", "Past margins"], ["people", "People"], ["log", "Log"],
+  ["market", "Market"], ["money", "Money"], ["polls", "Polls"], ["past", "Past margins"], ["people", "People"], ["log", "Log"], ["sources", "Sources"],
 ];
 
 const OFF: Record<string, string> = {
@@ -80,6 +81,7 @@ export function RacePage({ code }: { code: string }) {
         <WhenSeen id="log" title="Race log"><LogPane code={code} /></WhenSeen>
         <WhenSeen id="forecast" title="Your saved forecast"><ForecastPane code={code} /></WhenSeen>
       </div>
+      <SourcesFoot race={race} house={about.house} />
     </div>
   );
 }
