@@ -10,4 +10,4 @@
 - [x] T8 Admin screens, checked in a browser at 1440px and 390px
 - [x] T9 Admin ready for Railway: nginx, Dockerfile, API address, audit. Login logging (L3) is left: it's in `admin.controller.ts`
 - [x] T10 `docs/plans/deploy-admin.md`
-- [ ] T11 Run the whole path on the local database; all checks pass
+- [x] T11 Run the whole path on the local database; all checks pass

@@ -1,6 +1,6 @@
 # Spec: Certification updates (F-13)
 
-**Branch:** `p2/certification` · **Issue:** #153 · **Date:** Dec 20, 2026 · **Status:** in progress
+**Branch:** `p2/certification` · **Issue:** #153 · **Date:** Dec 20, 2026 · **Status:** built, not deployed
 
 ## What and why
 
