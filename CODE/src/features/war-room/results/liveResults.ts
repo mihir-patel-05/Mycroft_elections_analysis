@@ -54,6 +54,8 @@ export interface LiveRace {
   isTestData: boolean;
   /** After election night: still counting, no change since a date, certified, and so on (#136). */
   finalStatus: FinalStatusContract | null;
+  /** The state has certified the result. Not `finalStatus.status`, which says UNOPPOSED for a certified race no one contested. */
+  certified: boolean;
   meta: ResponseMetadataContract;
 }
 
@@ -135,6 +137,7 @@ export function toLiveRace(item: ElectionResultsResponseContract): LiveRace | nu
     marginPts: first && first.votes > 0 ? first.pct - (second?.pct ?? 0) : null,
     isTestData: data.isTestData ?? false,
     finalStatus: data.finalStatus ?? null,
+    certified: data.certificationState === "CERTIFIED",
     meta: item.meta,
   };
 }

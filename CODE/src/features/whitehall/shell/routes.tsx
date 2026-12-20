@@ -6,15 +6,15 @@ import { WarRoomScreen } from "./WarRoomScreen";
 
 const named = <K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) => lazy(() => load().then((module) => ({ default: module[name] })));
 
+const MapScreen = lazy(() => import("../screens/MapScreen"));
 const ReplayScreen = lazy(() => import("../screens/ReplayScreen"));
 const CompareScreen = lazy(() => import("../screens/CompareScreen"));
 const PlaceScreen = lazy(() => import("../screens/PlaceScreen"));
 const ScorecardScreen = lazy(() => import("../screens/ScorecardScreen"));
 
-// From the War Room. The first four stand in until their new screens are ready: then home is ../screens/HomeScreen, the
-// map ../screens/MapScreen, and both race addresses ../screens/RaceScreen.
+// From the War Room. The first three stand in until their new screens are ready: then home is ../screens/HomeScreen and
+// both race addresses ../screens/RaceScreen.
 const CommandView = named(() => import("@/features/war-room/command/CommandView"), "CommandView");
-const MapScreen = named(() => import("@/features/war-room/map/MapScreen"), "MapScreen");
 const RaceList = named(() => import("@/features/war-room/results/RaceList"), "RaceList");
 const RaceDossier = named(() => import("@/features/war-room/dossier/RaceDossier"), "RaceDossier");
 const SignalsView = named(() => import("@/features/war-room/signals/SignalsView"), "SignalsView");
@@ -43,7 +43,7 @@ const placeName = ({ id = "" }: Params) => STATE_NAMES[id] ?? (/^[A-Z]{2}-\d{2}$
 /** Every screen in Whitehall's frame: its address, its title, and what it shows. */
 export const WHITEHALL_ROUTES: ScreenRoute[] = [
   { path: PATHS.home, title: "The result", element: old(<CommandView />) },
-  { path: PATHS.map, title: "Map", element: old(<MapScreen />) },
+  { path: PATHS.map, title: "Map", element: <MapScreen /> },
   { path: PATHS.replay, title: "Replay", element: <ReplayScreen /> },
   { path: PATHS.compare, title: "Compare", element: <CompareScreen /> },
   { path: `${PATHS.places}/:id?`, title: placeName, element: <PlaceScreen /> },

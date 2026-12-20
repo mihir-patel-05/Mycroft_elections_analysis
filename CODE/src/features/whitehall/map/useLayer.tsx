@@ -5,10 +5,10 @@ import { loadCounties } from "@/features/election-monitor/map/geo";
 import { houseHolders, useSeatHolders, type SeatHolder } from "@/features/election-monitor/oddsMap";
 import { usePastMeta, usePastYear, type HouseYear, type PresidentYear } from "@/features/election-monitor/pastResults";
 import { SENATE_RACES_2026 } from "@/features/simulator/midterms/races2026";
-import { FIRST_POLLS_CLOSE } from "@/features/war-room/countdown";
 import { useLiveResults } from "@/features/war-room/results/useLiveResults";
 import type { Geography, PlaceId, SourceNote } from "../api/types";
-import { dateEt, dateTimeEt } from "../format";
+import { dateTimeEt } from "../format";
+import { DEFAULT_CUTOFF } from "../scorecard/params";
 import { MarketFeed, StoredPriceFeed, TariffFeed, type MarketData, type StoredPriceData, type TariffData } from "./feeds";
 import { censusView, flipView, holderView, leaderView, pastView, racePlaces, resultsView, tariffView } from "./layers";
 import { placeName, placeState, type CountyName } from "./places";
@@ -21,9 +21,9 @@ import type { ExtraLayer, LayerView, MapLayerId, MapMoment } from "./types";
 const SENATE_HOLDERS: ReadonlyMap<PlaceId, SeatHolder> = new Map(
   Object.entries(SENATE_RACES_2026).map(([state, race]) => [state, { party: race.holder, name: race.incumbent, retiring: race.open }]),
 );
-const SENATE_HOLDERS_SOURCE: SourceNote = { name: "Whitehall's list of the 2026 Senate races", url: null, asOf: null, note: "checked Oct 22, 2026, against congress-legislators" };
-/** The scorecard's cut-off: the first polls closed at 6:00 PM ET on Nov 3. */
-const CUTOFF = FIRST_POLLS_CLOSE / 1000;
+const SENATE_HOLDERS_SOURCE: SourceNote = { name: "Whitehall's list of the 2026 Senate races", url: null, asOf: "2026-10-22", note: "checked against congress-legislators" };
+/** The scorecard's own cut-off: the first polls closed at 6:00 PM ET on Nov 3. */
+const CUTOFF = Date.parse(DEFAULT_CUTOFF.iso) / 1000;
 
 export interface CountyShapes {
   names: ReadonlyMap<string, CountyName>;
@@ -148,7 +148,7 @@ export function useLayer({ layer, geography, moment, extra, pastYear, censusMetr
       });
     }
     if (id === "holder" && races && holders) {
-      const source = races === "state" ? SENATE_HOLDERS_SOURCE : { name: houseFile.data!.source, url: "https://github.com/unitedstates/congress-legislators", asOf: null, note: `seats as of ${dateEt(`${houseFile.data!.generatedAt.slice(0, 10)}T17:00:00Z`)}` };
+      const source = races === "state" ? SENATE_HOLDERS_SOURCE : { name: houseFile.data!.source, url: "https://github.com/unitedstates/congress-legislators", asOf: houseFile.data!.generatedAt.slice(0, 10) };
       return holderView({ geography: races, holders, source, name });
     }
     if (past && pastData.data && pastMeta.data && pastData.data.year === year && pastData.data.office === pastOffice) {

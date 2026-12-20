@@ -64,7 +64,7 @@ export function pollsFeed(polls: { fetchedAt: string | null; failed: boolean; on
   return { name: "Polls", text: polls.failed ? "could not be loaded" : "loading", fresh: false };
 }
 
-const certifiedCount = (board: LiveBoard) => [...board.races.values()].filter((race) => race.finalStatus?.status === "CERTIFIED").length;
+const certifiedCount = (board: LiveBoard) => [...board.races.values()].filter((race) => race.certified).length;
 
 /**
  * How many races are certified. With none on record we cannot tell "no state has certified" from "nobody has entered it",

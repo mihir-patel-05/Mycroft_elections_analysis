@@ -12,7 +12,8 @@ const ready = (races: LiveRace[], over: Partial<LiveBoard> = {}, delayed = false
     ...over,
   } as LiveBoard,
 });
-const certified = { finalStatus: { status: "CERTIFIED", label: "Certified Dec 4", lastChangedAt: "" } } as Partial<LiveRace>;
+// Unopposed, as FL-10 is: its final status never says "certified".
+const certified = { certified: true, finalStatus: { status: "UNOPPOSED", label: "Unopposed", lastChangedAt: "" } } as Partial<LiveRace>;
 
 describe("the status line", () => {
   it("says when results last changed, and when a late source was last checked", () => {

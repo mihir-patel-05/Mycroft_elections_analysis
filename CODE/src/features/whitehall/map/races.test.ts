@@ -10,7 +10,7 @@ function race(candidates: LiveCandidate[], more: Partial<LiveRace> = {}): LiveRa
   return {
     code: "MI-SEN", contestId: "x", office: "US_SENATE", title: "", candidates, totalVotes: candidates.reduce((sum, item) => sum + item.votes, 0),
     pctCounted: null, pctKind: null, status: "IN_PROGRESS", updatedAt: "2026-11-04T02:00:00Z", calls: [], winner: null,
-    marginPts: first?.votes ? first.pct - (second?.pct ?? 0) : null, isTestData: false, finalStatus: null, meta: {} as LiveRace["meta"], ...more,
+    marginPts: first?.votes ? first.pct - (second?.pct ?? 0) : null, isTestData: false, finalStatus: null, certified: false, meta: {} as LiveRace["meta"], ...more,
   };
 }
 const status = (kind: string) => ({ finalStatus: { status: kind, label: kind, lastChangedAt: null } as unknown as LiveRace["finalStatus"] });
