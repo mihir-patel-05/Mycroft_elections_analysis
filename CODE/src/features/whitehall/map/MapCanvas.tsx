@@ -42,7 +42,7 @@ export interface MapCanvasProps {
   onState: (state: { shapes: ShapeState; basemap: boolean }) => void;
 }
 
-const FILLS: FillToken[] = ["dem", "rep", "oth", "d1", "d2", "d3", "r1", "r2", "r3", "zero", "q1", "q2", "q3", "q4", "q5", "ink", "paper"];
+const FILLS: FillToken[] = ["dem", "rep", "oth", "d1", "d2", "d3", "r1", "r2", "r3", "zero", "q1", "q2", "q3", "q4", "q5", "g1", "g2", "g3", "g4", "g5", "ink", "paper"];
 const PAINTED = [...FILLS, "paper-2"] as const;
 const TOKENS = [...PAINTED, "ink-2", "ink-3", "hair", "mark", "hatch"] as const;
 /** While a layer loads, no colours: the last layer's would be read as this one's. */

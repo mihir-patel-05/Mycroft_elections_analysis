@@ -27,6 +27,8 @@
   --r1: #F3CDB9; --r2: #E49466; --r3: #B8501F;
   --zero: #DFE2DB;
   --q1: #E4E6E1; --q2: #C2C6C0; --q3: #969C97; --q4: #666D6C; --q5: #33393B;
+  /* A green scale for measures that aren't a party's: low is pale, high is deep. */
+  --g1: #DDEBD9; --g2: #A9CFA2; --g3: #6DAA6B; --g4: #3B7F49; --g5: #1B5130;
   --hatch: rgba(18, 21, 23, .30);
   --sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Arial, sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
@@ -67,6 +69,7 @@
   --r1: #5A3221; --r2: #B5602F; --r3: #F2AE86;
   --zero: #2A3031;
   --q1: #22272A; --q2: #3A4143; --q3: #5B6465; --q4: #8A9391; --q5: #C4C9C3;
+  --g1: #1C2A21; --g2: #24432E; --g3: #2F6B42; --g4: #4F9A5F; --g5: #94CC90;
   --hatch: rgba(236, 238, 232, .34);
 
   --background: 195 12% 7%; --foreground: 80 15% 92%;
