@@ -4,7 +4,8 @@ import { buildAxis, callBars, callFrame, frameNear, frameOf, gapBars, playNext, 
 import { buildIndex, indexPrices, momentAt, raceIn } from "./engine";
 import { buildNight, et, FEED_GAP, ODD } from "./fixture";
 import { toMapMoment } from "./mapMoment";
-import { elapsed, leadText, milestone, noVotes, priceText, restOf, seatSentence, share } from "./words";
+import { shareCounted } from "../format";
+import { elapsed, leadText, milestone, noVotes, priceText, restOf, seatSentence } from "./words";
 
 const { night, prices } = buildNight();
 const index = buildIndex(night);
@@ -80,7 +81,7 @@ describe("the address", () => {
 
 describe("words", () => {
   it("never rounds a share to finished or to nothing", () => {
-    expect([null, 0, 0.2, 49.9, 99.6, 100, 100.04, 101.26].map(share)).toEqual(["–", "0%", "<1%", "49%", ">99%", "100%", "100%", "101.3%"]);
+    expect([null, 0, 0.2, 49.9, 99.6, 100, 100.04, 101.26].map(shareCounted)).toEqual(["–", "0%", "<1%", "49%", ">99%", "100%", "100%", "101.3%"]);
   });
   it("says why there are no votes", () => {
     expect(noVotes(race("CA-01", et(20)))).toBe("Polls are open until 11:00 PM ET.");
@@ -119,7 +120,7 @@ describe("what the map is given", () => {
     for (const item of moment.races) {
       expect(map.results.get(item.code)).toEqual({
         leader: item.leader === null ? null : item.contest.candidates[item.leader].party, called: item.call?.party ?? null, votes: item.total,
-        shareCounted: item.share, margin: item.margin, pollsClosed: item.pollsClosed, unopposed: item.contest.kind === "unopposed", asOf: item.asOf,
+        shareCounted: item.share, margin: item.margin, pollsClosed: item.pollsClosed, unopposed: item.contest.kind === "unopposed", runoff: item.status === "runoff", asOf: item.asOf,
       });
     }
   });
@@ -128,7 +129,7 @@ describe("what the map is given", () => {
     expect(early.results.get("CA-01")).toMatchObject({ leader: null, called: null, votes: 0, shareCounted: null, pollsClosed: false });
     expect(toMapMoment(momentAt(index, et(23)), null).results.get("CA-01")).toMatchObject({ votes: 0, shareCounted: null, pollsClosed: true });
     expect(map.results.get(ODD.unopposed[0])!.unopposed).toBe(true);
-    expect(toMapMoment(momentAt(index, night.end), null).results.get(ODD.runoff)!.called).toBe(null);
+    expect(toMapMoment(momentAt(index, night.end), null).results.get(ODD.runoff)).toMatchObject({ called: null, runoff: true });
   });
   it("leaves out races with no price, and gives each price its hour", () => {
     expect(map.prices.size).toBeGreaterThan(300);

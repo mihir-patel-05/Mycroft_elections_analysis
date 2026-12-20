@@ -14,6 +14,7 @@ export function toMapMoment(moment: Moment, prices: PriceIndex | null): MapMomen
       margin: race.margin,
       pollsClosed: race.pollsClosed,
       unopposed: race.contest.kind === "unopposed",
+      runoff: race.status === "runoff",
       asOf: race.asOf,
     });
     const mark = priceAt(prices?.get(race.code), moment.at);

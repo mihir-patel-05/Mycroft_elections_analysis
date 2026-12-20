@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { STATE_NAMES } from "@/features/war-room/raceCodes";
 import { useCount } from "../api/client";
 import type { CountRow, Epoch, Milestone } from "../api/types";
-import { DASH, dateTimeEt, margin, swing, timeEt, votes as whole } from "../format";
+import { DASH, dateTimeEt, margin, shareCounted, swing, timeEt, votes as whole } from "../format";
 import { Chip, NoData, Pane, PartyMark, ReadState, SourceLine } from "../ui/parts";
 import type { ReplayAddress } from "./address";
 import { frameNear, type Axis } from "./axis";
@@ -10,7 +10,7 @@ import { Chart, ChartTimes } from "./Chart";
 import { roundUp, scale, stepPath } from "./chartPaths";
 import { countAt, sortCount, summarise, type CountLine, type CountMoment, type CountSort } from "./count";
 import { SortHeader } from "./SortHeader";
-import { elapsed, milestone, share, sideMargin } from "./words";
+import { elapsed, milestone, sideMargin } from "./words";
 
 type Choice = ReplayAddress["count"];
 
@@ -61,7 +61,7 @@ const Row = memo(function Row({ row, share: counted, marginNow, open, stale, asO
         {counted === null
           ? <Chip kind={open ? "dash" : "hatch"}>{open ? "Polls open" : "No votes yet"}</Chip>
           : <>
-              <div className="rp-bar-cell"><span className="rp-sharebar hatch-bg" aria-hidden="true"><span style={{ width: `${Math.min(100, counted)}%` }} /></span><strong className="num">{share(counted)}</strong></div>
+              <div className="rp-bar-cell"><span className="rp-sharebar hatch-bg" aria-hidden="true"><span style={{ width: `${Math.min(100, counted)}%` }} /></span><strong className="num">{shareCounted(counted)}</strong></div>
               <div className="small num">{short(dateTimeEt(asOf))}{stale ? <> <Chip kind="dot">Gap</Chip></> : null}</div>
             </>}
       </td>
@@ -101,9 +101,9 @@ function SelectedPlace({ line, axis, frames, at, onSeek }: { line: CountLine; ax
   return (
     <aside className="side stack" aria-label={`Selected place: ${row.name}`}>
       <div><p className="eyebrow">Selected place</p><h3 className="h2">{row.name}</h3></div>
-      <div className="row rp-between"><span className="eyebrow">Share of the final count</span><strong className="num">{share(now.share)}</strong></div>
-      <Chart axis={axis} at={at} height={120} lines={charts.share} gaps={row.gaps} grid={charts.shareGrid} onPosition={onPosition} readout={read((then) => `${share(then.share)} counted`)}
-        label={`Share of the final count in ${row.name}, as a stepped line. ${now.share === null ? "No votes yet" : share(now.share)} at ${dateTimeEt(at)}.`} />
+      <div className="row rp-between"><span className="eyebrow">Share of the final count</span><strong className="num">{shareCounted(now.share)}</strong></div>
+      <Chart axis={axis} at={at} height={120} lines={charts.share} gaps={row.gaps} grid={charts.shareGrid} onPosition={onPosition} readout={read((then) => `${shareCounted(then.share)} counted`)}
+        label={`Share of the final count in ${row.name}, as a stepped line. ${now.share === null ? "No votes yet" : shareCounted(now.share)} at ${dateTimeEt(at)}.`} />
       <div className="row rp-between"><span className="eyebrow">Margin as the count came in</span><strong className="num">{margin(now.margin)}</strong></div>
       <Chart axis={axis} at={at} height={100} lines={charts.margin} gaps={row.gaps} grid={charts.marginGrid} onPosition={onPosition} readout={read((then) => margin(then.margin))}
         label={`Margin in ${row.name} as the count came in, as a stepped line. ${margin(row.marginAt10)} with 10% counted, ${margin(row.finalMargin)} at the end.`} />
@@ -153,7 +153,7 @@ function Count({ choice, year, axis, frames, at, onSeek, first }: CountProps) {
   return (
     <>
       <div className="cols-3 rp-summary">
-        <div><div className="eyebrow">Counted, all {places} below</div><div className="mid">{share(total.share)}</div><div className="small">of the final count</div></div>
+        <div><div className="eyebrow">Counted, all {places} below</div><div className="mid">{shareCounted(total.share)}</div><div className="small">of the final count</div></div>
         <div><div className="eyebrow">Past 50%, 90%, 99%</div><div className="mid">{total.past.p50} · {total.past.p90} · {total.past.p99}</div><div className="small">of <span className="num">{lines.length}</span> {places}</div></div>
         <div><div className="eyebrow">Middle time to 90%</div><div className="mid">{total.medianTo90 === null ? DASH : total.medianTo90 < 0 ? "Before close" : elapsed(total.medianTo90)}</div><div className="small">after polls closed{total.timed < lines.length ? <>, for the <span className="num">{total.timed}</span> {places} with a known time</> : ""}</div></div>
       </div>

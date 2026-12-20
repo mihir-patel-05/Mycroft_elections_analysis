@@ -2,7 +2,7 @@ import type { OddsRace } from "@/features/election-monitor/oddsMap";
 import { closingFor } from "@/features/war-room/night/pollClosings";
 import { isUncountedUnopposed, progressLabel, type LiveCandidate, type LiveRace } from "@/features/war-room/results/liveResults";
 import type { Party, RaceCode, ReplayPricesData } from "../api/types";
-import { percent, sideOf, votes } from "../format";
+import { percent, shareCounted, sideOf, votes } from "../format";
 import type { MapMoment } from "./types";
 
 /**
@@ -61,7 +61,7 @@ export function readLive(race: LiveRace | undefined, now: number = Date.now()): 
 export function readMoment(entry: ReturnType<MapMoment["results"]["get"]>): RaceReading {
   if (!entry) return MISSING;
   const lead = entry.margin === null ? null : Math.abs(entry.margin);
-  const counted = entry.shareCounted === null ? null : `${percent(entry.shareCounted, entry.shareCounted < 99 ? 0 : 1)} of the final count`;
+  const counted = entry.shareCounted === null ? null : `${shareCounted(entry.shareCounted)} of the final count`;
   const lines = entry.votes > 0 ? [[`${votes(entry.votes)} votes`, counted].filter(Boolean).join(" · ")] : [];
   const note = entry.unopposed ? ("unopposed" as const) : entry.runoff ? ("runoff" as const) : undefined;
   // A margin is between the two parties; when someone else leads, or two of one party do, it says nothing about the lead.

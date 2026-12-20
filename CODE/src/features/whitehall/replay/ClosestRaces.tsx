@@ -1,11 +1,11 @@
 import { memo, useMemo, useState } from "react";
 import { raceLabel } from "@/features/war-room/raceCodes";
 import type { RaceCode, SourceNote } from "../api/types";
-import { dateTimeEt, timeEt } from "../format";
+import { dateTimeEt, shareCounted, timeEt } from "../format";
 import { Chip, NoData, Pane, PartyMark, SourceLine } from "../ui/parts";
 import { CLOSEST_MIN_SHARE, closestRaces, priceAt, type Moment, type PriceIndex, type RaceMoment } from "./engine";
 import { SortHeader } from "./SortHeader";
-import { leadText, priceText, share, STATUS } from "./words";
+import { leadText, priceText, STATUS } from "./words";
 
 const LIMIT = 12;
 type Key = "race" | "lead" | "share" | "price";
@@ -60,7 +60,7 @@ export const ClosestRaces = memo(function ClosestRaces({ moment, prices, priceSt
                     <td><button type="button" className="lnk" onClick={() => onPick(race.code)}>{raceLabel(race.code)}</button></td>
                     <td className="num"><strong>{leadText(race)}</strong></td>
                     <td><PartyMark party={ahead?.party ?? null} label />{ahead?.name ?? "Tied"}</td>
-                    <td className="r num">{share(race.share)}</td>
+                    <td className="r num">{shareCounted(race.share)}</td>
                     <td className="r"><span className="num">{prices ? priceText(mark) : "–"}</span>{mark ? <div className="small num">{dateTimeEt(mark.hour).replace(" ET", "")}</div> : null}</td>
                     <td className="rp-status"><Chip kind={STATUS[race.status].chip}>{STATUS[race.status].text}</Chip></td>
                     <td className="num">{dateTimeEt(race.asOf).replace(" ET", "")}{race.inGap ? <> <Chip kind="dot">Gap</Chip></> : null}</td>

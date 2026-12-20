@@ -3,14 +3,14 @@ import { Link } from "react-router-dom";
 import { parseRace, raceLabel, raceTitle } from "@/features/war-room/raceCodes";
 import { useReplayRace } from "../api/client";
 import type { Epoch, RaceCode, ReplayCandidate, SourceNote } from "../api/types";
-import { DASH, dateTimeEt, PARTY_NAMES, percent, points, votes as whole } from "../format";
+import { DASH, dateTimeEt, PARTY_NAMES, percent, points, shareCounted, votes as whole } from "../format";
 import { racePath } from "../paths";
 import { Chip, Pane, PartyMark, SourceLine } from "../ui/parts";
 import { frameNear, type Axis } from "./axis";
 import { Chart, ChartTimes } from "./Chart";
 import { pricePath, roundUp, scale, stepPath } from "./chartPaths";
 import { lastBy, priceAt, rank, type PricePoint, type RaceMoment, type ReplayIndex } from "./engine";
-import { leadParty, leadText, noVotes, share, STATUS } from "./words";
+import { leadParty, leadText, noVotes, STATUS } from "./words";
 
 /** Type a race, or pick one from the list the browser offers. */
 function RaceBox({ index, onPick, unknown }: { index: ReplayIndex; onPick: (code: RaceCode) => void; unknown: string | null }) {
@@ -163,7 +163,7 @@ function RaceDetail({ index, axis, race, at, prices, priceState, onSeek, sources
         </table>
         <dl className="kv">
           <dt>Lead</dt><dd className="num"><PartyMark party={leadParty(race)} />{leadText(race)}</dd>
-          <dt>Share counted</dt><dd className="num">{share(race.share)}</dd>
+          <dt>Share counted</dt><dd className="num">{shareCounted(race.share)}</dd>
           <dt>Count as of</dt><dd className="num">{dateTimeEt(race.asOf)}</dd>
           <dt>Market price</dt>
           <dd>{price ? <><span className="num">D {price.d === null ? DASH : `${Math.round(price.d * 100)}¢`} · R {price.r === null ? DASH : `${Math.round(price.r * 100)}¢`}</span><div className="small">Kalshi, hourly, {dateTimeEt(price.hour)}</div></> : priceState ?? "No market price at this moment"}</dd>
@@ -195,7 +195,7 @@ function RaceDetail({ index, axis, race, at, prices, priceState, onSeek, sources
             ) : null}
             <h3 className="eyebrow">Share of the final count</h3>
             <Chart axis={axis} at={at} height={90} lines={charts.share.lines} gaps={contest.gaps} grid={charts.share.grid} calls={callTimes} onPosition={onPosition}
-              readout={read((point) => [`${share((charts.total(point) / contest.final.total) * 100)} counted`])} label={`Share of the final count over the night, as a stepped line. At ${dateTimeEt(at)}: ${race.votes ? share(race.share) : "none"}.`} />
+              readout={read((point) => [`${shareCounted((charts.total(point) / contest.final.total) * 100)} counted`])} label={`Share of the final count over the night, as a stepped line. At ${dateTimeEt(at)}: ${race.votes ? shareCounted(race.share) : "none"}.`} />
           </>
         ) : <p className="nodata">{contest.kind === "unopposed" ? "Unopposed, and no votes were reported, so there is no count to draw." : "We stored no counts for this race."}</p>}
         <div className="row rp-between"><h3 className="eyebrow">Market price (Kalshi, hourly)</h3>

@@ -5,14 +5,6 @@ import type { ChamberSeats, PriceMark, RaceMoment } from "./engine";
 
 /** How the replay says things. The wording is the same for both parties, and every missing number says why. */
 
-/** "64%". Never rounds a count that is not finished up to 100%, or a first trickle down to 0%. */
-export function share(percent: number | null): string {
-  if (percent === null) return DASH;
-  if (percent > 0 && percent < 1) return "<1%";
-  if (percent > 99 && percent < 100) return ">99%";
-  return `${percent > 100 ? Number(percent.toFixed(1)) : Math.floor(percent)}%`;
-}
-
 export const STATUS: Record<RaceMoment["status"], { text: string; chip: ChipKind }> = {
   open: { text: "Polls open", chip: "dash" },
   waiting: { text: "No votes yet", chip: "hatch" },

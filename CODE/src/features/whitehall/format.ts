@@ -54,3 +54,11 @@ export const dateEt = (when: When | null | undefined) => (when === null || when 
 export const isDay = (asOf: string) => /^\d{4}-\d{2}-\d{2}$/.test(asOf);
 /** When a source was current: "Nov 3, 2026, 6:00 PM ET", or "Nov 2, 2026" for a day. With the year: sources go back to 1976. */
 export const asOfEt = (asOf: string) => (isDay(asOf) ? dateEt(`${asOf}T12:00:00Z`) : `${dateEt(asOf)}, ${timeEt(asOf)}`);
+
+/** "64%". Never rounds a count that is not finished up to 100%, or a first trickle down to 0%. */
+export function shareCounted(percent: number | null): string {
+  if (percent === null) return DASH;
+  if (percent > 0 && percent < 1) return "<1%";
+  if (percent > 99 && percent < 100) return ">99%";
+  return `${percent > 100 ? Number(percent.toFixed(1)) : Math.floor(percent)}%`;
+}
