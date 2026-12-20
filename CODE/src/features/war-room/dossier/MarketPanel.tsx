@@ -2,7 +2,7 @@ import { useState } from "react";
 import { historyByTicker, historyStart, useMarketHistory } from "@/features/election-monitor/marketHistory";
 import type { KalshiMarket } from "@/features/election-monitor/useKalshiLive";
 import { PriceTrace } from "../charts";
-import { etDate } from "../countdown";
+import { etDate } from "../clock";
 import { Panel, StatusLine } from "../panels/Panel";
 import { partyColor, partyLetter } from "../party";
 import { HOUR_MS, priceRange } from "../trace";
@@ -36,7 +36,7 @@ export function MarketPanel({ id, code, markets }: { id: string; code: string; m
       footnote={`Midpoint prices · hours with no stored price stay as gaps${first && first > start ? ` · history starts ${etDate(first)}` : ""} · not a forecast`}>
       {history.isLoading ? <StatusLine>Loading market history…</StatusLine>
         : history.isError ? <StatusLine tone="warn">Market history unavailable</StatusLine>
-          : series.length === 0 ? <StatusLine>{markets.length ? "No stored prices in this window yet" : "No Kalshi market for this race"}</StatusLine>
+          : series.length === 0 ? <StatusLine>{markets.length ? "No stored prices in this window" : "No Kalshi market for this race"}</StatusLine>
             : (
               <>
                 <PriceTrace series={series} domain={[start, end]} range={range} guides={guides} height={220} label={`Kalshi hourly prices over ${days} days: ${summary}`} />

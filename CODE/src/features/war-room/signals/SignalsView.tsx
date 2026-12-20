@@ -3,18 +3,21 @@ import { useQueries, type UseQueryResult } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router-dom";
 import { getRaceOutsideSpending, type RaceOutsideSpending } from "@/lib/api";
 import { economyEnabled, mockResultsProviderEnabled, moversEnabled, newsEnabled, pollsEnabled } from "@/lib/featureFlags";
+import { dateTimeEt } from "@/features/whitehall/format";
 import { stateMapItems } from "@/features/election-dashboard/map";
 import { buildTiles, useEconIndicators, type EconTile } from "@/features/election-monitor/economy";
 import { GAP_MS as INDICATOR_GAP_MS } from "@/features/election-monitor/indicatorGaps";
-import { formatEtTime, formatShortDate } from "@/features/election-monitor/constants";
+import { formatShortDate } from "@/features/election-monitor/constants";
 import { historyByTicker, historyStart, useMarketHistory, type Mover } from "@/features/election-monitor/marketHistory";
 import { MONITOR_CYCLE, useStateContests, useStateCounts } from "@/features/election-monitor/realData";
 import { useControlOdds, useKalshiMarkets, type KalshiMarket } from "@/features/election-monitor/useKalshiLive";
+import { boardOf, useLiveResults } from "../results/useLiveResults";
+import { racePath } from "@/features/whitehall/paths";
+import { PartyText } from "../PartyText";
 import { PriceTrace } from "../charts";
-import { etDate } from "../countdown";
+import { etDate } from "../clock";
 import { money } from "../dossier/dossier";
 import { MoversPanel } from "../MoversPanel";
-import { ComingSoonPanel } from "../panels/ComingSoonPanel";
 import { Panel, StatusLine } from "../panels/Panel";
 import { partyColor } from "../party";
 import { CONTROL_DAYS, CONTROL_RACES } from "../queries";
@@ -25,7 +28,7 @@ import { useBoard } from "../useBoard";
 import { useWatchlist } from "../watchlist";
 import { spendingSides } from "./spending";
 
-// Recharts loads with the first dialog opened, not with the War Room.
+// Recharts loads with the first dialog opened, not with the app.
 const IndicatorHistoryDialog = lazy(() => import("@/features/election-monitor/IndicatorHistoryDialog"));
 /** The per-race route is called once per watchlist race, so the panel takes the first eight. */
 const SPEND_RACES = 8;
@@ -46,10 +49,10 @@ function ControlChart({ chamber, markets, history }: { chamber: string; markets:
     <div className="wr-chamber-chart">
       <div className="wr-chamber-head">
         <span>{chamber}</span>
-        {live && <span><strong style={{ color: partyColor(live.party) }}>{live.party} {cents(live.pricePercent!)}</strong>{change !== null && first ? ` ${signedPoints(change)} since ${etDate(first)}` : ""}</span>}
+        {live && <span><strong><PartyText party={live.party ?? "O"}>{live.party} {cents(live.pricePercent!)}</PartyText></strong>{change !== null && first ? ` ${signedPoints(change)} since ${etDate(first)}` : ""}</span>}
       </div>
       {series.every((item) => item.points.length === 0)
-        ? <StatusLine>{history.isLoading ? "Loading…" : history.isError ? "Market history unavailable" : "No stored prices yet"}</StatusLine>
+        ? <StatusLine>{history.isLoading ? "Loading…" : history.isError ? "Market history unavailable" : "No stored prices in the past 30 days"}</StatusLine>
         : <PriceTrace series={series} domain={[start, end]} range={range} guides={[50]} height={160}
           label={`${chamber} control on Kalshi since ${etDate(start)}: ${series.map((item) => `${item.label} ${item.points[0]?.[1] ?? "?"} to ${item.points[item.points.length - 1]?.[1] ?? "?"} cents`).join(", ")}`} />}
     </div>
@@ -61,7 +64,7 @@ function ChamberHistory() {
   const history = useMarketHistory(CONTROL_RACES, CONTROL_DAYS);
   const first = historyStart(history.data);
   return (
-    <Panel brackets="top" title={`Chamber control · ${CONTROL_DAYS} days`} className="wr-chambers"
+    <Panel title={`Chamber control · ${CONTROL_DAYS} days`} className="wr-chambers"
       meta={<><span className="wr-key"><span style={{ background: "var(--wr-dem)" }} aria-hidden="true" />D</span><span className="wr-key"><span style={{ background: "var(--wr-rep)" }} aria-hidden="true" />R</span></>}
       footnote={`Kalshi · hourly snapshots · midpoint${first ? ` · history starts ${etDate(first)}` : ""} · gaps kept · not a forecast`}>
       <div className="wr-chamber-charts">
@@ -75,6 +78,7 @@ function ChamberHistory() {
 function Coverage() {
   const counts = useStateCounts();
   const board = useBoard();
+  const results = boardOf(useLiveResults());
   const { markets } = useKalshiMarkets();
   const ready = board.marketCount !== null && board.senate && board.house;
   const statesWithRaces = counts.data ? stateMapItems.filter((item) => (counts.data[item.code] ?? 0) > 0).length : null;
@@ -86,7 +90,7 @@ function Coverage() {
     { label: "Midpoint quotes", ratio: priced.length ? priced.filter((market) => market.priceType === "MIDPOINT").length / priced.length : null, note: "Waiting for Kalshi" },
     { label: "House seat holders", ratio: null, note: board.holdersAsOf ? `File of ${formatShortDate(board.holdersAsOf)}` : "Not loaded" },
     { label: "Polls", ratio: null, note: pollsEnabled ? "VoteHub, per race" : "Off" },
-    { label: "Live results", ratio: null, note: mockResultsProviderEnabled ? "Mock fixtures only" : "Not connected" },
+    { label: "Results", ratio: null, note: results ? results.source.name : mockResultsProviderEnabled ? "Mock results only" : "Not connected" },
     { label: "Per-race news", ratio: null, note: newsEnabled ? "Not connected · national top stories only" : "Not connected" },
   ];
   return (
@@ -170,10 +174,10 @@ function WatchSpending({ codes }: { codes: string[] }) {
   const scale = Math.max(1, ...queries.map((query) => query.data?.candidates.reduce((sum, item) => sum + item.support + item.oppose, 0) ?? 0));
   return (
     <Panel id="money" title="Outside spending · watchlist" meta={`${races.length} races · ${MONITOR_CYCLE} cycle`}
-      footnote="FEC Schedule E per race · helps D = for D + against R, each part drawn, never netted · a national leaderboard needs an aggregate endpoint">
+      footnote="FEC Schedule E per race · helps D = for D + against R, each part drawn, never netted">
       {races.length === 0 ? <StatusLine>Your watchlist is empty</StatusLine> : (
         <>
-          <div className="wr-spend-axis" aria-hidden="true"><span className="wr-dem">◀ Helps D</span><span>Solid: for · hatched: against the other side</span><span className="wr-rep">Helps R ▶</span></div>
+          <div className="wr-spend-axis" aria-hidden="true"><PartyText party="D">Helps D</PartyText><span>Solid: for · hatched: against the other side</span><PartyText party="R">Helps R</PartyText></div>
           <div className="wr-spend">{races.map((code, i) => <SpendRow key={code} code={code} query={queries[i]} scale={scale} />)}</div>
         </>
       )}
@@ -194,7 +198,7 @@ function FredTile({ tile, onOpen }: { tile: EconTile; onOpen: (opener: HTMLEleme
       <span className="wr-fred-head"><span>{tile.label}</span>{tile.stale && <span className="wr-badge" data-tone="off">Stale</span>}</span>
       <span className="wr-fred-figures"><strong>{tile.value}</strong>{tile.change && <span>{tile.change.text}</span>}</span>
       <svg viewBox="0 0 160 28" preserveAspectRatio="none" width="100%" height="28" aria-hidden="true" focusable="false">
-        {lines.map((line, index) => <polyline key={index} points={line} fill="none" stroke="var(--wr-fred-trace)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />)}
+        {lines.map((line, index) => <polyline key={index} points={line} fill="none" stroke="var(--wr-text-2)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />)}
       </svg>
       <span className="wr-fred-basis">{[tile.period, tile.change?.basis].filter(Boolean).join(" · ")}</span>
     </button>
@@ -207,7 +211,7 @@ function FredTiles() {
   const tiles = indicators.data ? buildTiles(indicators.data) : [];
   const fetched = indicators.data?.series.map((series) => series.fetchedAt).filter((at): at is string => Boolean(at)).sort().pop();
   return (
-    <Panel id="econ" title="Macro · FRED" meta={fetched ? `Fetched ${formatEtTime(fetched)} ET` : undefined}
+    <Panel id="econ" title="Economy · FRED" meta={fetched ? `Fetched ${dateTimeEt(fetched)}` : undefined}
       footnote="Federal Reserve Bank of St. Louis · context only, not a forecast or an explanation of the odds">
       {!economyEnabled ? <StatusLine>Economic indicators are switched off</StatusLine>
         : indicators.isLoading ? <StatusLine>Loading FRED indicators…</StatusLine>
@@ -232,15 +236,12 @@ export function SignalsView() {
   const watch = useWatchlist(ready ? board.senate : null, ready ? board.house : null);
   const openRace = useCallback((mover: Mover) => {
     if (!mover.stateCode) return;
-    navigate({ pathname: `/war-room/race/${mover.scope === "HOUSE_DISTRICT" ? mover.race : `${mover.stateCode}-SEN`}`, search });
+    navigate({ pathname: racePath(mover.scope === "HOUSE_DISTRICT" ? mover.race : `${mover.stateCode}-SEN`), search });
   }, [navigate, search]);
   return (
     <>
       <div className="wr-head">
-        <div>
-          <div className="wr-eyebrow">OPS // Signals // Markets · money · macro</div>
-          <h1 className="wr-page-title">Signals</h1>
-        </div>
+        <h1 className="wr-page-title">Signals</h1>
       </div>
       <div className="wr-signals-top">
         <ChamberHistory />
@@ -248,14 +249,13 @@ export function SignalsView() {
       </div>
       <div className="wr-signals-mid">
         {moversEnabled && <MoversPanel initial="7d" detailed onSelect={openRace} />}
-        <ComingSoonPanel title="Tipping point · House" description="The House districts most likely to decide control, from 10,000 simulated elections." />
       </div>
       <div className="wr-signals-low">
         <WatchSpending codes={watch.list} />
         <FredTiles />
       </div>
       <footer className="wr-footer">
-        <span>Src: Kalshi live · hourly market snapshots · FEC Schedule E · FRED</span>
+        <span>Source: Kalshi live · hourly market snapshots · FEC Schedule E · FRED</span>
         <span>Market prices are not forecasts or results</span>
       </footer>
     </>

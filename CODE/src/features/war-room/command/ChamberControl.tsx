@@ -3,7 +3,7 @@ import type { OddsView } from "@/features/election-monitor/oddsMap";
 import { useControlOdds, type KalshiMarket } from "@/features/election-monitor/useKalshiLive";
 import { VICE_PRESIDENT } from "@/features/simulator/midterms/races2026";
 import { Panel, StatusLine } from "../panels/Panel";
-import { partyColor } from "../party";
+import { PartyText } from "../PartyText";
 import { cents, houseTally, senateTally, type ChamberTally, type SideTally } from "../seatTally";
 import { CONTROL_DAYS, CONTROL_RACES } from "../queries";
 import { changeOver, moveArrow, signedPoints } from "../trace";
@@ -54,21 +54,21 @@ function ControlCard({ chamber, markets, view, history, offline }: {
       footnote={tally ? `Seats by market leader, not a forecast${tally.unknown ? ` · ${tally.unknown} unpriced, holder not loaded` : ""}${tally.other ? ` · ${tally.other} led by an independent` : ""}` : undefined}>
       {priced ? (
         <div className="wr-control-prices">
-          <strong style={{ color: partyColor("D") }}>D {cents(dem!.pricePercent!)}</strong>
-          <strong style={{ color: partyColor("R") }}>R {cents(rep!.pricePercent!)}</strong>
-          <span style={{ color: move === null ? undefined : partyColor(leader!.party) }}>
-            {move === null ? "24H —" : `${moveArrow(move)} ${leader!.party} ${signedPoints(move)} / 24H`.trim()}
+          <strong><PartyText party="D">D {cents(dem!.pricePercent!)}</PartyText></strong>
+          <strong><PartyText party="R">R {cents(rep!.pricePercent!)}</PartyText></strong>
+          <span>
+            {move === null ? "24-hour change not known" : `${moveArrow(move)} ${leader!.party} ${signedPoints(move)} in 24 hours`.trim()}
           </span>
         </div>
       ) : (
-        <StatusLine tone={offline ? "warn" : undefined}>{markets.length ? "Kalshi control market open, no price yet" : offline ? "Kalshi feed offline · no price" : `No Kalshi ${chamber} control price yet`}</StatusLine>
+        <StatusLine tone={offline ? "warn" : undefined}>{markets.length ? "Kalshi control market open, no price yet" : offline ? "Kalshi feed offline · no price" : `Kalshi has no open ${chamber} control market`}</StatusLine>
       )}
       {tally ? (
         <>
           <TallyBar tally={tally} />
           <div className="wr-tally-text">
-            <span><strong style={{ color: partyColor("D") }}>D {tally.d.total}</strong> · {parts(tally.d).join(" + ")}</span>
-            <span>{parts(tally.r).reverse().join(" + ")} · <strong style={{ color: partyColor("R") }}>R {tally.r.total}</strong></span>
+            <span><strong><PartyText party="D">D {tally.d.total}</PartyText></strong> · {parts(tally.d).join(" + ")}</span>
+            <span>{parts(tally.r).reverse().join(" + ")} · <strong><PartyText party="R">R {tally.r.total}</PartyText></strong></span>
           </div>
         </>
       ) : <StatusLine>Seat count appears when race prices load</StatusLine>}

@@ -1,6 +1,7 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { RaceOutsideSpending } from "@/lib/api";
 import { committeeName, formatShortDate } from "@/features/election-monitor/constants";
+import { PartyText } from "../PartyText";
 import { Panel, StatusLine } from "../panels/Panel";
 import { money, type pickCandidates } from "./dossier";
 
@@ -42,7 +43,7 @@ export function MoneyPanel({ id, picked, spending }: { id: string; picked: Picke
         </div>
         {!d && !r ? <StatusLine>No candidates on file</StatusLine> : (
           <>
-            <div className="wr-money-names"><span className="wr-dem">◀ {d?.name ?? "No Democrat on file"}</span><span className="wr-rep">{r?.name ?? "No Republican on file"} ▶</span></div>
+            <div className="wr-money-names"><PartyText party="D">{d?.name ?? "No Democrat on file"}</PartyText><PartyText party="R">{r?.name ?? "No Republican on file"}</PartyText></div>
             <div className="wr-butterfly">
               {rows.map((row) => (
                 <div className="wr-butterfly-row" key={row.label}>

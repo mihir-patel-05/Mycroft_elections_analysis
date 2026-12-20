@@ -1,7 +1,9 @@
 import { useEffect, useRef } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { formatEtTime } from "@/features/election-monitor/constants";
+import { dateTimeEt } from "@/features/whitehall/format";
 import { useKalshiMarkets } from "@/features/election-monitor/useKalshiLive";
+import { racePath } from "@/features/whitehall/paths";
+import { PartyText } from "../PartyText";
 import { Badge, Panel, StatusLine } from "../panels/Panel";
 import { partyColor, partyLetter } from "../party";
 import { useWatchlist } from "../watchlist";
@@ -55,7 +57,7 @@ function RaceLink({ code, onClick }: { code: string; onClick?: () => void }) {
   const { search } = useLocation();
   if (isControl(code)) return <strong>{marketLabel(code)}</strong>;
   return (
-    <Link className="wr-cell-btn" to={{ pathname: `/war-room/race/${code}`, search, hash: "results" }} onClick={onClick}>
+    <Link className="wr-cell-btn" to={{ pathname: racePath(code), search, hash: "results" }} onClick={onClick}>
       <strong>{marketLabel(code)}</strong>
     </Link>
   );
@@ -63,7 +65,7 @@ function RaceLink({ code, onClick }: { code: string; onClick?: () => void }) {
 
 function MarketAlertItem({ alert }: { alert: MarketAlert }) {
   const dismiss = () => dismissMarketAlert(alert.key);
-  const test = alert.divergence?.isTestData ? " · TEST DATA" : "";
+  const test = alert.divergence?.isTestData ? " · Test data" : "";
   return (
     <li className="wr-alert">
       <div>
@@ -72,7 +74,7 @@ function MarketAlertItem({ alert }: { alert: MarketAlert }) {
           <RaceLink code={alert.code} onClick={dismiss} />{" "}
           {alert.divergence ? <DivergenceText divergence={alert.divergence} /> : alert.move ? <MoveText move={alert.move} /> : null}
         </p>
-        <span className="wr-dim">{formatEtTime(new Date(alert.seenAt).toISOString())} ET · market prices are not forecasts</span>
+        <span className="wr-dim">{dateTimeEt(alert.seenAt)} · market prices are not forecasts</span>
       </div>
       <button type="button" className="wr-alert-close" onClick={dismiss} aria-label={`Dismiss the ${marketLabel(alert.code)} alert`}>×</button>
     </li>
@@ -83,8 +85,8 @@ function DivergenceText({ divergence }: { divergence: Divergence }) {
   const counted = divergence.pctCounted === null ? "" : ` with ${Math.round(divergence.pctCounted)}% counted`;
   return (
     <>
-      <strong style={{ color: partyColor(divergence.leaderParty) }}>{divergence.leaderName} ({partyLetter(divergence.leaderParty)})</strong> leads the count{counted}, but Kalshi has the{" "}
-      <strong style={{ color: partyColor(divergence.favorite.party) }}>{partyLetter(divergence.favorite.party)}</strong> side at {Math.round(divergence.favorite.price)}¢
+      <strong><PartyText party={divergence.leaderParty}>{divergence.leaderName} ({partyLetter(divergence.leaderParty)})</PartyText></strong> leads the count{counted}, but Kalshi has the{" "}
+      <strong><PartyText party={divergence.favorite.party}>{partyLetter(divergence.favorite.party)}</PartyText></strong> side at {Math.round(divergence.favorite.price)}¢
     </>
   );
 }
@@ -93,7 +95,7 @@ function MoveText({ move }: { move: BigMove }) {
   const up = move.to > move.from;
   return (
     <>
-      <strong style={{ color: partyColor(move.party) }}>{move.outcome}</strong> {up ? "up" : "down"} {Math.round(Math.abs(move.to - move.from))} points, {Math.round(move.from)}¢ to {Math.round(move.to)}¢ since {formatEtTime(new Date(move.fromAt).toISOString())} ET
+      <strong><PartyText party={move.party ?? "O"}>{move.outcome}</PartyText></strong> {up ? "up" : "down"} {Math.round(Math.abs(move.to - move.from))} points, {Math.round(move.from)}¢ to {Math.round(move.to)}¢ since {dateTimeEt(move.fromAt)}
     </>
   );
 }
@@ -108,8 +110,8 @@ export function MarketCountPanel({ compact = false }: { compact?: boolean }) {
   const shownDivergences = compact ? divergences.slice(0, 6) : divergences;
   const shownMoves = compact ? moves.slice(0, 4) : moves;
   return (
-    <Panel title="Market vs count" meta={state.testData ? <Badge tone="mock">TEST DATA</Badge> : undefined}
-      footnote={`Races where the count leader is not from the party Kalshi prices at ${FAVORITE_MIN}¢ or more, and markets that moved ${MOVE_POINTS} points within the hour, as seen by this browser since the War Room opened. Market prices are not forecasts.`}>
+    <Panel title="Market vs count" meta={state.testData ? <Badge tone="mock">Test data</Badge> : undefined}
+      footnote={`Races where the count leader is not from the party Kalshi prices at ${FAVORITE_MIN}¢ or more, and markets that moved ${MOVE_POINTS} points within the hour, as seen by this browser since Whitehall opened. Market prices are not forecasts.`}>
       {divergences.length === 0 && moves.length === 0 ? (
         <StatusLine>Nothing yet. The count and the markets agree, or results and prices are not both in.</StatusLine>
       ) : (
@@ -122,10 +124,10 @@ export function MarketCountPanel({ compact = false }: { compact?: boolean }) {
                   <tr key={divergence.key}>
                     <td><RaceLink code={divergence.code} /></td>
                     <td>
-                      <span style={{ color: partyColor(divergence.leaderParty) }}>{divergence.leaderName} ({partyLetter(divergence.leaderParty)})</span>{" "}
+                      <PartyText party={divergence.leaderParty}>{divergence.leaderName} ({partyLetter(divergence.leaderParty)})</PartyText>{" "}
                       <span className="wr-dim">{pctFormat.format(divergence.leaderPct)}%{divergence.pctCounted === null ? "" : ` · ${Math.round(divergence.pctCounted)}% in`}</span>
                     </td>
-                    <td style={{ color: partyColor(divergence.favorite.party) }}>{partyLetter(divergence.favorite.party)} {Math.round(divergence.favorite.price)}¢</td>
+                    <td><PartyText party={divergence.favorite.party}>{partyLetter(divergence.favorite.party)} {Math.round(divergence.favorite.price)}¢</PartyText></td>
                   </tr>
                 ))}
               </tbody>
@@ -139,7 +141,7 @@ export function MarketCountPanel({ compact = false }: { compact?: boolean }) {
             </ul>
           )}
           {compact && (divergences.length > shownDivergences.length || moves.length > shownMoves.length) && (
-            <p className="wr-dim">{divergences.length - shownDivergences.length + moves.length - shownMoves.length} more on the Night screen.</p>
+            <p className="wr-dim">{divergences.length - shownDivergences.length + moves.length - shownMoves.length} more on Election night.</p>
           )}
         </>
       )}

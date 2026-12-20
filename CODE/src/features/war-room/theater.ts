@@ -2,11 +2,10 @@ import type { MonitorParams } from "@/features/election-monitor/useMonitorParams
 import type { OddsOffice } from "@/features/election-monitor/oddsMap";
 import type { MapLayer } from "@/features/election-monitor/types";
 import { costOfLivingEnabled, liveResultsEnabled } from "@/lib/featureFlags";
-import { isElectionNight } from "./electionNight";
 
 /**
  * The Command map reads the monitor's parameters, so a monitor link opens the same view with only the path
- * changed. Market leader is the monitor's `mode=odds`, by `ooffice`. Seat holder and flip watch are War Room
+ * changed. Market leader is the monitor's `mode=odds`, by `ooffice`. Seat holder and flip watch are our own
  * lenses on that same map, in `lens`, which the monitor ignores.
  */
 export type Lens = "results" | "leader" | "holder" | "flip" | "past" | "census" | "tariff";
@@ -25,14 +24,12 @@ export const STATE_ONLY_LENSES: Lens[] = ["tariff"];
 export const COUNTY_LENSES: Lens[] = ["past", "census"];
 const LENS_IDS = LENSES.map((item) => item.id);
 
-/** The lens a map opens on: live results on election night, the market leader otherwise. */
-export function defaultLens(now: number = Date.now()): Lens {
-  return liveResultsEnabled && isElectionNight(now) ? "results" : "leader";
-}
+/** The lens a map opens on: the count, or the market leader in a build without results. */
+export const DEFAULT_LENS: Lens = liveResultsEnabled ? "results" : "leader";
 
-export function readLens(search: URLSearchParams, now: number = Date.now()): Lens {
+export function readLens(search: URLSearchParams): Lens {
   const value = search.get("lens");
-  return LENS_IDS.includes(value as Lens) ? (value as Lens) : defaultLens(now);
+  return LENS_IDS.includes(value as Lens) ? (value as Lens) : DEFAULT_LENS;
 }
 
 type TheaterParams = Pick<MonitorParams, "mode" | "oddsOffice" | "layer">;
@@ -56,9 +53,9 @@ export function layerPatch(layer: MapLayer): Partial<MonitorParams> {
 }
 
 /** The query string for a lens button. */
-export function lensSearch(current: URLSearchParams, lens: Lens, now: number = Date.now()) {
+export function lensSearch(current: URLSearchParams, lens: Lens) {
   const next = new URLSearchParams(current);
-  if (lens === defaultLens(now)) next.delete("lens");
+  if (lens === DEFAULT_LENS) next.delete("lens");
   else next.set("lens", lens);
   next.set("mode", "odds");
   return next;

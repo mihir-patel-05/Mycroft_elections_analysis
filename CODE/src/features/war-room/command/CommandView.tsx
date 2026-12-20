@@ -6,11 +6,11 @@ import { useStateCounts } from "@/features/election-monitor/realData";
 import type { MapLayer } from "@/features/election-monitor/types";
 import { useMonitorParams } from "@/features/election-monitor/useMonitorParams";
 import { moversEnabled } from "@/lib/featureFlags";
+import { racePath } from "@/features/whitehall/paths";
 import { targetSearch } from "../links";
 import { MacroTicker } from "../MacroTicker";
 import { MoversPanel } from "../MoversPanel";
-import { ComingSoonPanel } from "../panels/ComingSoonPanel";
-import { STATE_NAMES, raceForSelection, raceState } from "../raceCodes";
+import { raceForSelection, raceState } from "../raceCodes";
 import { layerPatch, lensSearch, readLens, theaterLayer, type Lens } from "../theater";
 import { useBoard } from "../useBoard";
 import { useWatchlist } from "../watchlist";
@@ -21,7 +21,7 @@ import { TargetCard } from "./TargetCard";
 import { Theater } from "./Theater";
 import { WatchlistPanel } from "./WatchlistPanel";
 
-/** The War Room home: chamber control, the theater map and its target, the watchlist, movers, and the feed. */
+/** Home until HomeScreen replaces it: chamber control, the map and its selected race, the watchlist, movers, and the feed. */
 export function CommandView() {
   const [params, update] = useMonitorParams();
   const [search, setSearch] = useSearchParams();
@@ -53,16 +53,9 @@ export function CommandView() {
   return (
     <>
       <div className="wr-head">
-        <div>
-          <div className="wr-eyebrow">OPS // Command // {params.state ? STATE_NAMES[params.state] ?? params.state : "United States"}</div>
-          <h1 className="wr-page-title">National situation</h1>
-        </div>
+        <h1 className="wr-page-title">The 2026 midterms</h1>
         <div className="wr-head-actions">
-          <div className="wr-seg" data-size="lg" role="group" aria-label="Phase">
-            <Link to={{ pathname: "/war-room", search: location.search }} aria-current="page">Pre-election</Link>
-            <Link to={{ pathname: "/war-room/night", search: location.search }}>Election night</Link>
-          </div>
-          <a className="wr-btn" data-tone="solid" href="#watchlist">Watchlist · {watch.list.length}</a>
+          <a className="wr-btn" href="#watchlist">Watchlist · {watch.list.length}</a>
         </div>
       </div>
 
@@ -73,10 +66,10 @@ export function CommandView() {
 
       <div className="wr-split">
         <Theater params={params} update={update} lens={lens} onLens={onLens} onLayer={onLayer} layer={layer} board={board} target={target} />
-        <aside className="wr-aside" aria-label="Target and watchlist">
+        <aside className="wr-aside" aria-label="Selected race and watchlist">
           <TargetCard code={target} state={params.state} board={board}
             watching={target ? watch.list.includes(target) : false} onToggleWatch={watch.toggle} onShowDistricts={() => onLayer("districts")}
-            dossier={target && <Link className="wr-btn" data-tone="accent" to={{ pathname: `/war-room/race/${target}`, search: location.search }}>Open race dossier →</Link>} />
+            dossier={target && <Link className="wr-btn" data-tone="accent" to={{ pathname: racePath(target), search: location.search }}>Open the race page</Link>} />
           <WatchlistPanel watch={watch} board={board} onPick={focusRace} />
         </aside>
       </div>
@@ -85,13 +78,12 @@ export function CommandView() {
         {moversEnabled && <MoversPanel onSelect={onMover} />}
         <IntelFeed status={board.status} counts={counts.data && counts.dataUpdatedAt ? { updatedAt: counts.dataUpdatedAt, races: races ?? 0, states } : null}
           countsErrorAt={counts.isError && counts.errorUpdatedAt ? counts.errorUpdatedAt : null} />
-        <ComingSoonPanel title="Tipping point · Senate" description="The Senate seats most likely to decide control, from 10,000 simulated elections." />
       </div>
 
       <MacroTicker />
 
       <footer className="wr-footer">
-        <span>Src: FEC · Kalshi live · FRED · MIT Election Lab · seat holders from congress-legislators</span>
+        <span>Source: FEC · Kalshi live · FRED · MIT Election Lab · seat holders from congress-legislators</span>
         <span>Market prices are not forecasts or results</span>
       </footer>
     </>
