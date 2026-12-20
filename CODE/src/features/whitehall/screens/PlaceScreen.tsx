@@ -56,9 +56,9 @@ function Profile({ id }: { id: PlaceId }) {
   const opening = data ? defaultPair(data) : null;
   const from = query.get("from"), to = query.get("to");
   const picked = [from ?? opening?.from.election.id, to ?? opening?.to.election.id].filter((value): value is string => Boolean(value));
-  // The read lists every source it used. Census is behind the facts and the rest are behind the results.
-  const sources = mergeSources(place.data?.meta.sources ?? []);
-  const census = sources.filter((source) => /census/i.test(source.name));
+  // The read lists every source it used. One is behind the facts and the rest are behind the results.
+  const census = data?.factsSource ?? null;
+  const sources = mergeSources(place.data?.meta.sources ?? []).filter((source) => source.name !== census?.name);
   return (
     <div className="cmp">
       <ScreenHead title={name} lede={kind === "state" ? "State" : `${KIND_LABELS[kind]} ${id}`}
@@ -81,7 +81,7 @@ function Profile({ id }: { id: PlaceId }) {
                   {FACTS.map((fact) => <div key={fact.key} className="cmp-fact"><dt>{fact.label}</dt><dd className="num">{factText(fact.key, data.facts![fact.key])}</dd></div>)}
                 </dl>
               ) : <NoData>We have no Census figures for this place.</NoData>}
-              {!data.facts ? null : census.length ? <SourceLine sources={census} /> : <p className="src">The source of these figures wasn’t given.</p>}
+              {!data.facts ? null : census ? <SourceLine sources={[census]} /> : <p className="src">The source of these figures wasn’t given.</p>}
             </Pane>
             <PlaceRaces data={data} />
           </div>
@@ -91,7 +91,7 @@ function Profile({ id }: { id: PlaceId }) {
         <>
           <PlaceCompare data={data} from={from} to={to}
             onChange={(pair) => setQuery((current) => { const next = new URLSearchParams(current); next.set("from", pair.from); next.set("to", pair.to); return next; }, { replace: true, preventScrollReset: true })} />
-          <PlaceHistory data={data} sources={sources.filter((source) => !census.includes(source))} elections={picked} />
+          <PlaceHistory data={data} sources={sources} elections={picked} />
           {/* The map piece's PlaceIntel (demographics, economy, cost of living, news) goes here: <PlaceIntel place={id} />. */}
         </>
       ) : null}

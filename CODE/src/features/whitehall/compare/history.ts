@@ -5,10 +5,10 @@ import { settled } from "./rows";
 /** One place's results over time: what to call each one, which can be set against each other, and where to draw them. */
 
 /**
- * A House result from before the district was redrawn. The API marks these with a note. The district's number is
+ * A House result from before the district was redrawn. The district's number is
  * the same but the place is not, so they are listed apart.
  */
-export const onEarlierLines = (data: PlaceData, result: PlaceElection) => data.place.kind === "district" && /\blines\b/i.test(result.note ?? "");
+export const onEarlierLines = (data: PlaceData, result: PlaceElection) => data.place.kind === "district" && result.earlierLines;
 
 export const splitByLines = (data: PlaceData) => ({
   current: data.elections.filter((result) => !onEarlierLines(data, result)),

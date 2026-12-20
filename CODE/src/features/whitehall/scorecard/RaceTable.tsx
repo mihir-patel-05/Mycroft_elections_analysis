@@ -7,7 +7,7 @@ import { racePath, replayPath } from "../paths";
 import { Chip, NoData, Pane, PartyMark } from "../ui/parts";
 import { ResultChip } from "./Misses";
 import { NO_FILTERS, writeSort, type Filters, type ParamPatch, type ScorecardParams, type Sort, type SortKey } from "./params";
-import { errorText, favoured, finalMargin, matches, outcomeOf, signalOf, signalValue, sortRaces, type Outcome, type Race, type Said, type Scorecard, type SignalType } from "./scores";
+import { errorText, favoured, finalMargin, matches, outcomeOf, signalOf, signalValue, sortRaces, type Outcome, type Race, type Said, type Scorecard, type SignalType, whyNotScored } from "./scores";
 import { Sources } from "./Sources";
 
 const VERDICTS: Record<Exclude<Outcome, "none">, { mark: string; word: string; ended: string }> = {
@@ -35,13 +35,14 @@ function SignalCells({ signal, type, label }: { signal: Said | null; type: Signa
 function Detail({ race, signals }: { race: Race; signals: SignalScore[] }) {
   return (
     <div className="sc-detail stack">
-      {signals.map(({ id, label, type }) => {
+      {signals.map((signal) => {
+        const { id, label, type } = signal;
         const said = signalOf(race, id);
         return (
           <p key={id}>
             <b>{label}:</b> {said
               ? <>{said.favours ? `favoured ${favoured(type, said.value, said.favours)}` : `level, at ${signalValue(type, said.value, null)}`}{type === "poll average" ? ", newest poll ended " : ", as of "}<span className="num">{asOfEt(said.asOf)}</span>. {verdictOf(said).ended}</>
-              : "not scored. It had no usable value here at the cut-off, or there was no contest to score."}
+              : `not scored: ${whyNotScored(signal, race.code)?.replace(/^[A-Z](?=[a-z])/, (first) => first.toLowerCase()) ?? "no reason was recorded"}.`}
           </p>
         );
       })}

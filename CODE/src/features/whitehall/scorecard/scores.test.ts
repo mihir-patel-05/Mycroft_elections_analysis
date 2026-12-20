@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { mockScorecard } from "./fixture";
-import { brierText, calibrationDots, cents, errorText, favoured, finalMargin, markLevel, matches, oneRaceMoves, outcomeOf, shareText, signalOf, signalValue, sortRaces, sourceTime, ticksFrom, unexplained, type Race } from "./scores";
+import { brierText, calibrationDots, cents, errorText, favoured, finalMargin, matches, oneRaceMoves, outcomeOf, shareText, signalOf, signalValue, sortRaces, sourceTime, ticksFrom, unexplained, whyNotScored, type Race } from "./scores";
 
-const card = markLevel(mockScorecard());
+const card = mockScorecard();
 const all = { office: null, state: null, result: null, text: "" } as const;
 const count = (filters: Partial<Parameters<typeof matches>[1]>) => card.races.filter((race) => matches(race, { ...all, ...filters })).length;
 
@@ -110,15 +110,15 @@ describe("calibration", () => {
   });
 });
 
+describe("races not scored", () => {
+  it("say why, race by race, and say so when no reason came", () => {
+    const [kalshi] = card.signals;
+    expect(kalshi.notScored.every(({ codes, count, reason }) => codes.length === count && whyNotScored(kalshi, codes[0]) === reason)).toBe(true);
+    expect(whyNotScored(kalshi, "XX-01")).toBeNull();
+  });
+});
+
 describe("level signals", () => {
   const said = (code: string) => outcomeOf(signalOf(card.races.find((race) => race.code === code)!, "kalshi-price"));
-  it("are told apart from an independent who was favoured and lost", () => {
-    const answer = mockScorecard();
-    const races = answer.races.map((race) => (race.code === "SD-SEN" ? { ...race, signals: [{ signal: "kalshi-price" as const, value: 0.5, favours: "O" as const, asOf: answer.cutoff, right: false, error: 0.25 }] } : race));
-    const misses = [...answer.misses, { code: "SD-SEN", signal: "kalshi-price" as const, value: 0.5, favoured: "O" as const, winner: "R" as const, margin: null }];
-    const marked = markLevel({ ...answer, races, misses });
-    const favours = (code: string) => marked.races.find((race) => race.code === code)!.signals[0].favours;
-    expect([favours("SD-SEN"), favours("OH-09")]).toEqual(["O", null]);
-  });
   it("have their own outcome", () => expect(said("OH-09")).toBe("level"));
 });

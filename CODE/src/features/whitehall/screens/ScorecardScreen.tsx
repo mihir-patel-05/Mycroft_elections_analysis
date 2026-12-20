@@ -1,4 +1,3 @@
-import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { NotThere, useElections, useScorecard } from "../api/client";
 import type { ElectionInfo, V1Meta } from "../api/types";
@@ -9,7 +8,7 @@ import { Method } from "../scorecard/Method";
 import { Misses } from "../scorecard/Misses";
 import { CUTOFFS, DEFAULT_CUTOFF, findCutoff, useScorecardParams, YEARS, type ParamPatch, type ScorecardParams, type Year } from "../scorecard/params";
 import { RaceTable } from "../scorecard/RaceTable";
-import { markLevel, type Scorecard } from "../scorecard/scores";
+import type { Scorecard } from "../scorecard/scores";
 import { SameRaces, Signals } from "../scorecard/Signals";
 import { NoData, Pane, ReadState, ScreenHead } from "../ui/parts";
 import "../scorecard/scorecard.css";
@@ -98,7 +97,6 @@ export default function ScorecardScreen() {
   const elections = useElections().data?.data.elections;
   const card = useScorecard(params.year, params.cutoff);
   const answer = card.data?.data;
-  const scored = useMemo(() => (answer?.available ? markLevel(answer) : null), [answer]);
   return (
     <div className="sc">
       <ScreenHead
@@ -112,7 +110,7 @@ export default function ScorecardScreen() {
         ? <NoData>The scorecard is not available from this server yet.</NoData>
         : <ReadState loading={card.isLoading} error={card.error} what="the scorecard" retry={() => void card.refetch()} />}
       {answer?.available === false ? <NotScored year={params.year} reason={answer.reason} elections={elections} /> : null}
-      {card.data && scored ? <ScorecardView card={scored} meta={card.data.meta} params={params} set={set} /> : null}
+      {card.data && answer?.available ? <ScorecardView card={answer} meta={card.data.meta} params={params} set={set} /> : null}
     </div>
   );
 }

@@ -42,6 +42,6 @@ export function compareData(rows: CompareRow[], more: Partial<CompareData> = {})
 export function result(id: string, votes: Tally | null, more: Partial<PlaceElection> = {}): PlaceElection {
   return {
     election: byId(id), raceCode: null, special: false, stage: "general", tally: votes, margin: votes && marginOf(votes),
-    candidates: [], status: votes ? "ok" : "no-result", provisional: false, ...more,
+    candidates: [], status: votes ? "ok" : "no-result", provisional: false, earlierLines: false, ...more,
   };
 }

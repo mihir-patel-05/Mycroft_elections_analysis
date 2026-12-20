@@ -27,8 +27,8 @@ function mockRace(code: string, index: number, random: () => number): RaceScore 
   const base = { code, state: code.slice(0, 2), office: senate ? "senate" : "house", certified: index % 5 < 2 } as const;
   if (index % 94 === 11) return { ...base, winner: random() < 0.5 ? "D" : "R", winnerName: `MOCK Unopposed ${code}`, margin: null, signals: [] };
   if (index === 300) return { ...base, winner: null, winnerName: null, margin: null, certified: false, signals: [] };
-  // A market that was exactly level: the API sends it as "O" and not right, and leaves it out of the misses.
-  if (code === "OH-09") return { ...base, winner: "D", winnerName: `MOCK Candidate ${code}`, margin: 1.2, signals: [{ signal: "kalshi-price", value: 0.5, favours: "O", asOf: MOCK_CUTOFF, right: false, error: 0.25 }] };
+  // A market that was exactly level favours no one. It is not right, and not one of the misses.
+  if (code === "OH-09") return { ...base, winner: "D", winnerName: `MOCK Candidate ${code}`, margin: 1.2, signals: [{ signal: "kalshi-price", value: 0.5, favours: null, asOf: MOCK_CUTOFF, right: false, error: 0.25 }] };
   const lead = round((random() - 0.5) * (random() < 0.3 ? 12 : 70), 2);
   const winner: Party = code === "NE-SEN" ? "O" : lead > 0 ? "D" : "R";
   const signals: RaceSignal[] = [];
@@ -47,7 +47,7 @@ function mockRace(code: string, index: number, random: () => number): RaceScore 
   return { ...base, winner, winnerName: `MOCK Candidate ${code}`, margin: lead, signals };
 }
 
-const isLevel = (signal: RaceSignal) => signal.value === 0.5 && signal.favours === "O";
+const isLevel = (signal: RaceSignal) => signal.favours === null;
 type Scored = { race: RaceScore; signal: RaceSignal };
 const mean = (values: number[]) => (values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null);
 const totals = (id: SignalId, rows: Scored[]) => ({
@@ -70,8 +70,8 @@ export function scorecardOf(races: RaceScore[]): Answer {
   const shared = races.filter((race) => race.signals.length === ids.length);
   const signals = ids.map((id): SignalScore => {
     const rows = rowsOf(id);
-    const unopposed = races.filter((race) => race.winner && race.margin === null).length;
-    const undecided = races.filter((race) => !race.winner).length;
+    const reasonFor = (race: RaceScore) => (!race.winner ? "No winner recorded yet" : race.margin === null ? "Unopposed" : id === "kalshi-price" ? "No market price at the cut-off" : "No public polling");
+    const missing = races.filter((race) => !race.signals.some((item) => item.signal === id));
     return {
       ...totals(id, rows),
       label: id === "kalshi-price" ? "Kalshi market price" : "Polling average",
@@ -79,10 +79,11 @@ export function scorecardOf(races: RaceScore[]): Answer {
       scored: rows.length,
       of: races.length,
       notScored: [
-        { reason: id === "kalshi-price" ? "No market price at the cut-off" : "No public polling", count: races.length - rows.length - unopposed - undecided },
-        { reason: "Unopposed", count: unopposed },
-        { reason: "No winner recorded yet", count: undecided },
-      ].filter((item) => item.count > 0),
+        id === "kalshi-price" ? "No market price at the cut-off" : "No public polling", "Unopposed", "No winner recorded yet",
+      ].map((reason) => {
+        const codes = missing.filter((race) => reasonFor(race) === reason).map((race) => race.code);
+        return { reason, count: codes.length, codes };
+      }).filter((item) => item.count > 0),
       provisional: rows.filter((row) => !row.race.certified).length,
       certified: rows.filter((row) => row.race.certified).length,
       source: SOURCES[id],
@@ -96,7 +97,7 @@ export function scorecardOf(races: RaceScore[]): Answer {
     signals,
     sameRaces: { races: shared.length, signals: ids.map((id) => totals(id, rowsOf(id, shared))) },
     misses: ids.flatMap((id) => rowsOf(id).filter((row) => !row.signal.right && !isLevel(row.signal)).sort((a, b) => b.signal.value - a.signal.value)
-      .map(({ race, signal }) => ({ code: race.code, signal: id, value: signal.value, favoured: signal.favours, winner: race.winner!, margin: race.margin }))),
+      .map(({ race, signal }) => ({ code: race.code, signal: id, value: signal.value, favoured: signal.favours!, winner: race.winner!, margin: race.margin }))),
     calibration: [{
       signal: "kalshi-price",
       bins: Array.from({ length: 20 }, (_, index) => {

@@ -3,11 +3,10 @@ import type { PlaceData, PlaceElection } from "../api/types";
 import { result, tally } from "./fixtures";
 import { decidingResults, defaultPair, historyChart, pickedResults, placeChange, resultLabel, resultText, splitByLines } from "./history";
 
-const place = (id: string, kind: PlaceData["place"]["kind"], elections: PlaceElection[]): PlaceData => ({ place: { id, kind, name: id, state: "PA" }, elections, facts: null });
-const note = "Won on earlier district lines";
+const place = (id: string, kind: PlaceData["place"]["kind"], elections: PlaceElection[]): PlaceData => ({ place: { id, kind, name: id, state: "PA" }, elections, facts: null, factsSource: null });
 const now = result("2026-house", tally(52, 48), { provisional: true });
 const recent = result("2024-house", tally(48, 52));
-const old = result("2022-house", tally(60, 40), { note });
+const old = result("2022-house", tally(60, 40), { earlierLines: true });
 const district = place("PA-07", "district", [now, recent, old]);
 const frame = { left: 0, right: 600, top: 0, bottom: 200 };
 

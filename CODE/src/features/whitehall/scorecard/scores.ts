@@ -5,25 +5,10 @@ import type { Filters, Sort } from "./params";
 
 /** The scorecard when there is one. Every score in it was computed by the API; this file only words and orders them. */
 export type Answer = Extract<ScorecardData, { available: true }>;
-/** What one signal said. `favours` is null when its sides were exactly level. */
-export type Said = Omit<RaceSignal, "favours"> & { favours: Party | null };
-export type Race = Omit<RaceScore, "signals"> & { signals: Said[] };
-export type Scorecard = Omit<Answer, "races"> & { races: Race[] };
+export type Said = RaceSignal;
+export type Race = RaceScore;
+export type Scorecard = Answer;
 
-/**
- * The contract has no "nobody", so the API sends a level signal as "O" and not right. It also lists every race a
- * signal leaned the wrong way on, so an "O" that is not right and not listed there was level, not an independent.
- */
-export function markLevel(answer: Answer): Scorecard {
-  const leaned = new Set(answer.misses.map((miss) => `${miss.signal} ${miss.code}`));
-  return {
-    ...answer,
-    races: answer.races.map((race) => ({
-      ...race,
-      signals: race.signals.map((item) => (item.favours === "O" && !item.right && !leaned.has(`${item.signal} ${race.code}`) ? { ...item, favours: null } : item)),
-    })),
-  };
-}
 export type Outcome = "right" | "wrong" | "level" | "none";
 export const outcomeOf = (said: Said | null): Outcome => (said === null ? "none" : said.favours === null ? "level" : said.right ? "right" : "wrong");
 
@@ -74,6 +59,9 @@ export const shareText = ({ right, of }: Share) => (of === 0 ? DASH : percent((1
 export const oneRaceMoves = (of: number) => (of === 0 ? null : 100 / of);
 
 export const signalOf = (race: Race, id: SignalId): Said | null => race.signals.find((item) => item.signal === id) ?? null;
+
+/** The API's reason for leaving this race out of one signal's score, or null when it gave none. */
+export const whyNotScored = (signal: SignalScore, code: string) => signal.notScored.find((item) => item.codes.includes(code))?.reason ?? null;
 
 /** Races the API left out without giving a reason. Counted, so nothing goes missing silently. */
 export const unexplained = (signal: SignalScore) => signal.of - signal.scored - signal.notScored.reduce((sum, item) => sum + item.count, 0);

@@ -10,12 +10,12 @@ import { MOCK_META, mockScorecard, scorecardOf } from "./fixture";
 import { Misses } from "./Misses";
 import { readParams } from "./params";
 import { RaceTable } from "./RaceTable";
-import { markLevel, type Answer, type Scorecard } from "./scores";
+import type { Answer, Scorecard } from "./scores";
 import { SameRaces, Signals } from "./Signals";
 
 const answer = mockScorecard();
-const card = markLevel(answer);
-const cardOf = (races: Answer["races"]) => markLevel(scorecardOf(races));
+const card = answer;
+const cardOf = (races: Answer["races"]) => scorecardOf(races);
 const [kalshi, polls] = card.signals;
 const html = (element: ReactElement) => renderToStaticMarkup(<StaticRouter location="/scorecard">{element}</StaticRouter>);
 /** What a reader sees, without the markup. */
@@ -93,7 +93,7 @@ describe("neutrality", () => {
     ...race,
     winner: race.winner ? other[race.winner] : null,
     margin: race.margin === null ? null : -race.margin,
-    signals: race.signals.map((signal) => ({ ...signal, favours: other[signal.favours] })),
+    signals: race.signals.map((signal) => ({ ...signal, favours: signal.favours && other[signal.favours] })),
   })));
   const swapLabels = (markup: string) => markup.replace(/Democratic|Republican|pm d\b|pm r\b|\b[DR]\+/g, (label) => ({ Democratic: "Republican", Republican: "Democratic", "pm d": "pm r", "pm r": "pm d", "D+": "R+", "R+": "D+" })[label]!);
   /** The legend lists the parties in one fixed order, so it is left out. */

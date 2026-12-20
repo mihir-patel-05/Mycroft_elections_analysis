@@ -119,7 +119,9 @@ export interface PlaceElection {
   candidates: PlaceCandidate[];
   status: "ok" | "unopposed" | "no-result";
   provisional: boolean;
-  /** "Won on earlier district lines", for a House result from before a redraw. */
+  /** A House result from before the district was redrawn: the same number, a different place. */
+  earlierLines: boolean;
+  /** "Won on earlier district lines". */
   note?: string;
 }
 export interface PlaceData {
@@ -127,6 +129,7 @@ export interface PlaceData {
   /** Newest first. */
   elections: PlaceElection[];
   facts: PlaceFacts | null;
+  factsSource: SourceNote | null;
 }
 
 /* ---------------------------------- GET /api/v1/replay/:year ---------------------------------- */
@@ -233,7 +236,8 @@ export interface SignalScore {
   scored: number;
   /** Every 2026 race: 470. Shown beside every score. */
   of: number;
-  notScored: Array<{ reason: string; count: number }>;
+  /** Why the rest were not scored. `codes` names the races, `count` of them. */
+  notScored: Array<{ reason: string; count: number; codes: RaceCode[] }>;
   /** Mean squared error of the price as a probability. Lower is better. Null for a signal that is not a probability. */
   brier: number | null;
   calledRight: { right: number; of: number };
@@ -247,7 +251,8 @@ export interface RaceSignal {
   signal: SignalId;
   /** The favourite's price from 0 to 1, or the leader's polling margin in points. */
   value: number;
-  favours: Party;
+  /** Null when its sides were exactly level. That never counts as right. */
+  favours: Party | null;
   asOf: string;
   right: boolean;
   /** Squared error for a price, absolute margin error in points for a poll average. */
