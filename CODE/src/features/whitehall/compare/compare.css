@@ -25,6 +25,7 @@
 .wh .cmp-box { max-height: 560px; overflow-y: auto; position: relative; }
 .wh .cmp-table tbody th { position: static; height: auto; padding: 5px 12px 5px 10px; background: none; border-bottom: 1px solid var(--hair); color: var(--ink); font-size: inherit; letter-spacing: 0; text-transform: none; white-space: normal; vertical-align: top; }
 .wh .cmp-table tbody:last-child tr:last-child th { border-bottom: 0; }
+.wh .cmp-table tbody:not(:last-child) tr:last-child td { border-bottom: 1px solid var(--hair); }
 .wh .cmp-table td .chip, .wh .cmp-table th .chip, .wh .cmp-table td .chip.dot { font-size: 9.5px; min-height: 16px; padding: 0 4px; }
 .wh .cmp-table tbody tr:hover th { background: var(--paper-2); }
 .wh .cmp-table tbody tr.sel th, .wh .cmp-table tbody tr.sel:hover th { background: var(--mark); color: var(--mark-ink); }
@@ -53,7 +54,7 @@
 .wh .cmp-figures { display: grid; gap: 14px 28px; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); margin: 6px 0; }
 .wh .cmp-figures p { margin: 0 0 2px; }
 .wh .cmp-letter { display: inline-flex; width: 16px; height: 16px; align-items: center; justify-content: center; border: 1.5px solid var(--ink); border-radius: 2px; background: var(--paper); color: var(--ink); font-family: var(--mono); font-size: 10.5px; }
-.wh .cmp-letter.band { border: 1px dashed var(--ink-3); background: var(--paper-2); }
+.wh .cmp-letter.band { height: 16px; vertical-align: middle; border: 1px dashed var(--ink-3); background: var(--paper-2); }
 .wh .cmp-letter.on { background: var(--mark); color: var(--mark-ink); }
 .wh .cmp-letter.dot { border-style: dotted; }
 .wh .ch .cmp-band { fill: var(--paper-2); }
