@@ -391,11 +391,17 @@ export function initializeScheduler(): void {
   }
 
   // EIA weekly fuel prices: published Monday afternoon (Tuesday after a holiday). Tuesday and
-  // Wednesday mornings catch both, and one run shortly after boot fills an empty table.
+  // Wednesday mornings catch both. One run shortly after boot fills an empty table, retries a failed
+  // run, or makes up a missed Tuesday; it is skipped when the last run wrote every series in the past
+  // six days, because the prices are weekly and the app restarts far more often than that.
   if (env.EIA_API_KEY && env.COST_OF_LIVING_ENABLED) {
-    const runFuel = async (why: string) => {
+    const runFuel = async (why: 'scheduled' | 'after boot') => {
       try {
-        const { fuelSyncLine, runFuelSync } = await import('../services/fuel/run-fuel-sync.js');
+        const { fuelSyncIsCurrent, fuelSyncLine, runFuelSync } = await import('../services/fuel/run-fuel-sync.js');
+        if (why === 'after boot' && await fuelSyncIsCurrent(6 * 24 * 3600 * 1000)) {
+          console.log('⛽ Fuel sync (after boot) skipped: the last run wrote every series this week');
+          return;
+        }
         const stats = await runFuelSync();
         console.log(fuelSyncLine(why, stats));
       } catch (error) {

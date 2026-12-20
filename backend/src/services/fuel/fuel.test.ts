@@ -6,7 +6,7 @@ import { EiaClient, EiaError, parseSeries } from './eia-client.js';
 import { AREAS, areaForState, FUEL_SERIES, STATE_REGION } from './fuel-catalog.js';
 import { changeOver, costOfLiving, fuelView } from './fuel-read.js';
 import { syncFuel } from './fuel-sync.js';
-import { fuelSyncLine } from './run-fuel-sync.js';
+import { fuelSyncIsCurrent, fuelSyncLine } from './run-fuel-sync.js';
 
 /** Weekly Mondays back from `last`, oldest first, priced by `price(weeksAgo)`. */
 function weeks(last: string, count: number, price: (weeksAgo: number) => number) {
@@ -96,6 +96,14 @@ test('the sync stores weeks once, updates revisions, and the read serves a state
     assert.equal(diesel.vsUs?.dollars, -0.1);
     assert(diesel.history.length > 50);
     assert.equal((await costOfLiving(db, null, now)).fuels[0].area.code, 'NUS');
+
+    const day = 24 * 3600 * 1000;
+    const after = (days: number) => ({ sourceKey, now: new Date(now.getTime() + days * day) });
+    assert.equal(await fuelSyncIsCurrent(6 * day, after(5)), true, 'a restart in the same week does not ask EIA again');
+    assert.equal(await fuelSyncIsCurrent(6 * day, after(6)), false, 'a restart after a missed Tuesday does');
+    const refused = new EiaClient({ apiKey: 'test', fetchJson: async () => { throw new EiaError('EIA returned 403'); } });
+    assert.equal((await syncFuel(db, refused, { catalog, sourceKey, now })).status, 'FAILED');
+    assert.equal(await fuelSyncIsCurrent(6 * day, after(0)), false, 'a failed run is retried after a restart');
   } finally {
     await cleanup();
     await db.$disconnect();
