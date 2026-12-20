@@ -10,4 +10,4 @@
 - [x] T8 How this is calculated (FR-11)
 - [x] T9 The screen: years, not available, loading, failed, test data (FR-10, FR-12)
 - [x] T10 Browser check at 1440px and 390px, light and dark, keyboard, and no sideways page scroll
-- [ ] T11 All `CODE/` checks pass
+- [x] T11 All `CODE/` checks pass
