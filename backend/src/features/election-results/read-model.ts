@@ -16,7 +16,8 @@ import {
   type SourceStatus,
 } from './contracts.js';
 import type { z } from 'zod';
-import { deriveFinalStatus } from './final-status.js';
+import { certificationRecord } from './certification-record.js';
+import { currentEvent, deriveFinalStatus, RANKED_CHOICE_STATES } from './final-status.js';
 
 /**
  * Read path for /api/v1 results: turns each contest's published current snapshot into the
@@ -58,6 +59,8 @@ const FEC_ID = /^[HSP][0-9A-Z]{8}$/;
  * Nov 12 it read 75% for states that had finished counting. `finalStatus` says where each race stands instead.
  */
 export const ESTIMATE_SHOWN_DAYS = 2;
+const STATE_COUNTS_LIMITATION =
+  'The race totals are the state\'s certified count; county rows are the results feed\'s unofficial count and may not add up to them.';
 const ESTIMATE_RETIRED_LIMITATION =
   'The source\'s estimate of the share counted is not shown after election night; finalStatus says where each race stands.';
 
@@ -67,12 +70,12 @@ export const contestInclude = {
   source: true,
   candidacies: { include: { person: true, party: true } },
   raceCalls: { where: { retractedAt: null }, orderBy: { calledAt: 'asc' } },
-  // The latest certification, recount or contest an admin recorded (#136).
-  certificationEvents: { orderBy: [{ effectiveAt: 'desc' }, { createdAt: 'desc' }], take: 1 },
+  // Every certification, recount, contest and undo an admin recorded (#136); `currentEvent` picks the one that stands.
+  certificationEvents: { include: { ingestionRun: { select: { id: true, metadata: true } } } },
   rankedChoiceRounds: true,
   currentSnapshot: {
     include: {
-      rawArtifact: { select: { sourceUrl: true } },
+      rawArtifact: { select: { sourceUrl: true, metadata: true } },
       candidateVotes: { where: { voteType: 'TOTAL' } },
       contestMetrics: { include: { reportingUnit: { include: { geographyUnit: true } } } },
     },
@@ -87,7 +90,7 @@ export function contestIncludeFor(options: ReadOptions = {}) {
     ...contestInclude,
     currentSnapshot: {
       include: {
-        rawArtifact: { select: { sourceUrl: true } },
+        rawArtifact: { select: { sourceUrl: true, metadata: true } },
         candidateVotes: { where: { voteType: 'TOTAL', ...topLevel } },
         contestMetrics: { where: topLevel, include: { reportingUnit: { include: { geographyUnit: true } } } },
       },
@@ -346,23 +349,40 @@ function buildContestResult(
       calledAtIsSourceTime: call.calledAtSource,
       calledBy: `${contest.source?.name ?? 'Source'} decision desk`,
     }));
+  const recorded = currentEvent(contest.certificationEvents);
+  const finalRound = decidingRound(contest, personByCandidacy);
+  const isRankedChoice = contest.stateCode !== null && RANKED_CHOICE_STATES.has(contest.stateCode);
   const finalStatus = snapshot.isTestData ? undefined : deriveFinalStatus({
     now: extras.now,
     stateCode: contest.stateCode,
     lastChangedAt: snapshot.countChangedAt ?? snapshot.publishedAt ?? snapshot.receivedAt,
-    latestEvent: contest.certificationEvents[0] ?? null,
+    latestEvent: recorded,
     deadline: (contest.stateCode && extras.deadlines?.get(contest.stateCode)) || null,
     ballotCandidates: candidacies.filter((candidacy) => candidacy.ballotStatus !== 'WRITE_IN').length,
     hasWinnerCall: calls.some((call) => call.kind === 'WINNER'),
     hasAdvancedCall: calls.some((call) => call.kind === 'ADVANCED'),
-    rankedChoiceFinalRound: rankedChoiceRound(contest, personByCandidacy),
+    rankedChoiceFinalRound: isRankedChoice ? finalRound : undefined,
+    runoff: finalRound && !isRankedChoice ? { sourceUrl: finalRound.sourceUrl, results: finalRound.results } : undefined,
+    uncounted: rootResults.totalVotes === 0,
   });
   // A certification an admin recorded from the state makes the result certified and complete (the contract's rule).
   // A snapshot that calls itself certified keeps its own reporting status, so a certified-but-partial snapshot is
   // still withheld as inconsistent.
-  const recordedCertified = finalStatus?.status === 'CERTIFIED';
+  const recordedCertified = finalStatus !== undefined && recorded?.certification === 'CERTIFIED';
   const certificationState = recordedCertified || snapshot.certification === 'CERTIFIED' ? 'CERTIFIED' as const : 'UNOFFICIAL' as const;
   const status = recordedCertified ? 'COMPLETE' as const : resultStatus[snapshot.reportingStatus];
+  const record = recordedCertified ? certificationRecord(snapshot.rawArtifact?.metadata) : null;
+  const certification = recorded && record ? {
+    certifiedAt: iso(recorded.effectiveAt),
+    sourceUrl: recorded.sourceUrl,
+    countsFrom: record.countsFrom,
+    lastUnofficial: { snapshotId: record.lastUnofficial.snapshotId, asOf: record.lastUnofficial.asOf, totalVotes: record.lastUnofficial.totalVotes },
+    totalChange: rootResults.totalVotes - record.lastUnofficial.totalVotes,
+    candidates: rootResults.candidateResults.map(({ candidateId, candidacyId, votes }) => {
+      const before = record.lastUnofficial.votes[candidacyId] ?? null;
+      return { candidateId, candidacyId, votes, lastUnofficialVotes: before, change: before === null ? null : votes - before };
+    }),
+  } : undefined;
   const progress = (metric: MetricRecord): ReportingProgress => {
     const value = toProgress(metric);
     return estimateRetired ? { ...value, estimatedPercentage: null } : value;
@@ -410,7 +430,8 @@ function buildContestResult(
         ...unitResults(metric),
         reportingProgress: progress(metric),
         status,
-        certificationState,
+        // The state's entered totals cover the race, not its counties, which are still the feed's count.
+        certificationState: record?.countsFrom === 'STATE' ? 'UNOFFICIAL' as const : certificationState,
         updatedAt,
       })),
     totalVotes: rootResults.totalVotes,
@@ -421,11 +442,12 @@ function buildContestResult(
     calls,
     isTestData: snapshot.isTestData,
     ...(finalStatus ? { finalStatus } : {}),
+    ...(certification ? { certification } : {}),
   };
 }
 
-/** The state's ranked-choice final round, when an admin recorded one (#136). */
-function rankedChoiceRound(contest: ContestRecord, personByCandidacy: Map<string, string>) {
+/** The round that decided the race, when an admin recorded one: ranked choice's last (#136), or a runoff (#153). */
+function decidingRound(contest: ContestRecord, personByCandidacy: Map<string, string>) {
   const rows = contest.rankedChoiceRounds.filter((row) => personByCandidacy.has(row.candidacyId));
   if (rows.length === 0) return undefined;
   return {
@@ -507,6 +529,7 @@ export function toResultsResponse(
       request,
       limitations: [
         ...(snapshot.isTestData ? [TEST_DATA_SHOWN] : []),
+        ...(data.certification?.countsFrom === 'STATE' ? [STATE_COUNTS_LIMITATION] : []),
         ...(data.reportingProgress.estimatedPercentage != null ? [ESTIMATE_LIMITATION] : []),
         ...(data.reportingProgress.estimatedPercentage == null && toProgress(contestLevelMetric(contest, snapshot.contestMetrics)).estimatedPercentage != null
           ? [ESTIMATE_RETIRED_LIMITATION] : []),

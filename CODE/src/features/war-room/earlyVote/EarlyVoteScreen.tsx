@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { formatEtTime, numberFormat } from "@/features/election-monitor/constants";
+import { dateTimeEt } from "@/features/whitehall/format";
+import { numberFormat } from "@/features/election-monitor/constants";
 import { earlyVoteEnabled } from "@/lib/featureFlags";
 import { NotConnectedPanel } from "../panels/NotConnectedPanel";
 import { Badge, Panel, StatusLine } from "../panels/Panel";
@@ -58,7 +59,7 @@ function CheckedAgo({ checkedAt, refreshSeconds }: { checkedAt: string; refreshS
 }
 
 /**
- * The early vote tracker (PLAN.md §4.1) at /war-room/early-vote: ballots requested, mail ballots returned, and
+ * The early vote tracker (PLAN.md §4.1) at /early-vote: ballots requested, mail ballots returned, and
  * in-person early votes from civicAPI, nationally and by state, with each state's own date and a county
  * breakdown for the state picked. It refreshes itself every minute.
  */
@@ -93,7 +94,6 @@ export function EarlyVoteScreen() {
     <>
       <div className="wr-head">
         <div>
-          <div className="wr-eyebrow">OPS // Early vote // {CATEGORY_SHORT[category]}</div>
           <h1 className="wr-page-title">Early vote tracker</h1>
         </div>
         <div className="wr-head-actions">
@@ -115,7 +115,7 @@ export function EarlyVoteScreen() {
             <div className="wr-ev-live" role="status">
               <Badge tone="live">Live</Badge>
               <CheckedAgo checkedAt={data.checkedAt} refreshSeconds={data.refreshSeconds} />
-              {data.changedAt && <span>· last change seen {formatEtTime(data.changedAt)} ET</span>}
+              {data.changedAt && <span>· last change seen {dateTimeEt(data.changedAt)}</span>}
               {query.isError && <span className="wr-ev-stale">· the latest check failed; showing the last good numbers</span>}
             </div>
             <dl className="wr-night-figures">
@@ -131,7 +131,7 @@ export function EarlyVoteScreen() {
                 <PartyBar tally={summary.total} place="No state" />
               </Panel>
               {selected ? (
-                <Panel title={`${STATE_NAMES[selected]} · early vote`} brackets="top" meta={<button type="button" className="wr-btn" onClick={() => pickState(null)}>Clear</button>}>
+                <Panel title={`${STATE_NAMES[selected]} · early vote`} meta={<button type="button" className="wr-btn" onClick={() => pickState(null)}>Clear</button>}>
                   <StateEarlyVote state={selected} />
                 </Panel>
               ) : (

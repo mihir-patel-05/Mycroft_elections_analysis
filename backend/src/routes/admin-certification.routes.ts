@@ -2,38 +2,55 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../config/database.js';
 import { verifyAdminAuth } from '../controllers/admin.controller.js';
-import {
-  CertificationInputError, certificationOverview, recordEvent, RECORDABLE_EVENTS, removeLatestEvent, setDeadline, setRankedChoiceRound, stateTotals,
-} from '../features/election-results/certification.js';
+import { CertificationInputError, certificationOverview, parseCounts, parseDeadlines, RECORDABLE_EVENTS, setDeadlines, stateTotals } from '../features/election-results/certification.js';
+import { entryHistory, previewEntry, recordEntry, recordFinalRound, undoEntry, type EntryContext } from '../features/election-results/certification-entry.js';
+import { ingestorOptionsFromEnv, runFinalsPass } from '../features/election-results/civicapi/run.js';
 import { clearResultsCache } from './results-v1.routes.js';
 import { settlementDisagreements } from '../services/kalshi/settlements.js';
 
 /**
- * /api/admin/certification (#136): each state's certification, recounts, deadline and ranked-choice final round,
- * entered from the state's own pages with their links.
+ * /api/admin/certification (#136, #153): each state's certification, recounts, deadline and final rounds, entered
+ * from the state's own pages with their links. Each entry publishes new snapshots; undoing one is another entry.
  */
 export const adminCertificationRouter = Router();
 adminCertificationRouter.use(verifyAdminAuth);
 
-const eventBody = z.object({
+const link = z.string().min(1).max(1000);
+const notes = z.string().max(1000).nullable().optional();
+const race = z.string().max(10);
+const votes = z.number().int().nonnegative();
+const entryBody = z.object({
   type: z.enum(Object.keys(RECORDABLE_EVENTS) as [keyof typeof RECORDABLE_EVENTS, ...Array<keyof typeof RECORDABLE_EVENTS>]),
   effectiveAt: z.string().min(1).max(40),
-  sourceUrl: z.string().min(1).max(1000),
-  notes: z.string().max(1000).nullable().optional(),
-  race: z.string().max(10).nullable().optional(),
+  sourceUrl: link,
+  notes,
+  races: z.array(race).max(60).nullable().optional(),
+  counts: z.array(z.object({ race, totalVotes: votes, votes: z.array(z.object({ candidacyId: z.string().max(100), votes }).strict()).max(60) }).strict()).max(60).nullable().optional(),
 }).strict();
-const deadlineBody = z.object({ deadline: z.string().max(10), sourceUrl: z.string().min(1).max(1000), notes: z.string().max(1000).nullable().optional() }).strict();
-const removeBody = z.object({ race: z.string().max(10).nullable().optional() }).strict();
+// The preview's snapshot for each race (contest id to snapshot id): recording is refused when a count has moved since.
+const recordBody = entryBody.extend({ expected: z.record(z.string().max(100), z.string().max(100)) }).strict();
+const undoBody = z.object({ entryId: z.string().min(1).max(100), race: race.nullable().optional(), notes }).strict();
+const countsBody = z.object({ text: z.string().max(50_000), race: race.nullable().optional() }).strict();
+const deadlinesBody = z.object({
+  deadlines: z.array(z.object({ state: z.string().max(2), deadline: z.string().max(10), sourceUrl: link, notes }).strict()).min(1).max(60).optional(),
+  text: z.string().max(50_000).optional(),
+}).strict();
 const roundBody = z.object({
   round: z.number().int(),
-  sourceUrl: z.string().min(1).max(1000),
-  results: z.array(z.object({ candidacyId: z.string().min(1).max(100), votes: z.number().int(), isWinner: z.boolean() }).strict()).max(20),
+  sourceUrl: link,
+  certifiedAt: z.string().max(40).nullable().optional(),
+  results: z.array(z.object({ candidacyId: z.string().min(1).max(100), votes, isWinner: z.boolean() }).strict()).max(20),
 }).strict();
 
-type Handler = (req: import('express').Request) => Promise<unknown>;
+const contextFor = (res: import('express').Response): EntryContext => {
+  const { artifactStore, artifactDir } = ingestorOptionsFromEnv();
+  return { by: String(res.locals.adminUsername), store: { artifactStore, artifactDir } };
+};
+
+type Handler = (req: import('express').Request, res: import('express').Response) => Promise<unknown>;
 const handle = (work: Handler, writes = false) => async (req: import('express').Request, res: import('express').Response) => {
   try {
-    const body = await work(req);
+    const body = await work(req, res);
     if (writes) clearResultsCache();
     res.json(body);
   } catch (error) {
@@ -51,27 +68,29 @@ adminCertificationRouter.get('/settlements/disagreements', handle(async () => {
   return { settled, disagreements: await settlementDisagreements(prisma) };
 }));
 adminCertificationRouter.get('/:state/totals', handle(async (req) => ({ races: await stateTotals(prisma, String(req.params.state)) })));
-adminCertificationRouter.put('/:state/deadline', handle(async (req) => {
-  const body = deadlineBody.parse(req.body);
-  const row = await setDeadline(prisma, { state: String(req.params.state), ...body });
-  return { state: row.stateCode, deadline: row.deadline.toISOString().slice(0, 10) };
+/** Reads the state's latest count from civicAPI now, so a certification is compared with today's numbers. */
+adminCertificationRouter.post('/:state/refresh', handle(async (req) => {
+  const { status, message } = await runFinalsPass(prisma, { states: [String(req.params.state)] });
+  return { status, message };
 }, true));
-adminCertificationRouter.post('/:state/events', handle(async (req) => {
-  const body = eventBody.parse(req.body);
-  const recorded = await recordEvent(prisma, { state: String(req.params.state), ...body });
-  // A certification triggers a finals pass for the state, so the stored count is civicAPI's latest before it is compared.
-  if (body.type === 'CERTIFIED') {
-    void import('../features/election-results/civicapi/run.js')
-      .then(({ runFinalsPass }) => runFinalsPass(prisma, { states: [String(req.params.state)] }))
-      .catch((error) => console.error('[certification] Finals pass failed:', error instanceof Error ? error.message : error));
-  }
-  return { ...recorded, finalsPass: body.type === 'CERTIFIED' ? 'started' : null };
+adminCertificationRouter.get('/:state/entries', handle(async (req) => ({ entries: await entryHistory(prisma, String(req.params.state)) })));
+adminCertificationRouter.post('/:state/parse-counts', handle(async (req) => {
+  const body = countsBody.parse(req.body);
+  return parseCounts(body.text, await stateTotals(prisma, String(req.params.state)), body.race ?? null);
+}));
+adminCertificationRouter.post('/:state/preview', handle(async (req) =>
+  previewEntry(prisma, { state: String(req.params.state), ...entryBody.parse(req.body) })));
+adminCertificationRouter.post('/:state/entries', handle(async (req, res) => {
+  const { expected, ...entry } = recordBody.parse(req.body);
+  return recordEntry(prisma, { state: String(req.params.state), ...entry }, contextFor(res), expected);
 }, true));
-adminCertificationRouter.post('/:state/events/remove-latest', handle(async (req) => {
-  const body = removeBody.parse(req.body ?? {});
-  return removeLatestEvent(prisma, { state: String(req.params.state), race: body.race });
+adminCertificationRouter.post('/:state/entries/undo', handle(async (req, res) =>
+  undoEntry(prisma, { state: String(req.params.state), ...undoBody.parse(req.body) }, contextFor(res)), true));
+adminCertificationRouter.put('/deadlines', handle(async (req) => {
+  const body = deadlinesBody.parse(req.body);
+  const deadlines = body.deadlines ?? parseDeadlines(body.text ?? '');
+  if (deadlines.length === 0) throw new CertificationInputError('Paste at least one line: the state, the date and the link');
+  return { saved: await setDeadlines(prisma, deadlines) };
 }, true));
-adminCertificationRouter.put('/races/:contestId/ranked-choice', handle(async (req) => {
-  const body = roundBody.parse(req.body);
-  return setRankedChoiceRound(prisma, { contestId: String(req.params.contestId), ...body });
-}, true));
+adminCertificationRouter.put('/races/:contestId/final-round', handle(async (req, res) =>
+  recordFinalRound(prisma, { contestId: String(req.params.contestId), ...roundBody.parse(req.body) }, contextFor(res)), true));

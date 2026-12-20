@@ -2,9 +2,9 @@ name: CodeQL Static Analysis
 
 on:
   push:
-    branches: [main]
+    branches: [main, Mycroft_post_election_branch]
   pull_request:
-    branches: [main]
+    branches: [main, Mycroft_post_election_branch]
   schedule:
     - cron: '30 1 * * 0'   # every Sunday at 01:30 UTC
 

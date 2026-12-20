@@ -1,0 +1,11 @@
+# Secret scanning for CI (.github/workflows/ci.yml, "Repository checks").
+#
+# Uses gitleaks' built-in rules for real credential formats: cloud and API provider keys, tokens,
+# private keys, and passwords in URLs or curl commands.
+#
+# `generic-api-key` is turned off. It guesses from a variable name such as `key` or `token` next to
+# a string, and in this repository it only finds fixture names (`providerKey: 'fictional-day0-fixture'`)
+# and Census table keys. A check that fails on ordinary code gets ignored, so it is left out.
+[extend]
+useDefault = true
+disabledRules = ["generic-api-key"]

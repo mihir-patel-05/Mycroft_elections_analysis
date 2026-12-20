@@ -1,4 +1,10 @@
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+/** Railway gives service addresses as bare hosts; without https:// the browser would ask this site instead of the API. */
+function apiUrl(raw: string | undefined): string {
+  const value = raw?.trim().replace(/\/+$/, '');
+  if (!value) return 'http://localhost:3001';
+  return /^https?:\/\//i.test(value) ? value : `${/^(localhost|127\.0\.0\.1)(:|$)/.test(value) ? 'http' : 'https'}://${value}`;
+}
+const API_URL = apiUrl(import.meta.env.VITE_API_URL);
 
 interface AdminStats {
   candidates: number;
@@ -85,6 +91,8 @@ interface DeadlineResult {
 
 class AdminAPI {
   private adminKey: string | null = null;
+  /** Called when the API says the session is over, so the app can show the sign-in page. */
+  onSessionExpired: (() => void) | null = null;
 
   setAdminKey(key: string) {
     this.adminKey = key;
@@ -126,6 +134,11 @@ class AdminAPI {
       },
     });
 
+    if (response.status === 401 && adminKey) {
+      this.clearAdminKey();
+      this.onSessionExpired?.();
+      throw new Error('Your session has ended. Sign in again.');
+    }
     if (!response.ok) {
       const error = await response.json().catch(() => ({ error: 'Request failed' }));
       throw new Error(error.error || error.message || 'Request failed');
@@ -246,36 +259,79 @@ export const warRoomFlagsAPI = {
 };
 
 
-/** Certification, recounts, deadlines and ranked-choice rounds (#136): /api/admin/certification. */
+/** Certification entries, recounts, deadlines and final rounds (#136, #153): /api/admin/certification. */
 export type CertificationEventType = 'CERTIFIED' | 'RECOUNT_STARTED' | 'RECOUNT_COMPLETED' | 'CONTESTED' | 'CORRECTED';
 export interface CertificationStateRow {
   state: string;
   races: number;
   certified: number;
   recount: number;
+  contested: number;
+  uncertified: string[];
+  runoffs: string[];
+  overdue: boolean;
   deadline: { deadline: string; sourceUrl: string; notes: string | null } | null;
-  latest: { type: string; effectiveAt: string; sourceUrl: string; race: string } | null;
 }
 export interface CertificationRaceTotals {
   race: string;
   contestId: string;
   lastChangedAt: string | null;
   totalVotes: number | null;
-  counties: number;
   candidates: Array<{ candidacyId: string; name: string; party: string | null; votes: number }>;
+  advanced: string[];
   rankedChoice: Array<{ candidacyId: string; round: number; votes: number; isWinner: boolean }>;
 }
+export interface CertificationCount { race: string; totalVotes: number; votes: Array<{ candidacyId: string; votes: number }> }
+export interface CertificationEntryBody {
+  type: CertificationEventType;
+  effectiveAt: string;
+  sourceUrl: string;
+  notes: string | null;
+  races: string[] | null;
+  counts: CertificationCount[] | null;
+}
+export interface CertificationPreviewRace {
+  race: string;
+  contestId: string;
+  snapshotId: string | null;
+  included: boolean;
+  reason: string | null;
+  warnings: string[];
+  countsFrom: 'AS_COUNTED' | 'STATE';
+  uncounted: boolean;
+  lastUnofficialAsOf: string | null;
+  lastUnofficialTotal: number | null;
+  totalVotes: number | null;
+  candidates: Array<{ candidacyId: string; name: string; party: string | null; lastUnofficial: number | null; votes: number; change: number | null }>;
+}
+export interface CertificationEntryRow {
+  entryId: string;
+  enteredAt: string;
+  by: string;
+  action: 'RECORD' | 'UNDO' | 'FINAL_ROUND';
+  type: CertificationEventType | null;
+  effectiveAt: string | null;
+  sourceUrl: string;
+  notes: string | null;
+  races: string[];
+  undone: string[];
+}
 const stateUrl = (state: string) => `/certification/${encodeURIComponent(state)}`;
+const send = <T>(endpoint: string, method: 'POST' | 'PUT', body: unknown) => adminAPI.request<T>(endpoint, { method, body: JSON.stringify(body) });
 export const certificationAPI = {
   list: () => adminAPI.request<{ states: CertificationStateRow[] }>('/certification'),
   totals: (state: string) => adminAPI.request<{ races: CertificationRaceTotals[] }>(`${stateUrl(state)}/totals`),
-  setDeadline: (state: string, body: { deadline: string; sourceUrl: string; notes?: string | null }) =>
-    adminAPI.request<{ state: string; deadline: string }>(`${stateUrl(state)}/deadline`, { method: 'PUT', body: JSON.stringify(body) }),
-  record: (state: string, body: { type: CertificationEventType; effectiveAt: string; sourceUrl: string; notes?: string | null; race?: string | null }) =>
-    adminAPI.request<{ races: string[]; finalsPass: string | null }>(`${stateUrl(state)}/events`, { method: 'POST', body: JSON.stringify(body) }),
-  removeLatest: (state: string, race: string | null) =>
-    adminAPI.request<{ removed: number }>(`${stateUrl(state)}/events/remove-latest`, { method: 'POST', body: JSON.stringify({ race }) }),
+  entries: (state: string) => adminAPI.request<{ entries: CertificationEntryRow[] }>(`${stateUrl(state)}/entries`),
+  refresh: (state: string) => send<{ status: string; message: string }>(`${stateUrl(state)}/refresh`, 'POST', {}),
+  parseCounts: (state: string, text: string, race: string | null) =>
+    send<{ counts: Array<Omit<CertificationCount, 'totalVotes'> & { totalVotes: number | null }>; problems: string[] }>(`${stateUrl(state)}/parse-counts`, 'POST', { text, race }),
+  preview: (state: string, body: CertificationEntryBody) => send<{ races: CertificationPreviewRace[] }>(`${stateUrl(state)}/preview`, 'POST', body),
+  record: (state: string, body: CertificationEntryBody & { expected: Record<string, string> }) =>
+    send<{ entryId: string; races: string[]; leftOut: Array<{ race: string; reason: string }> }>(`${stateUrl(state)}/entries`, 'POST', body),
+  undo: (state: string, body: { entryId: string; race: string | null }) => send<{ races: string[] }>(`${stateUrl(state)}/entries/undo`, 'POST', body),
+  setDeadlines: (body: { text: string } | { deadlines: Array<{ state: string; deadline: string; sourceUrl: string; notes: string | null }> }) =>
+    send<{ saved: string[] }>('/certification/deadlines', 'PUT', body),
+  setFinalRound: (contestId: string, body: { round: number; sourceUrl: string; certifiedAt: string | null; results: Array<{ candidacyId: string; votes: number; isWinner: boolean }> }) =>
+    send<{ saved: number }>(`/certification/races/${encodeURIComponent(contestId)}/final-round`, 'PUT', body),
   settlementDisagreements: () => adminAPI.request<{ settled: number; disagreements: Array<{ race: string; market: string; settledOutcome: string; winner: string }> }>('/certification/settlements/disagreements'),
-  setRankedChoice: (contestId: string, body: { round: number; sourceUrl: string; results: Array<{ candidacyId: string; votes: number; isWinner: boolean }> }) =>
-    adminAPI.request<{ saved: number }>(`/certification/races/${encodeURIComponent(contestId)}/ranked-choice`, { method: 'PUT', body: JSON.stringify(body) }),
 };

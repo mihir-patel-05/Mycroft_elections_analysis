@@ -1,13 +1,158 @@
-# VoteInformed: plan, product ideas, and tech stack
+# Mycroft: plan, product ideas, and tech stack (Whitehall first)
 
-Last updated: November 10, 2026
+Last updated: December 20, 2026
 Election day: Tuesday, November 3, 2026
 
-This is the single planning document for the repo. It replaces all earlier plans, day reports, PRDs, and deployment guides. Those plans covered AWS, Supabase, and Vercel. **Everything now runs on Railway.**
+This is the single planning document for the repo. It replaces all earlier plans, day reports, PRDs, and deployment guides. Those plans covered AWS, Supabase, and Vercel. **Everything now runs on Railway, in the "Mycroft" project.**
+
+**Section 0 is the current plan.** Sections 1 to 4.12 record VoteInformed, the pre-election site, and how its features were built. They use the old names: "VoteInformed" for the site and "War Room" for the app that is now **Whitehall**. Where they conflict with section 0, section 0 wins.
 
 ---
 
-## 1. What we are building
+## 0. Now: Whitehall first (Nov 26, 2026; dates and Phase 1 reset Dec 20)
+
+### 0.1 Names and scope
+
+- **Mycroft** is the suite: tools for U.S. political and policy analysis on one data platform (section 5.6). It is also the name of this repo, the working branch (`Mycroft_post_election_branch`) and the primary Railway project.
+- **Whitehall** ("Mycroft Whitehall") is Mycroft's U.S. election analysis tool. It covers results, maps, swing, replay, the signal scorecard, special elections and election nights. It is the app formerly called the War Room (app 0), built in `CODE/`.
+- **Scope:** all development is for Whitehall first, and only Whitehall for now.
+  - The other apps are deferred until Whitehall ships: Markets, legAI, Money, Referee, Simulator, and the voter guide as its own app.
+  - So are the suite-wide pieces: shared accounts, the public API with keys, OpenAPI clients, the hub's showcase and sign-in, and the `shared` UI package.
+  - Whitehall is still built to the suite architecture (one API, one database, section 5.6), so later apps can join without a rewrite.
+- **The Nov 25 launch was dropped.** No code was committed after Nov 14, so the launch set (section 4.14) is not built. It becomes Whitehall's first public release (F-09 below), proposed for **Feb 26, 2027** (it was Jan 15 until Dec 20).
+- **One user for now (Dec 20).** For about two months, Mycroft is mainly for its owner. It runs as cheaply as possible until the public release, and nothing is built for many visitors before then (0.5).
+- **A working Whitehall by Wednesday, Dec 23.** The features go first: every Whitehall screen working, to test on the 2020, 2024 and 2026 elections. The replay and the scorecard cover 2026 only, because that's the only election we recorded. See `Phase_dev.md` section 7.
+
+### 0.2 Decisions (Nov 26, with later ones dated)
+
+| Decision | Detail |
+|---|---|
+| Suite and app names | Mycroft (suite); Whitehall (the U.S. election analysis tool, formerly the War Room) |
+| Scope | Whitehall only, until it ships |
+| Tech stack | **Option B** from `docs/plans/mycroft-tech-stack-options.md`: TypeScript product, Python models; Postgres with TimescaleDB, PostGIS and pgvector; Cloudflare in front; stay on Railway. Only the parts Whitehall uses are built now (0.5) |
+| Hosting | The Railway project **"Mycroft"** is primary. "attractive-victory" (Testing, main-prod) and "impartial-expression" (landing page) are legacy, to retire once their data is confirmed in Mycroft |
+| Business model | Free now, paid later. All of Whitehall is free; paid tiers come only with the suite and only after partner demand is validated. We never monetize vote intentions or reading profiles |
+| War Room dashboard (Dec 19) | Merged into Whitehall. The pre-election dashboard at `/war-room/*` doesn't stay a separate app: its screens move into Whitehall's app and shell, and old `/war-room/...` links redirect. Where each screen goes and in which phase: `Phase_dev.md` section 4.4 |
+| Run cheaply for one user (Dec 20) | Until the public release: one `api` copy, plain Postgres, no Redis, no always-on `staging`. The service split comes just before the release, and TimescaleDB when the main database passes about 3 GB. Mycroft costs about $7 a month today. Details: `Phase_dev.md` section 6 |
+| Features first (Dec 20) | Phase 2 in `Phase_dev.md` runs Dec 20 to 23, ahead of the rest of Phases 0 and 1. The War Room merge and post-election mode (#191) move into it. CSV exports move to the public release |
+
+### 0.3 Where we are (checked Dec 20)
+
+- **Railway "Mycroft" project** (`production` only, us-east4). It runs:
+  - `web` (Whitehall) and `api`, both deploying from `Mycroft_post_election_branch`
+  - `Postgres` (18) and `polling` (18), each on a 5 GB volume
+  - `db-backup` (nightly at 08:30 UTC) and `db-restore`
+  - the `db-backups` bucket
+
+  It has no `admin`, Redis, workers, cron services or `staging` environment. Since Dec 20, civicAPI's source documents go to the `db-backups` bucket under `raw/civicapi/`.
+- **The Nov 3 record is in Mycroft's `Postgres`** (confirmed Dec 20). Election-night row counts match the legacy database, and both APIs give the same results for all 470 races. F-10 is unblocked. Certifications (F-13) aren't recorded in either database.
+- **The legacy project still has data Mycroft lacks:** 1,359 hourly market prices and the raw civicAPI documents. Copy them before retiring it.
+- **The live site is behind the code.** Mycroft's `web` has the War Room and the 2026 results switched off, and polls stopped updating on Dec 18 because VoteHub moved its API. Both are first in Phase 2.
+- **Not stored yet:** price ticks (only hourly snapshots exist) and the daily signal archive. All 929 markets we track have settled, so F-20 needs new markets to follow before it records anything.
+- **CI** (`ci.yml`, rewritten Nov 30) runs on every PR into `Mycroft_post_election_branch`, on the merge of the PR into the branch:
+  - backend types, every migration applied to empty Postgres 18 databases, a schema drift check, and all tests including the database tests (they used to be skipped)
+  - web app and admin lint, types, tests, build, and a scan of the bundles for secrets
+  - browser smoke tests of the built API and web app together (`e2e/`), with every outside provider unreachable
+  - the three Docker images, built and started; the backup's dump-and-restore check; a secret scan of the new commits; new high or critical dependency advisories
+  - A PR runs only the jobs its files can affect. One check, **CI passed**, reports the result. It still has to be made a required check in the branch's protection rule on GitHub.
+- **Security:** the anonymous Gemini chat is still an open LLM proxy (M4), and the researcher login has no lockout (M5).
+- **Phase 2 is built on the `phase-two` branch** (Dec 20; `Phase_dev.md` section 7.5): specs 001 to 010, from past results to the home and race pages, with every check passing. It isn't merged into `Mycroft_post_election_branch` or live yet; the merge, the past-results import, `CIVICAPI_FINALS_UNTIL` and the `admin` deploy wait for the owner.
+
+### 0.4 Whitehall features, in order
+
+The feature IDs match the Spec Kit inputs (`06-features.md`). Each feature becomes one `/speckit-specify` run, one `specs/NNN-name/` folder and, where possible, one PR.
+
+| Order | ID | Feature | Issues | Priority | Proposed date |
+|---|---|---|---|---|---|
+| 1 | F-20 | Market price tick capture (storage only) | #178 (storage) | NOW | Dec 29, after the Dec 23 build |
+| 2 | F-50 | Daily signal archive (capture) | #175 (archive) | NOW | Dec 29, after the Dec 23 build |
+| 3 | F-04 | Monitoring, analytics, uptime and stale-data alerts | #193 | P1 | Jan 1 |
+| 4 | F-13 | Certification updates | #153 | P1 | Dec 23 to set up, then as states certify |
+| 5 | F-17 | Whitehall map: a real map to pan and zoom, with every layer and geography of the War Room map | No issue yet | P1 | Dec 21 |
+| 6 | F-10 | Election-night replay | #139, #137, #138 | P1 | Dec 22 |
+| 7 | F-16 | How the count came in (inside the replay) | No issue yet | P1 | Dec 22 |
+| 8 | F-11 | Swing explorer | #140 | P1 | Dec 22 |
+| 9 | F-12 | Signal scorecard | #141 | P1 | Dec 22 |
+| 10 | F-15 | CSV export | #143 | P1 | Mid-February |
+| 11 | F-03 | `/data` page: downloads and methodology | #144 | P1 | Mid-February |
+| 12 | F-07 | Dataset versions, DOI and changelog | No issue yet | P1 | Mid-February |
+| 13 | F-05 | Trust pages: privacy, terms, attribution, "report a data error" | #194, #195 | P1 | Mid-February |
+| — | — | **Working Whitehall:** the shell, the War Room's screens moved into it (`Phase_dev.md` section 4.4), the home, the race page and post-election mode | #191 | P1 | **Dec 23** |
+| 14 | F-09 | **Whitehall public release:** research rail, the Whitehall name, domain, production on Railway, security re-check, freeze and QA | #145, #142, #192, #197, #146, #196 | P1 | **Feb 26, 2027** |
+| 15 | F-14 | Special elections tracker | #176 | P2 | Before the first 2027 special it covers |
+| 16 | F-60 | Monte Carlo seats and tipping points (the first Python model) | #150 | P2 | March to early April 2027 |
+| 17 | — | Whitehall backlog: share links #198, "what's still out" #177, redistricting tracker #162, "as of" #179, the 2028 map #148 and #161, then #158, #172, #184, #147, #170, #169 and #171, #174 | — | P2–P3 | Mid-April 2027 on |
+
+**Added Nov 26** (F-17, F-16 and F-07; their order, priority and dates above are proposed):
+
+- **F-17, Whitehall map.** Whitehall's maps are a real geographic map that users can pan and zoom, not the tile maps in the first Whitehall prototype.
+  - It keeps every control of the War Room map (`CODE/src/features/war-room/map/`, built on MapLibre):
+    - the layers: Results, Market leader, Seat holder, Flip watch, Past results, Census and Tariff exposure
+    - the geographies: States, Districts and Counties
+    - zoom buttons, a marker on the selected race, and hatching for a race that is leading but not called
+  - Today only Past results and Census colour counties, and Tariff exposure sits behind the cost-of-living flag (`theater.ts`).
+  - The same map is used on the result page, the replay, the swing explorer, and the place and race pages.
+  - It follows Whitehall's look in light and dark, and works on a phone.
+- **F-16, How the count came in.** A view inside the replay (F-10), built on the Nov 3 snapshots that only we hold.
+  - For each state and county it shows how much of the final count was in at each moment, and it follows the replay's scrubber.
+  - It shows the time taken to reach 50%, 90% and 99% of the final count.
+  - It shows how the margin shifted as votes arrived.
+  - Shares are of the final count (locked, then certified), because civicAPI's `percent_reporting` can't be trusted. Gaps in the feed stay gaps.
+  - It is the groundwork for the "what's still out" model (#177).
+- **F-07, Dataset versions, DOI and changelog.** An addition to `/data` (F-03).
+  - Each dataset release has a version number, a DOI and a "cite this dataset" line.
+  - A public changelog lists every number revised since the last release, from certification (F-13) and corrections (F-05).
+  - Where DOIs are registered isn't decided (proposed: Zenodo).
+
+**Considered Nov 26 and rejected:** the scorecard by time horizon (each signal's accuracy 90, 30, 7 and 1 days out). Don't build it.
+
+**Considered Nov 26, not decided** (not on the list above): the call clock (market price, call and share counted on one timeline per race), county benchmarks, recount watch, citable number permalinks, the analog finder and the ticket-splitting map.
+
+**Never cut from the release:** F-20 and F-50 (data we can't recover), the locked record, replay (F-10), and the map and table of swing (F-11). If the release runs late, the stretch goals go first (comparison mode #147 and the 2028 map #148), then (proposed) the DOI in F-07 and the margin-shift view in F-16, then, following #146, the scorecard's calibration chart and then the swing scatter.
+
+**Deferred** (kept in `06-features.md`, not built now): F-01 accounts, F-02 public API with keys, F-06 research assistant, Markets (F-21, F-22, F-23), legAI (F-30, F-31, F-32), Money (F-40, F-41, F-42), Referee (F-51, F-52), Simulator (F-61, F-62), and the voter guide app (F-70).
+
+### 0.5 Tech stack for Whitehall (Option B, scoped)
+
+| Phase | What | When |
+|---|---|---|
+| 0 | Tick and archive tables (plain Postgres); Sentry, cookieless analytics, uptime and stale-data alerts | Dec 24 to Jan 1 |
+| 1 | The cheap version, for one user: `Cache-Control` on every public GET; retire the legacy project once its data is copied. Everything else stays inside the one `api` | Jan 4 to Jan 15, 2027 |
+| Before the public release | Split `Backend` into `api` (2+ replicas), `market-feed` (exactly 1), `results-ingestor` (exactly 1, election nights) and `cron-*` (the `node-cron` jobs move out of `api`); Redis for fan-out, cache and rate limits; nightly CSV and Parquet exports for `/data`; Cloudflare once the domain is chosen | Feb 8 to Feb 26, 2027 |
+| When needed | Postgres with TimescaleDB, PostGIS and pgvector (`timescaledb-ha`, pinned tag, proven restore), with polls moved in as a schema, and ticks, snapshots and the archive as hypertables: when the main database passes about 3 GB, or when a feature needs PostGIS or pgvector. `workers`: when a job slows the site down | No date |
+| 2 | Python `models/` folder (uv, ruff, pytest, Polars, DuckDB, NumPy, SciPy, statsmodels, scikit-learn, GeoPandas), run as Railway cron jobs writing `model_*` tables with a `model_runs` log. First model: F-60 | March to early April 2027 |
+| Later, for Whitehall | Share images (#198); PostGIS geometry and PMTiles for the redistricting tracker (#162) | Mid-April 2027 on |
+| Deferred with the suite | Better Auth accounts and API keys, OpenAPI clients, hub server rendering, the MCP server, DuckDB ask the data, the `shared` package | After Whitehall ships |
+
+The phase-by-phase breakdown, with tasks, diagrams and "done when" tests for each phase, is in `Phase_dev.md` (Dec 3, updated Dec 20). Its numbering covers features too, so its Phase 4 is Phase 2 in the table above.
+
+Rules between TypeScript and Python are in the tech stack review, section 8.3:
+- Prisma migrations are the only schema changes.
+- Python writes only `model_*` tables.
+- Shared shapes are generated from Zod.
+- Python never serves users.
+- A CI contract test checks the two sides agree.
+
+### 0.6 How specs work now (Spec Kit)
+
+- **The constitution** is `.specify/memory/constitution.md` (version 1.0.0, Dec 20), filled in from `mycroft-spec-inputs/01-constitution.md`. Its rules marked "(proposed)" still need the product owner's yes. Section 1's principles are in it, plus engineering rules from section 7.
+- **The spec inputs** are in `mycroft-spec-inputs/`, a local drafting folder that git ignores:
+  - `01-constitution.md` to `07-open-questions.md`
+  - the product overview, tech stack, database, data sources, features and open questions
+- **Order of commands per feature:** `/speckit-specify`, `/speckit-clarify`, `/speckit-plan`, `/speckit-tasks`, `/speckit-analyze`, `/speckit-implement`. The generated specs live in `specs/NNN-name/`, and design write-ups that aren't specs stay in `docs/plans/`.
+- **Open questions that block Whitehall:**
+  - the domain (it blocks F-09)
+  - which 2027 and 2028 markets F-20 follows
+  - which ratings and models go into the archive
+  - the scorecard's cut-off time
+  - removing the Gemini chat
+  - when the code's `war-room` names change
+
+---
+
+## 1. What we are building (VoteInformed, before the election)
+
+*History. The current product, Mycroft Whitehall, is in section 0. These principles carry over unchanged into the constitution (section 0.6).*
 
 VoteInformed is a U.S. election intelligence site. It goes deep on every 2026 federal race instead of wide on the world.
 
@@ -34,6 +179,8 @@ Differentiators:
 ---
 
 ## 2. Where we are (as of Oct 14)
+
+*History. For the current state, see section 0.3.*
 
 **Shipped**
 
@@ -80,7 +227,7 @@ Differentiators:
   - **API:** `GET /api/indicators?state=CA` adds that state's series; `supported: false` for Puerto Rico.
   - **Strip:** with a state selected, 5 state tiles replace the national ones and the U.S.-only tiles are hidden; the U.S. figure is in each tooltip.
   - **Dialog:** 1Y / 2Y / 5Y history, with the U.S. on the same axis (rates, growth, home prices) or on a second chart (jobs, claims).
-- Kalshi odds map (Oct 22): a "Market odds" mode next to "2026 races | Past results" on the map, with a U.S. Senate / U.S. House picker (`?mode=odds&ooffice=house`). Plan: `docs/plans/kalshi-odds-map.md`.
+- Kalshi odds map (Oct 22): a "Market odds" mode next to "2026 races | Past results" on the map, with a U.S. Senate / U.S. House picker (`?mode=odds&ooffice=house`). Plan: `docs/archive/plans/kalshi-odds-map.md`.
   - **Colours:** each Senate state or House district takes the colour of the outcome its live Kalshi market prices highest, from pale (under 60%) to saturated (90% and up), as on Kalshi's own maps. Independents have their own hue.
   - **Never 50/50:** no 2026 race, no open market, and no price yet each get their own grey; a tie at the top is gold.
   - **Flips:** hatching marks a race led by a different party than the member holding the seat today. A vacant seat is compared with its last holder, and an independent holder counts as neither party. Redistricted seats are never hatched.
@@ -147,6 +294,8 @@ Differentiators:
 ---
 
 ## 3. Plan to November 3
+
+*History: the pre-election plan. The current plan is section 0.4.*
 
 | When | Work |
 |---|---|
@@ -242,7 +391,8 @@ Shared requirements for all of these:
 
 - **Indexes, each with a published methodology:** a polarization index (DW-NOMINATE gap, party-line votes, affective polarization, split-ticket districts) and a democratic-institutions tracker (V-Dem, Freedom House, Bright Line Watch).
 - **Phase 2: Elections Monitor.** 2027 governor races, the 2028 primaries, and a global calendar of major foreign elections. We are not expanding into general geopolitics.
-- **War Room frontend.** A redesign of the monitor as an operations dashboard (Command, Race dossier, Election night, and Signals screens). It is built at `/war-room` behind `VITE_FEATURE_WAR_ROOM` (off by default) and becomes the home page only after the election. Tipping-point panels stay "Coming soon" until the simulation exists. Plan: `docs/plans/war-room-frontend.md`.
+- **War Room frontend (now Whitehall).** A redesign of the monitor as an operations dashboard (Command, Race dossier, Election night, and Signals screens). It is built at `/war-room` behind `VITE_FEATURE_WAR_ROOM` (off by default) and becomes the home page only after the election. Tipping-point panels stay "Coming soon" until the simulation exists. Plan: `docs/plans/war-room-frontend.md`.
+- **Analyst workbench mockups (Nov 13).** A lighter, analyst-facing alternative to the War Room look, with five screens in light and dark themes: Desk, Race file, Swing explorer, Signal scorecard, and Notebook. Static exports, screenshots and the design tokens are in `docs/archive/prototypes/analyst-workbench/`. They are design references only and change nothing in `CODE/`.
 - **Business model:** core voter information stays free. Institutional embeds and research exports come only after we validate partner demand. We will never monetize vote intentions or reading profiles.
 
 ### 4.5 Demographics (ACS 5-year)
@@ -931,7 +1081,9 @@ There is no address-lookup tool, because the privacy rules forbid storing addres
 - Create the Google OAuth client and consent screen, and register the Testing and production `web` origins.
 - Publish a privacy policy page for the consent screen, covering what we keep (Google ID, email, name, and one day of chats).
 
-### 4.13 War Room 2.0: backlog review and new ideas (Nov 10)
+### 4.13 War Room 2.0 (now Whitehall): backlog review and new ideas (Nov 10)
+
+*The ideas here are assigned to apps in section 5.6. With the Whitehall-only scope (section 0.1), only Whitehall's issues are worked on now.*
 
 War Room 2.0 is tracked in GitHub issues under the `war-room-2.0` label: the Nov 25 launch set (#136 to #146) and the post-launch backlog (#147 to #174). This section records the Nov 10 review of that backlog and ten added ideas (#175 to #184).
 
@@ -962,11 +1114,21 @@ War Room 2.0 is tracked in GitHub issues under the `war-room-2.0` label: the Nov
 
 The first two fill the main gap in the backlog: a reason to visit between December 2026 and the 2028 primaries. #178 starts early because finer price history cannot be backfilled.
 
-### 4.14 War Room 2.0: ranked launch list (Nov 10)
+### 4.14 War Room 2.0 (now Whitehall): ranked launch list (Nov 10)
+
+*Superseded on Nov 26 by section 0.4. The Nov 25 launch was dropped, this launch set became Whitehall's first public release (F-09), and post-launch items for other apps are deferred. Kept for its notes on each issue.*
 
 Every open `war-room-2.0` issue, in the order to work on it, plus nine tasks the launch set was missing (#190 to #198). The launch date is still Nov 25.
 
 **Where we stand on Nov 10.** No launch issue has been started; the commits since Nov 3 are planning only. #136 (planned Nov 6 to 8) and #137 (Nov 9 to 10) are late, so the schedule below is rebuilt from today. It has about two days of slack before the Nov 20 checkpoint.
+
+**Where we stand on Nov 14.** Checked against the code and commits; GitHub issue states were not checked.
+
+- **Done:** #190 (Nov 12) and #136 (built Nov 12). #136 still needs its five state spot checks recorded in `docs/plans/lock-2026-record.md`, a check that its settings are on `Backend` with the night loop off, and each state's certification deadline entered in the admin dashboard.
+- **Late:** #137 and #138 are not started. `import-mit-results.ts` (April) loads House and Senate only, with no historical results table or presidential rows. Replay, swing and the scorecard wait on these two, so they run in parallel next.
+- **Due now:** the domain decision for #192 (Nov 13; "Mycroft" appears nowhere in the code, and the War Room title still reads "VoteInformed") and the #196 sign-up (Nov 15).
+- **Not started:** everything else in the launch set. The shell still counts down to Nov 3 (#191), and there is no analytics or error reporting (#193), no privacy or terms page (#195) and no feedback form (#194).
+- **Start in launch week:** the storage part of #178 and the daily archive of #175, since neither can be backfilled.
 
 **Found in Railway on Nov 10:**
 
@@ -1048,6 +1210,8 @@ Every open `war-room-2.0` issue, in the order to work on it, plus nine tasks the
 
 ## 5. Tech stack: Railway only
 
+*Nov 26: **Option B** (`docs/plans/mycroft-tech-stack-options.md`) is accepted, scoped to Whitehall; see section 0.5. The primary Railway project is **"Mycroft"** (section 0.3). Sections 5.1 to 5.5 describe the stack as it was built for election night.*
+
 ### 5.1 Code
 
 | Layer | Tech | Path |
@@ -1055,11 +1219,13 @@ Every open `war-room-2.0` issue, in the order to work on it, plus nine tasks the
 | Public web | React 18, Vite, TypeScript, Tailwind, shadcn/ui, MapLibre, served by nginx | `CODE/` |
 | Admin web | React, Vite, TypeScript, Tailwind, served by nginx | `admin-dashboard/` |
 | API | Node 20, Express, TypeScript, Zod, node-cron, `ws` | `backend/` |
-| Database | PostgreSQL 16 with Prisma 6 | `backend/prisma/` |
+| Database | PostgreSQL with Prisma 6 (Postgres 18 in the Mycroft project; 16 in the legacy project). Target: Postgres with TimescaleDB, PostGIS and pgvector (section 0.5) | `backend/prisma/` |
 | AI | Anthropic Claude (`@anthropic-ai/sdk`) for chat (section 4.12) and the agents, through one provider layer. Gemini (`@google/generative-ai`) runs today's chat until 4.12 ships. | `backend/src/` |
 | Local development | `docker-compose.yml` (Postgres, backend, frontend, admin) | repo root |
 
 ### 5.2 Railway services (one project, `staging` and `production` environments)
+
+*This is the full design. Until the public release, Mycroft runs one `api` copy with no Redis, split services or permanent `staging` (section 0.5).*
 
 | Railway service | Source | Notes |
 |---|---|---|
@@ -1107,7 +1273,7 @@ Every open `war-room-2.0` issue, in the order to work on it, plus nine tasks the
 | Apify (Google News search actor, chosen by bake-off) | News headlines, outlets, and links per race; Agent 1 and 10 input (`docs/plans/news-agents.md`) | `APIFY_TOKEN`, `APIFY_NEWS_ACTOR_ID`, `APIFY_PRICE_PER_1000_USD`; spend caps `NEWS_DAILY_BUDGET_USD`, `NEWS_TOTAL_BUDGET_USD` |
 | New York Times APIs (Times Newswire, Article Search) | News on race pages; Agent 1, 3, and 5 input | `NYT_API_KEY`, to add (section 4.6) |
 | AP Media API | News on race pages; Agent 1, 3, and 5 input | **No access**; news runs on NYT alone (`docs/plans/polling-data.md`) |
-| VoteHub Polling API (`api.votehub.com/polls`) | Race polls and the polling average, stored in a separate polls database | No key; CC BY 4.0, attribution required; beta. `POLLS_DATABASE_URL`, `POLLS_ENABLED`, `VOTEHUB_API_BASE_URL` (`docs/plans/polling-data.md`) |
+| VoteHub Polling API (`polling.votehub.com/polls`; it moved from `api.votehub.com` in Dec 2026) | Race polls and the polling average, stored in a separate polls database | No key; CC BY 4.0, attribution required; beta. `POLLS_DATABASE_URL`, `POLLS_ENABLED`, `VOTEHUB_API_BASE_URL` (`docs/plans/polling-data.md`) |
 | YouTube IFrame player (`youtube-nocookie.com`) | Network election-night live streams (section 4.7) | No key; video IDs set by admins on election day |
 | civicAPI (`civicapi.org/api/v2`) | Election-night results for Senate and House races, county detail for close races (`docs/plans/civicapi-results.md`) | No key; attribution required; no SLA. `CIVICAPI_*`, `RESULTS_INGESTOR_ENABLED`, `RESULTS_PROVIDER_ENABLED_IDS=civicapi` |
 | AP Elections API or Decision Desk HQ | Election-night results | **not licensed yet**; AP has not answered (Oct 29); DDHQ is sales-only |
@@ -1137,16 +1303,18 @@ Testing's main database (`Testing_database`, a 0.5 GB volume) is nearly full. Fr
 - **Results fixtures:** `ingest-day0-fixture` (the fictional `/api/v1` results).
 - **Deadlines:** enter them again in the admin dashboard.
 
-### 5.6 Mycroft: suite architecture (after the Nov 25 launch)
+### 5.6 Mycroft: suite architecture
+
+*Nov 26: the suite is Mycroft, and app 0, formerly the War Room, is **Whitehall**, Mycroft's U.S. election analysis tool. Only Whitehall is built for now (section 0.1). The architecture below is the target that later apps join; their work is deferred.*
 
 The War Room becomes the first app in **Mycroft**, a suite of tools for political and policy analysis. Each app gets its own address, and one hub site showcases them and links to each. Apart from the landing page below, none of this starts before the Nov 25 launch; it comes before any second app is built.
 
-- **The name** (decided Nov 10) comes from Mycroft Holmes, through whom every government department's conclusions pass. Apps are named under it: Mycroft War Room, Mycroft Markets. Domains and trademarks have not been checked.
+- **The name** (decided Nov 10) comes from Mycroft Holmes, through whom every government department's conclusions pass. Apps are named under it: Mycroft Whitehall (the U.S. election analysis tool, formerly the War Room), Mycroft Markets. Domains and trademarks have not been checked.
 - **The landing page is live.** Repo `Landing_page_suite`: a static Astro site in the War Room's style, deployed on Railway on Nov 10. It lists the six apps with their status, all marked coming soon, and collects nothing from visitors. To launch an app there, set its `status` to `live` and add its `url` in `src/data/site.ts`. This repo grows into the hub.
 
 ```
 <domain>              hub: landing, app showcase, sign-in, /data, race and candidate pages (server-rendered)
-warroom.<domain>      War Room (the existing Vite app)
+whitehall.<domain>    Whitehall, formerly the War Room (the existing Vite app)
 <app>.<domain>        each later app (Vite)
 admin.<domain>        admin
 api.<domain>          one core API, /api/v1 (the existing Express app)
@@ -1168,13 +1336,13 @@ Behind the API: Postgres (warehouse and users), Redis (fan-out, rate limits, loc
 - **One identity.** Merge `AdminUser`, `ResearcherUser` and the chat users (section 4.12) into one users table with roles and an entitlements table. The session cookie is set on the parent domain, so one sign-in covers every app. This is #151, built for the suite.
 - **The hub is server-rendered** (Astro; today's landing page is its static first version) so the showcase, race memos (#152) and object pages (#156) can be indexed by search engines. Apps stay Vite single-page apps.
 - **Subdomains, not paths.** Each app is its own Railway service with its own deploys, and no reverse proxy is needed.
-- **Railway.** One project, `staging` and `production` environments, as in section 5.2, with one `web`-style service per app. The in-process `node-cron` schedules move to cron services (section 5.3) before `api` runs more than one replica.
+- **Railway.** One project, **"Mycroft"** (primary since Nov 26), with `staging` and `production` environments, as in section 5.2, with one `web`-style service per app. The in-process `node-cron` schedules move to cron services (section 5.3) before `api` runs more than one replica.
 
 **App lineup** (decided Nov 10). Each app has one audience and one job; issues move to the app that owns them.
 
 | Order | App | What it does | For | Issues |
 |---|---|---|---|---|
-| 0 | **War Room** | Results, maps, swing analysis, replay and election night | Analysts and junkies | The launch set, #140, #162, #176, #177 |
+| 0 | **Whitehall** (formerly the War Room) | The U.S. election analysis tool: results, maps, swing analysis, replay, the scorecard, special elections and election night | Analysts and junkies | The launch set, #140, #141, #150 (its panels), #162, #176, #177. **The only app in scope now** |
 | 1 | **Markets** | Political prediction markets in one place: prices across venues, spreads, thin-market warnings, movers with cited explanations | Traders and daily readers | #166, #167, #178 |
 | 2 | **legAI** | Congress tracker tied to elections: bills, members, roll-call votes, cited AI summaries | Analysts, advocacy staff | #164, P12 |
 | 3 | **Money** | Campaign finance explorer: outside-spending network, donor geography, digital ad spend | Journalists, students, researchers | #163, #181, #182 |
@@ -1194,7 +1362,7 @@ Behind the API: Postgres (warehouse and users), Redis (fan-out, rate limits, loc
 - **Build order:** 1) member pages over the legislators, ideology and FEC data we already hold, plus a roll-call votes feed; 2) the election link: how often each member votes against their district's lean, who funds a bill's sponsors, and each incumbent's votes on their War Room race page; 3) cited AI summaries that quote the bill text, with a review state; 4) follows and alerts.
 - **Dropped from its plan:** vote prediction (most votes are party-line, so a model adds little), sentiment analysis and reading-level scores.
 
-**Order:** 1) launch on Nov 25 unchanged; 2) shared accounts and the OpenAPI description; 3) hub: sign-in, `/data` and server-rendered race pages added to the landing page repo; 4) Markets, in its own repo, with the `shared` package; 5) legAI moved onto the core API; then the rest of the lineup.
+**Order** (Nov 26: step 1 is now Whitehall's first public release, F-09, and everything after it is deferred until Whitehall ships): 1) ~~launch on Nov 25 unchanged~~ Whitehall's public release; 2) shared accounts and the OpenAPI description; 3) hub: sign-in, `/data` and server-rendered race pages added to the landing page repo; 4) Markets, in its own repo, with the `shared` package; 5) legAI moved onto the core API; then the rest of the lineup.
 
 ---
 
@@ -1215,6 +1383,9 @@ Conventions:
 | 2 | Oct 8–14 (news tables Oct 27, `docs/plans/news-agents.md`) | `articles` (Apify, then NYT and AP; unique on source and external ID), `article_tags`, `agent_outputs` (with review status), `agent_output_citations`, `race_signal_events`, `win_probability_values` |
 | 3 | Oct 15–24 | `polls`, `poll_results`, `early_vote_reports`, `control_simulations`, `historical_results` (with `PRESIDENT` rows and new columns on `county_results`, section 4.9), `users`, `user_sessions`, `chat_conversations`, `chat_messages`, `chat_usage_daily` (section 4.12) |
 | 4 | Oct 25–30 | `race_calls` (a media projection, kept separate from `certification_events`), then a schema freeze |
+| 5 (Whitehall) | From Nov 30, 2026 (section 0.4) | `market_ticks` (F-20) and `signal_archive` (F-50) first, as plain tables, then hypertables in Phase 1; `historical_results` with `PRESIDENT` rows (#137); read models for replay, swing and the scorecard (#138); `data_error_reports` and `corrections` (F-05); `exports` (F-03); `special_elections` or special `ElectionEvent` rows (F-14); `model_runs` and `model_*` (F-60). Polls move in as a `polls` schema in Phase 1 |
+
+*Nov 26: batches 2 and 3 were only partly built. Of batch 2, only `news_stories` exists (national top stories, Oct 28). None of batch 3's tables exists. Batch 3's `historical_results` moves to batch 5. Its `users`, `user_sessions` and `chat_*` tables, and batch 2's news and agent-output tables, are deferred with the suite (accounts F-01, chat F-06, why it moved F-21). Full list: `mycroft-spec-inputs/04-database.md`.*
 
 Schema cleanup to do after the election:
 
@@ -1238,6 +1409,14 @@ If no provider is licensed in time, the site links to official state results and
 
 - **All work merges into `Mycroft_post_election_branch`.** *Changed Nov 13: it is now the main branch for the Mycroft post-election product and the one that gets deployed, replacing `2026Midterm_intel_v2`.* Branch from it, open every PR against it (never `main` or `2026Midterm_intel_v2`), and merge it into your branch to resolve conflicts.
 - **Verify before merging.** In `CODE/`, run `npm run lint -- --max-warnings 0 && npm run typecheck && npm run check:build-args && npm run build`. In `backend/`, run `npm run typecheck && npm run build && npm run test:results`.
+  - **CI passed** must be green on the PR (`.github/workflows/ci.yml`; section 0.3 lists what it runs). The scripts it uses are in `.github/scripts/` and run locally too.
+  - The database tests need `TEST_DATABASE_URL` and `TEST_POLLS_DATABASE_URL`; CI sets both and fails if any test is skipped.
+  - A new backend test file must be added to `test:results` in `backend/package.json`, or CI fails.
+  - Never edit or delete a migration that is on the branch; add a new one with a later timestamp. CI fails otherwise.
+  - The browser smoke tests are in `e2e/`; `e2e/playwright.config.ts` says how to run them locally. A new screen gets a line in `e2e/tests/pages.spec.ts`.
 - **Feature flags** gate every new module. `VITE_*` flags need a rebuild of `web`, and each one needs an `ARG` line in `CODE/Dockerfile` or its Railway value never reaches the build.
 - **No secrets in frontend bundles.** All keys live in Railway service variables.
-- **This file is the plan.** Update it here instead of adding new planning docs.
+- **Whitehall first.** Until Whitehall ships, only work on Whitehall's features (section 0.4) and the platform work they need. Don't start work for another Mycroft app.
+- **Spec Kit.** Each feature goes through `/speckit-specify` → `/speckit-clarify` → `/speckit-plan` → `/speckit-tasks` → `/speckit-analyze` → `/speckit-implement` (section 0.6). Specs live in `specs/NNN-name/`, and every plan includes a constitution check. The constitution (`.specify/memory/constitution.md`) carries section 1's principles and these working agreements; when one changes, change both in the same PR.
+- **Railway.** Deploy only to the **"Mycroft"** project. The legacy projects get no new services.
+- **This file is the plan.** Update it here instead of adding new planning docs. Keep section 0 and `mycroft-spec-inputs/` in step: the same feature IDs, the same order, and the same tech stack.

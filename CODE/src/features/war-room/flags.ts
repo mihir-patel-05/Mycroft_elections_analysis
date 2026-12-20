@@ -8,12 +8,10 @@ import { API_BASE_URL } from "@/lib/apiBase";
  */
 export const WAR_ROOM_FLAG_NAMES = [
   "runoff_labels",
-  "next_close_countdown",
   "retracted_calls",
   "stale_prices",
   "caucus_note",
   "control_banner",
-  "hide_coming_soon",
   "watchlist_alerts",
   "wall_mode",
   "market_alerts",

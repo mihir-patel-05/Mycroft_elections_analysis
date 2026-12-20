@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mycroft Whitehall prototype</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="whitehall.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&amp;family=JetBrains+Mono:wght@400..700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="wh" data-theme="{{theme}}" style="min-height: 900px">
+
+  <div class="band">
+    <div class="wrap">
+      <span class="t">Illustrative data</span>
+      <span>Prototype. Every figure is invented. Candidates shown by party and role.</span>
+    </div>
+  </div>
+
+  <header class="wrap appbar">
+    <button type="button" class="brand" onClick="{{goHome}}" aria-label="Whitehall overview">
+      <span class="glyph" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <span>Whitehall</span>
+      <small>Mycroft · election analysis</small>
+    </button>
+
+    <div class="search">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="7" cy="7" r="4.5"></circle><path d="m10.5 10.5 3.5 3.5"></path></svg>
+      <input type="search" value="{{q}}" onChange="{{onQ}}" placeholder="Find a race, county, district or tool" aria-label="Find a race, county, district or tool">
+      <sc-if value="{{hasResults}}" hint-placeholder-val="{{false}}">
+        <ul class="results">
+          <sc-for list="{{results}}" as="r" hint-placeholder-count="4">
+            <li><button type="button" onClick="{{r.go}}"><span style="font-weight: 600">{{r.label}}</span><span class="small">{{r.kind}}</span></button></li>
+          </sc-for>
+        </ul>
+      </sc-if>
+      <sc-if value="{{noResults}}" hint-placeholder-val="{{false}}">
+        <ul class="results"><li style="padding: 6px 8px" class="small">Nothing matches in the prototype's sample set. Try "NH-01", "Bucks" or "replay".</li></ul>
+      </sc-if>
+    </div>
+
+    <div class="ctx">
+      <label style="display: block"><span class="k">Cycle</span>
+        <select class="sel" defaultValue="2026" aria-label="Election cycle" style="min-height: 26px">
+          <option value="2026">2026 general</option>
+          <option value="2024" disabled>2024 general (in Compare)</option>
+          <option value="2022" disabled>2022 general (in Compare)</option>
+        </select>
+      </label>
+      <div><span class="k">Record as of</span><span class="num" style="font-weight: 600">Nov 26, 2026 09:00 ET</span></div>
+      <div><span class="k">Status</span><span class="chip dot">212 of 470 certified</span></div>
+      <button type="button" class="btn sm" onClick="{{toggleTheme}}" aria-pressed="{{darkPressed}}">
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="8" cy="8" r="6"></circle><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"></path></svg>
+        {{themeLabel}}
+      </button>
+    </div>
+  </header>
+
+  <nav class="nav" aria-label="Tools">
+    <div class="wrap" style="display: flex; width: 100%; padding-inline: min(20px, 3.4%)">
+      <sc-for list="{{navItems}}" as="item" hint-placeholder-count="8">
+        <button type="button" onClick="{{item.go}}" aria-current="{{item.cur}}">{{item.label}}</button>
+      </sc-for>
+    </div>
+  </nav>
+
+  <main class="wrap" style="padding-top: 4px; padding-bottom: 8px">
+    <sc-if value="{{isHome}}" hint-placeholder-val="{{true}}">
+      <dc-import name="Home" on-nav="{{nav}}" hint-size="100%,1800px"></dc-import>
+    </sc-if>
+    <sc-if value="{{isReplay}}" hint-placeholder-val="{{false}}">
+      <dc-import name="Replay" on-nav="{{nav}}" hint-size="100%,1800px"></dc-import>
+    </sc-if>
+    <sc-if value="{{isSwing}}" hint-placeholder-val="{{false}}">
+      <dc-import name="Swing" on-nav="{{nav}}" hint-size="100%,1800px"></dc-import>
+    </sc-if>
+    <sc-if value="{{isPlace}}" hint-placeholder-val="{{false}}">
+      <dc-import name="Place" on-nav="{{nav}}" hint-size="100%,1800px"></dc-import>
+    </sc-if>
+    <sc-if value="{{isScore}}" hint-placeholder-val="{{false}}">
+      <dc-import name="Scorecard" on-nav="{{nav}}" hint-size="100%,1800px"></dc-import>
+    </sc-if>
+    <sc-if value="{{isRace}}" hint-placeholder-val="{{false}}">
+      <dc-import name="Race" on-nav="{{nav}}" hint-size="100%,1800px"></dc-import>
+    </sc-if>
+    <sc-if value="{{isSpecials}}" hint-placeholder-val="{{false}}">
+      <dc-import name="Specials" on-nav="{{nav}}" hint-size="100%,1800px"></dc-import>
+    </sc-if>
+    <sc-if value="{{isData}}" hint-placeholder-val="{{false}}">
+      <dc-import name="Data" on-nav="{{nav}}" hint-size="100%,1800px"></dc-import>
+    </sc-if>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap statusbar">
+      <span><span class="dotk"></span><strong>Results</strong> civicAPI · state offices · <span class="num">09:00 ET</span></span>
+      <span><span class="dotk"></span><strong>Calls</strong> civicAPI decision desk · <span class="num">467 of 470</span></span>
+      <span><span class="dotk"></span><strong>Prices</strong> Kalshi, hourly · <span class="num">09:00 ET</span> · not forecasts</span>
+      <span><span class="dotk"></span><strong>Certification</strong> entered by editors · <span class="num">Nov 25 18:30 ET</span></span>
+      <span><span class="dotk stale"></span><strong>Exports</strong> 8 of 9 current · <span class="num">02:10 ET</span></span>
+      <span style="margin-left: auto; display: flex; flex-wrap: wrap; gap: 4px 14px">
+        <button type="button" class="lnk" style="font-size: 11px" onClick="{{goRace}}">Report a data error</button>
+        <button type="button" class="lnk" style="font-size: 11px" onClick="{{goData}}">Sources and licences</button>
+        <span>Privacy</span><span>Terms</span>
+      </span>
+    </div>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["home","replay","swing","place","score","race","specials","data"],"default":"home"},"startTheme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1360,"height":3300}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const st = this.state || {};
+    const screen = st.screen || this.props.start || 'home';
+    const theme = st.theme || this.props.startTheme || 'light';
+    const q = st.q || '';
+    const nav = (id) => this.setState({ screen: id, q: '' });
+    const items = [
+      ['home', 'Overview'],
+      ['replay', 'Night replay'],
+      ['swing', 'Compare'],
+      ['place', 'Places'],
+      ['score', 'Scorecard'],
+      ['race', 'Races'],
+      ['specials', 'Specials'],
+      ['data', 'Data']
+    ];
+    const index = [
+      ['NH-01 · U.S. House, New Hampshire', 'Race', 'race'],
+      ['Bucks County, Pennsylvania', 'County', 'place'],
+      ['PA-01 · congressional district', 'District', 'place'],
+      ['Compare 2024 President to 2026 House', 'Compare', 'swing'],
+      ['Pennsylvania counties, swing table', 'Compare', 'swing'],
+      ['Election-night replay, Nov 3 to 12', 'Replay', 'replay'],
+      ['NC Senate · biggest miss', 'Scorecard', 'score'],
+      ['Kalshi price calibration', 'Scorecard', 'score'],
+      ['Certification by state', 'Overview', 'home'],
+      ['Datasets: CSV and Parquet', 'Data', 'data'],
+      ['Special elections index', 'Specials', 'specials']
+    ];
+    const needle = q.trim().toLowerCase();
+    const results = needle ? index.filter((r) => (r[0] + ' ' + r[1]).toLowerCase().indexOf(needle) >= 0).slice(0, 6).map((r) => ({ label: r[0], kind: r[1], go: () => nav(r[2]) })) : [];
+    return {
+      theme,
+      themeLabel: theme === 'dark' ? 'Light' : 'Dark',
+      darkPressed: theme === 'dark' ? 'true' : 'false',
+      toggleTheme: () => this.setState({ theme: theme === 'dark' ? 'light' : 'dark' }),
+      nav, q,
+      onQ: (e) => this.setState({ q: e.target.value }),
+      results, hasResults: results.length > 0, noResults: needle.length > 0 && results.length === 0,
+      goHome: () => nav('home'),
+      goRace: () => nav('race'),
+      goData: () => nav('data'),
+      navItems: items.map((it) => ({ label: it[1], go: () => nav(it[0]), cur: screen === it[0] ? 'page' : 'false' })),
+      isHome: screen === 'home',
+      isReplay: screen === 'replay',
+      isSwing: screen === 'swing',
+      isPlace: screen === 'place',
+      isScore: screen === 'score',
+      isRace: screen === 'race',
+      isSpecials: screen === 'specials',
+      isData: screen === 'data'
+    };
+  }
+}
+</script>
+</body>
+</html>

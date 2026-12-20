@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FinalStatusSchema } from './contracts.js';
-import { deriveFinalStatus, type FinalStatusInput } from './final-status.js';
+import { currentEvent, deriveFinalStatus, type FinalStatusInput, type RecordedEvent } from './final-status.js';
 
 const now = new Date('2026-11-12T20:00:00Z');
 const base: FinalStatusInput = {
@@ -57,4 +57,31 @@ test('the certification deadline is passed through with its source', () => {
   const status = derive({ deadline: { deadline: new Date('2026-12-01T00:00:00Z'), sourceUrl: 'https://www.ncsl.org/' } });
   assert.equal(status.certificationDeadline, '2026-12-01');
   assert.equal(status.certificationDeadlineSourceUrl, 'https://www.ncsl.org/');
+});
+
+test('a certified race says what is still open: a runoff, a ranked-choice round, or that nothing was counted', () => {
+  const latestEvent = { type: 'CERTIFIED', certification: 'CERTIFIED', effectiveAt: new Date('2026-11-17T17:00:00Z'), sourceUrl: 'https://example.gov/', notes: null } as const;
+  assert.equal(derive({ latestEvent, hasWinnerCall: false, hasAdvancedCall: true }).label, 'First round certified Nov 17 · a runoff decides the seat');
+  const runoff = { sourceUrl: 'https://example.gov/', results: [{ candidateId: 'p1', candidacyId: 'c1', votes: 51, isWinner: true }] };
+  assert.equal(derive({ latestEvent, hasWinnerCall: false, hasAdvancedCall: true, runoff }).label, 'Certified Nov 17 · decided in a runoff');
+  assert.equal(derive({ latestEvent, stateCode: 'AK', hasWinnerCall: false }).label, 'Certified Nov 17 · ranked-choice final round not recorded yet');
+  // Florida counts no votes for an unopposed candidate: the status stays "Unopposed", so no screen shows 0 votes.
+  const unopposed = derive({ latestEvent, ballotCandidates: 1, uncounted: true });
+  assert.deepEqual([unopposed.status, unopposed.label, unopposed.sourceUrl], ['UNOPPOSED', 'Unopposed · certified Nov 17', 'https://example.gov/']);
+});
+
+test('the standing event is the latest by date, skipping entries that were undone', () => {
+  const event = (id: string, date: string, entered: string, undoes?: string): RecordedEvent => ({
+    type: 'CERTIFIED', certification: undoes ? 'UNOFFICIAL' : 'CERTIFIED', effectiveAt: new Date(date), createdAt: new Date(entered), sourceUrl: 'https://example.gov/', notes: null,
+    ingestionRun: { id, metadata: undoes ? { undoes } : {} },
+  });
+  const first = event('a', '2026-12-04', '2026-12-05');
+  assert.equal(currentEvent([first]), first);
+  // A recount from before the certification, entered afterwards, is history.
+  assert.equal(currentEvent([event('b', '2026-11-20', '2026-12-06'), first]), first);
+  const undo = event('c', '2026-12-07', '2026-12-07', 'a');
+  assert.equal(currentEvent([first, undo]), null);
+  // Entered again with an earlier date.
+  const again = event('d', '2026-12-02', '2026-12-08');
+  assert.equal(currentEvent([undo, again, first]), again);
 });

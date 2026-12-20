@@ -24,9 +24,8 @@ const house = (id: string, overrides: Record<string, unknown> = {}) => votehubPo
 test('poll sync inserts, re-runs cheaply, applies changes, keeps reviews, and hides removed polls', { skip: !testDatabaseUrl }, async () => {
   const db = new PollsPrismaClient({ datasources: { db: { url: testDatabaseUrl } } });
   const routes = {
-    pollTypes: ['approval', 'generic-ballot', 'us-senate', 'us-representative'] as unknown,
     polls: {
-      'us-senate': [
+      'us-senator': [
         votehubPoll(),
         votehubPoll({ id: 'vh-primary', answers: [{ choice: 'Paxton', pct: 44 }, { choice: 'Cornyn', pct: 41 }] }),
         votehubPoll({ id: 'vh-old', end_date: '2024-10-01', start_date: '2024-09-28' }),
@@ -34,7 +33,7 @@ test('poll sync inserts, re-runs cheaply, applies changes, keeps reviews, and hi
       'us-representative': [house('vh-2001'), house('vh-2002', { pollster: 'Franklin & Marshall' })],
     } as Record<string, unknown[] | number>,
   };
-  const client = () => new VoteHubClient({ baseUrl: 'https://api.votehub.com', retries: 0, minIntervalMs: 0, fetchImpl: fakeVoteHubFetch(routes) });
+  const client = () => new VoteHubClient({ baseUrl: 'https://polling.votehub.com', retries: 0, minIntervalMs: 0, fetchImpl: fakeVoteHubFetch(routes.polls) });
   const sync = (now = NOW) => syncPolls(db, client(), CANDIDATES, { source: SOURCE, now, log: () => {} });
   const row = (externalId: string) => db.poll.findUniqueOrThrow({ where: { source_externalId: { source: SOURCE, externalId } }, include: { answers: { orderBy: { sortOrder: 'asc' } } } });
 
@@ -44,7 +43,7 @@ test('poll sync inserts, re-runs cheaply, applies changes, keeps reviews, and hi
 
     const first = await sync();
     assert.equal(first.status, 'SUCCEEDED');
-    assert.deepEqual(first.pollTypes.map((type) => type.pollType), ['us-senate', 'us-representative']);
+    assert.deepEqual(first.pollTypes.map((type) => type.pollType), ['us-senator', 'us-representative']);
     assert.deepEqual([first.fetched, first.inserted, first.skipped, first.needsReview], [5, 4, 1, 1]);
     const ohio = await row('vh-1001');
     assert.equal(ohio.raceCode, 'OH-SEN');
@@ -69,7 +68,7 @@ test('poll sync inserts, re-runs cheaply, applies changes, keeps reviews, and hi
     await db.poll.update({ where: { id: primary.id }, data: { status: 'PUBLISHED', reviewReason: null, reviewedAt: later, reviewedBy: 'admin@example.com' } });
 
     // New numbers rewrite the row and its answers; a poll that disappears is hidden.
-    routes.polls['us-senate'] = [
+    routes.polls['us-senator'] = [
       votehubPoll({ answers: [{ choice: 'Brown', pct: 48 }, { choice: 'Husted', pct: 47 }] }),
       votehubPoll({ id: 'vh-primary', answers: [{ choice: 'Paxton', pct: 45 }, { choice: 'Cornyn', pct: 40 }] }),
     ];
@@ -85,30 +84,99 @@ test('poll sync inserts, re-runs cheaply, applies changes, keeps reviews, and hi
 
     // It is restored when it comes back. A failing type makes the run PARTIAL and keeps that type's rows.
     routes.polls['us-representative'] = [house('vh-2001'), house('vh-2002', { pollster: 'Franklin & Marshall' })];
-    routes.polls['us-senate'] = 503;
+    routes.polls['us-senator'] = 503;
     const fourth = await sync(new Date(later.getTime() + 6 * 60 * 60 * 1000));
     assert.equal(fourth.status, 'PARTIAL');
     assert.equal((await row('vh-2002')).status, 'PUBLISHED');
     assert.equal((await row('vh-1001')).status, 'PUBLISHED');
     const lastRun = await db.pollSyncRun.findUniqueOrThrow({ where: { id: fourth.runId } });
     assert.equal(lastRun.status, 'PARTIAL');
-    assert.match(lastRun.errorSummary ?? '', /us-senate: VoteHub API 503/);
+    assert.match(lastRun.errorSummary ?? '', /us-senator: VoteHub API 503/);
 
     // A truncated response doesn't hide polls: one of two came back.
-    routes.polls['us-senate'] = [votehubPoll({ answers: [{ choice: 'Brown', pct: 48 }, { choice: 'Husted', pct: 47 }] })];
+    routes.polls['us-senator'] = [votehubPoll({ answers: [{ choice: 'Brown', pct: 48 }, { choice: 'Husted', pct: 47 }] })];
     routes.polls['us-representative'] = [];
     const fifth = await sync(new Date(later.getTime() + 9 * 60 * 60 * 1000));
     assert.equal(fifth.removed, 0);
     assert.equal((await row('vh-2001')).status, 'PUBLISHED');
 
-    // When /poll-types fails, the known type names are tried.
-    routes.pollTypes = 500;
-    const sixth = await sync(new Date(later.getTime() + 12 * 60 * 60 * 1000));
-    assert.deepEqual(sixth.pollTypes.map((type) => type.pollType), ['us-senate', 'us-representative']);
-    assert.equal(sixth.status, 'SUCCEEDED');
+    // VoteHub answers a name it doesn't know with an empty list, so an empty type is a failure.
+    assert.equal(fifth.status, 'PARTIAL');
+    assert.match(fifth.pollTypes[1].error ?? '', /no polls/);
   } finally {
     await db.poll.deleteMany({ where: { source: SOURCE } });
     await db.pollSyncRun.deleteMany({ where: { source: SOURCE } });
+    await db.$disconnect();
+  }
+});
+
+test('a poll we hold under another ID updates that row instead of being listed twice', { skip: !testDatabaseUrl }, async () => {
+  const source = 'votehub-test-ids';
+  const db = new PollsPrismaClient({ datasources: { db: { url: testDatabaseUrl } } });
+  const polls: Record<string, unknown[]> = {
+    'us-senator': [votehubPoll(), votehubPoll({ id: 'vh-fake', pollster: 'Nobody Research', sample_size: 640 }), votehubPoll({ id: 'vh-unsized', sample_size: null })],
+    'us-representative': [house('vh-2001')],
+  };
+  const sync = (now: Date) => syncPolls(db, new VoteHubClient({ baseUrl: 'https://polling.votehub.com', retries: 0, minIntervalMs: 0, fetchImpl: fakeVoteHubFetch(polls) }), CANDIDATES, { source, now, log: () => {} });
+  const row = (externalId: string) => db.poll.findUnique({ where: { source_externalId: { source, externalId } }, include: { answers: true } });
+  try {
+    await db.poll.deleteMany({ where: { source } });
+    await db.pollSyncRun.deleteMany({ where: { source } });
+    assert.equal((await sync(NOW)).inserted, 4);
+    const ohio = await row('vh-1001');
+    const fake = await row('vh-fake');
+    await db.poll.update({ where: { id: fake!.id }, data: { status: 'REJECTED', reviewReason: 'fake', reviewedAt: NOW, reviewedBy: 'admin@example.com' } });
+
+    polls['us-senator'] = [
+      votehubPoll({ id: 'new-1001', pollster: 'Emerson College Polling' }),
+      votehubPoll({ id: 'new-fake', pollster: 'Nobody Research', sample_size: 640 }),
+      // Not the same poll: one share differs, and one has no sample size to compare.
+      votehubPoll({ id: 'new-other', answers: [{ choice: 'Brown', pct: 49 }, { choice: 'Husted', pct: 46 }] }),
+      votehubPoll({ id: 'new-unsized', sample_size: null }),
+    ];
+    const moved = await sync(new Date(NOW.getTime() + 60_000));
+    assert.deepEqual([moved.inserted, moved.updated, moved.unchanged], [2, 2, 1]);
+    assert.equal((await row('new-1001'))?.id, ohio!.id);
+    assert.equal((await row('new-1001'))?.pollster, 'Emerson College Polling');
+    assert.equal(await row('vh-1001'), null);
+    // An admin's rejection follows the poll to its new ID.
+    const stillRejected = await row('new-fake');
+    assert.deepEqual([stillRejected?.id, stillRejected?.status, stillRejected?.reviewedBy], [fake!.id, 'REJECTED', 'admin@example.com']);
+
+    // The next run finds them by ID and writes nothing.
+    const settled = await sync(new Date(NOW.getTime() + 120_000));
+    assert.deepEqual([settled.inserted, settled.updated, settled.unchanged], [0, 0, 5]);
+  } finally {
+    await db.poll.deleteMany({ where: { source } });
+    await db.pollSyncRun.deleteMany({ where: { source } });
+    await db.$disconnect();
+  }
+});
+
+test('a rounded copy of a poll we hold is the same poll; another matchup in the same survey is not', { skip: !testDatabaseUrl }, async () => {
+  const db = new PollsPrismaClient({ datasources: { db: { url: testDatabaseUrl } } });
+  const source = 'votehub-test-rounding';
+  const senate = (id: string, answers: Array<{ choice: string; pct: number }>) => votehubPoll({ id, answers });
+  const sync = (polls: unknown[], now: Date) => syncPolls(
+    db,
+    new VoteHubClient({ baseUrl: 'https://polling.votehub.com', retries: 0, minIntervalMs: 0, fetchImpl: fakeVoteHubFetch({ 'us-senator': polls, 'us-representative': [house('vh-h')] }) }),
+    CANDIDATES,
+    { source, now, log: () => {} },
+  );
+  try {
+    await db.poll.deleteMany({ where: { source } });
+    await sync([senate('old-1', [{ choice: 'Brown', pct: 45.2 }, { choice: 'Husted', pct: 44.8 }])], NOW);
+    // The same survey again, rounded, and a second pairing it asked about that happens to have the same shares.
+    const run = await sync([
+      senate('new-2', [{ choice: 'Brown', pct: 45.2 }, { choice: 'Ramaswamy', pct: 44.8 }]),
+      senate('new-1', [{ choice: 'Brown', pct: 45 }, { choice: 'Husted', pct: 45 }]),
+    ], new Date(NOW.getTime() + 60_000));
+    assert.deepEqual([run.inserted, run.updated], [1, 1]);
+    const ids = (await db.poll.findMany({ where: { source, pollType: 'us-senator' }, select: { externalId: true, status: true } })).sort((a, b) => a.externalId.localeCompare(b.externalId));
+    assert.deepEqual(ids, [{ externalId: 'new-1', status: 'PUBLISHED' }, { externalId: 'new-2', status: 'PUBLISHED' }]);
+  } finally {
+    await db.poll.deleteMany({ where: { source } });
+    await db.pollSyncRun.deleteMany({ where: { source } });
     await db.$disconnect();
   }
 });

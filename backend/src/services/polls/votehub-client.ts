@@ -7,8 +7,12 @@
  * list or a wrapped one, numbers sent as strings, sponsors as a string or a
  * list) and skips a record it cannot read instead of guessing at it.
  *
- * Requests, retries included, are spaced `minIntervalMs` apart; a sync makes
- * one request per poll type plus one for the list of types.
+ * In December 2026 the API moved from api.votehub.com to polling.votehub.com.
+ * The new service pages its lists (`{ items, total }`, at most 500 a request,
+ * newest first), has no /poll-types, and answers an unknown poll type with an
+ * empty list instead of an error.
+ *
+ * Requests, retries included, are spaced `minIntervalMs` apart.
  */
 import { createHash } from 'node:crypto';
 import { stateNames } from '../kalshi/shared.js';
@@ -19,8 +23,10 @@ export const VOTEHUB_PARSER_VERSION = 'votehub-v1';
 export const VOTEHUB_ATTRIBUTION = 'Polls via VoteHub, licensed CC BY 4.0';
 export const VOTEHUB_LICENSE_URL = 'https://creativecommons.org/licenses/by/4.0/';
 export const VOTEHUB_HOMEPAGE_URL = 'https://votehub.com/polls/';
-/** Used when /poll-types lists no Senate or House type: the names VoteHub's sample records use. */
-export const FALLBACK_RACE_POLL_TYPES = ['us-senate', 'us-representative'] as const;
+/** VoteHub's names for Senate and House polls. */
+export const RACE_POLL_TYPES = ['us-senator', 'us-representative'] as const;
+/** The most polls VoteHub returns in one request. */
+export const VOTEHUB_PAGE_SIZE = 500;
 
 export type PollOfficeCode = 'SENATE' | 'HOUSE';
 export type PollPopulationCode = 'LV' | 'RV' | 'A' | 'V' | 'UNKNOWN';
@@ -202,21 +208,16 @@ export function parseVoteHubPoll(raw: unknown, fallbackPollType?: string): Parse
   };
 }
 
-/** The poll list from a /polls response: a bare list, or one wrapped in `polls` or `data`. */
-export function pollList(body: unknown): unknown[] {
-  if (Array.isArray(body)) return body;
-  const wrapped = body && typeof body === 'object' ? (body as Record<string, unknown>).polls ?? (body as Record<string, unknown>).data : undefined;
-  if (Array.isArray(wrapped)) return wrapped;
-  throw new VoteHubRequestError('VoteHub response has no list of polls');
-}
-
-/** The type names from /poll-types: a list of strings, or of objects with a name. */
-export function pollTypeList(body: unknown): string[] {
-  const list = Array.isArray(body) ? body : pollList(body);
-  return list
-    .map((item) => (typeof item === 'string' ? item : text((item as Record<string, unknown> | null)?.name) ?? text((item as Record<string, unknown> | null)?.poll_type)))
-    .filter((name): name is string => Boolean(name?.trim()))
-    .map((name) => name.trim());
+/**
+ * One page of a /polls response: the list, bare or wrapped in `items`, `polls` or `data`, and
+ * how many polls there are in all. Without a `total`, the page is the whole list.
+ */
+export function pollPage(body: unknown): { polls: unknown[]; total: number } {
+  if (Array.isArray(body)) return { polls: body, total: body.length };
+  const record = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+  const polls = record.items ?? record.polls ?? record.data;
+  if (!Array.isArray(polls)) throw new VoteHubRequestError('VoteHub response has no list of polls');
+  return { polls, total: number(record.total) ?? polls.length };
 }
 
 export interface Clock {
@@ -258,17 +259,29 @@ export class VoteHubClient {
     this.clock = options.clock ?? realClock;
   }
 
-  pollsUrl(pollType: string): string {
-    return `${this.baseUrl}/polls?${new URLSearchParams({ poll_type: pollType }).toString()}`;
+  pollsUrl(pollType: string, offset = 0): string {
+    const query = new URLSearchParams({ poll_type: pollType, limit: String(VOTEHUB_PAGE_SIZE) });
+    if (offset > 0) query.set('offset', String(offset));
+    return `${this.baseUrl}/polls?${query.toString()}`;
   }
 
-  async getPollTypes(): Promise<string[]> {
-    return pollTypeList(await this.getJson(`${this.baseUrl}/poll-types`));
-  }
-
-  /** Every poll of one type, as raw records (parse each with `parseVoteHubPoll`). */
+  /**
+   * Every poll of one type, as raw records (parse each with `parseVoteHubPoll`). A list that ends
+   * before its own `total` is an error, so a cut-off answer is never taken for the whole list.
+   */
   async getPolls(pollType: string): Promise<unknown[]> {
-    return pollList(await this.getJson(this.pollsUrl(pollType)));
+    const polls: unknown[] = [];
+    for (;;) {
+      const page = pollPage(await this.getJson(this.pollsUrl(pollType, polls.length)));
+      polls.push(...page.polls);
+      if (polls.length >= page.total) return polls;
+      if (page.polls.length === 0) throw new VoteHubRequestError(`VoteHub returned ${polls.length} of ${page.total} ${pollType} polls`);
+    }
+  }
+
+  /** The newest polls of one type, up to one page, in a single request. */
+  async getNewestPolls(pollType: string): Promise<unknown[]> {
+    return pollPage(await this.getJson(this.pollsUrl(pollType))).polls;
   }
 
   private async getJson(url: string): Promise<unknown> {

@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import { savedAtLabel } from "@/features/simulator/savedForecast";
 import { simulatorEnabled } from "@/lib/featureFlags";
 import { Panel, StatusLine } from "../panels/Panel";
-import { partyColor } from "../party";
+import { PartyText } from "../PartyText";
 import { raceLabel } from "../raceCodes";
 import { simulatorLink, useForecastLines, type ForecastLine } from "./forecastLines";
 
@@ -10,7 +10,7 @@ function Line({ line }: { line: ForecastLine }) {
   return (
     <div className="wr-fc-line">
       <span className="wr-fc-code">{raceLabel(line.code)}</span>
-      <strong style={{ color: line.winner && line.winner !== "T" ? partyColor(line.winner) : undefined }}>{line.result}</strong>
+      <strong>{line.winner && line.winner !== "T" ? <PartyText party={line.winner}>{line.result}</PartyText> : line.result}</strong>
       <span className="wr-dim">{line.from}</span>
     </div>
   );
@@ -22,7 +22,7 @@ export function ForecastPanel({ id, code }: { id?: string; code: string }) {
   if (!simulatorEnabled) return null;
   return (
     <Panel id={id} title="Your forecast" meta={forecast ? `Saved ${savedAtLabel(forecast.saved.savedAt)} · this browser` : "Not saved"}
-      footnote="Your own simulator scenario, kept in this browser · not a VoteInformed forecast or a market price">
+      footnote="Your own simulator scenario, kept in this browser · not a Whitehall forecast or a market price">
       {forecast ? (
         <div className="wr-fc">
           {forecast.lines.length ? forecast.lines.map((line) => <Line key={line.code} line={line} />) : <StatusLine>Your forecast has no call for this race</StatusLine>}

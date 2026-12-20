@@ -1,0 +1,151 @@
+/* The election-night replay. Tokens and shared parts are in whitehall.css; every rule here is under .wh. */
+
+/* The controls stay in view while the panes scroll. A shell with its own fixed header sets --wh-sticky-top. */
+.wh .rp-bar { position: sticky; top: var(--wh-sticky-top, 0px); z-index: 10; margin-top: 12px; padding: 8px 12px 4px; background: var(--paper); border: 1px solid var(--ink-3); }
+.wh .rp-top { display: flex; flex-wrap: wrap; gap: 6px 20px; align-items: center; }
+.wh .rp-clock { display: flex; align-items: baseline; gap: 10px; min-width: 300px; }
+.wh .rp-time { font-family: var(--mono); font-weight: 600; font-size: 26px; line-height: 1.2; letter-spacing: -.02em; white-space: nowrap; }
+.wh .rp-day { font-weight: 600; white-space: nowrap; }
+.wh .rp-buttons { display: flex; gap: 4px; }
+.wh .rp-play { min-width: 92px; justify-content: center; }
+.wh .rp-tally { margin: 0 0 0 auto; font-size: 12.5px; color: var(--ink-2); }
+.wh .rp-scrub { margin-top: 2px; }
+/* The slider's thumb is 12px wide, so its centre runs from 6px to 6px short of the end. The marks use the same span. */
+.wh .rp-marks { margin: -4px 6px 0; }
+.wh .rp-lane { position: relative; height: 16px; border-bottom: 1px solid var(--hair); }
+.wh .rp-lane svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.wh .rp-lane path { stroke: var(--ink); stroke-width: 1.5; fill: none; vector-effect: non-scaling-stroke; }
+.wh .rp-lane .rp-gap { top: auto; bottom: 0; min-width: 3px; border: 1px solid var(--ink-3); }
+.wh .rp-gap { position: absolute; top: 0; bottom: 0; background-color: var(--zero); }
+.wh .rp-turn { position: absolute; top: 0; bottom: 0; border-left: 1px dotted var(--ink-3); }
+.wh .rp-ticks { position: relative; height: 18px; font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+.wh .rp-ticks > span { position: absolute; top: 2px; }
+
+.wh .rp-notes { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; }
+.wh .rp-notes .legend { gap: 4px 16px; }
+.wh .rp-key-call { border-left: 1.5px solid var(--ink); width: 2px !important; }
+.wh .rp-key-turn { border-left: 1px dotted var(--ink-3); width: 2px !important; }
+.wh .rp-key-gap { background-color: var(--zero); border: 1px solid var(--ink-3); }
+.wh .rp-calledD { background: var(--dem); }
+.wh .rp-calledR { background: var(--rep); }
+.wh .rp-calledO { background: var(--oth); }
+.wh .rp-keptD { background: var(--d1); box-shadow: inset 0 0 0 1px var(--dem); }
+.wh .rp-keptR { background: var(--r1); box-shadow: inset 0 0 0 1px var(--rep); }
+.wh .rp-key-maj { border-left: 1.5px solid var(--ink); width: 2px !important; }
+.wh .rp-link { display: flex; flex: 1 1 260px; gap: 6px; align-items: center; font-size: 12px; }
+.wh .rp-link input { flex: 1; min-width: 0; min-height: 30px; padding: 0 8px; border: 1px solid var(--ink-3); background: var(--paper); border-radius: 3px; }
+.wh .rp-ingap { margin: 0; padding: 3px; border: 1px solid var(--ink); }
+.wh .rp-ingap > span { display: block; background: var(--paper); padding: 6px 10px; }
+.wh .rp-first { margin-top: 12px; min-height: 60vh; }
+
+.wh .rp-between { justify-content: space-between; }
+.wh .rp-sides { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
+.wh .rp-side.rp-R { text-align: right; }
+.wh .rp-name { font-weight: 700; }
+.wh .rp-side .mid { font-size: 26px; }
+.wh .rp-middle { text-align: center; }
+.wh .rp-rest { flex: 1; }
+/* Two pixels of ground between neighbours, so the parts read as parts. */
+.wh .rp-chamber .seatbar { gap: 1px; height: 18px; }
+.wh .rp-restline { margin: 0; min-height: 17px; }
+.wh .rp-legend { margin: 12px 0 6px; }
+
+.wh .rp-maprow { align-items: stretch; }
+.wh .rp-maprow > .main > .sec, .wh .rp-maprow > .main > .mp { margin-top: 16px; }
+.wh .rp-maprow > .side { flex: 1 1 340px; max-width: 460px; display: flex; }
+.wh .rp-mapwait { min-height: 460px; }
+.wh .rp-log { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.wh .rp-log > p { margin: 0 0 8px; }
+/* The list takes the map's height and scrolls inside it: its own length must not stretch the row. */
+.wh .rp-list { flex: 1 1 420px; height: 420px; overflow-y: auto; min-height: 260px; }
+.wh .rp-list > li { display: grid; grid-template-columns: 108px 1fr; gap: 8px; }
+.wh .rp-list .rp-when { color: var(--ink-3); }
+.wh .rp-list .rp-by { display: block; }
+.wh .rp-log > .btn { margin-top: 8px; align-self: flex-start; }
+
+.wh .rp-race { scroll-margin-top: calc(150px + var(--wh-sticky-top, 0px)); }
+.wh .rp-racebox { align-items: flex-end; margin-bottom: 12px; }
+.wh .rp-racebox input { width: 220px; }
+.wh .rp-race .rp-charts { gap: 6px; }
+.wh .rp-race .rp-charts h3 { margin-top: 6px; }
+.wh .rp-race .split > .side { flex: 1 1 300px; max-width: 420px; }
+.wh .rp-candidates td { vertical-align: middle; }
+.wh .rp-kv { display: contents; }
+.wh .rp-open { align-self: flex-start; }
+/* Text for screen readers is positioned; without this it would stretch the page past a scrolled table. */
+.wh .rp .tbl-box, .wh .rp-list { position: relative; }
+.wh .rp-closest { min-width: 760px; }
+.wh .rp-closest :is(td.rp-status, th:nth-child(6)) { padding-left: 16px; }
+.wh .rp-closest td { white-space: nowrap; }
+.wh .rp-summary { margin-bottom: 4px; }
+.wh .rp-counttable { max-height: 560px; overflow: auto; }
+.wh .rp-counttable table { min-width: 960px; }
+.wh .rp-counttable td { padding-right: 10px; }
+
+.wh .rp-shift { min-width: 110px; }
+.wh .rp-ms { white-space: nowrap; }
+.wh .rp-bar-cell { display: flex; align-items: center; gap: 8px; min-width: 130px; }
+.wh .rp-bar-cell strong { min-width: 40px; text-align: right; }
+.wh .rp-sharebar { position: relative; flex: 1; height: 10px; background-color: var(--zero); border: 1px solid var(--ink-3); }
+.wh .rp-sharebar > span { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ink); }
+.wh .rp-end { margin: 16px 0 24px; }
+
+/* Charts: stretched to fit, so strokes keep their width and labels are HTML. */
+.wh .rp-chart { position: relative; cursor: crosshair; }
+.wh .rp-chart svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.wh .rp-chart path, .wh .rp-swatch { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.wh .rp-chart path.rp-grid { stroke: var(--hair); stroke-width: 1; }
+.wh .rp-chart path.rp-axis { stroke: var(--ink-3); stroke-width: 1; }
+.wh .rp-chart .rp-lineD { stroke: var(--dem); }
+.wh .rp-chart .rp-lineR { stroke: var(--rep); }
+.wh .rp-chart .rp-lineO { stroke: var(--oth); }
+.wh .rp-chart .rp-lineInk { stroke: var(--ink); }
+.wh .rp-chart .rp-second { stroke-dasharray: 6 4; }
+/* Each price is a dot of its own: a circle for Republicans, a square for Democrats, like the party marks. */
+.wh .rp-chart path.rp-dot { stroke-width: 6; stroke-linecap: round; }
+.wh .rp-chart path.rp-dot.rp-square { stroke-linecap: square; stroke-width: 5; }
+.wh .rp-later { opacity: .34; }
+.wh .rp-gridlabel { position: absolute; left: 0; transform: translateY(1px); padding: 0 3px; font-size: 10.5px; line-height: 1.2; color: var(--ink-3); background: color-mix(in srgb, var(--paper) 78%, transparent); pointer-events: none; }
+.wh .rp-gridlabel.rp-above { transform: translateY(calc(-100% - 1px)); }
+.wh .rp-call { position: absolute; top: 0; bottom: 0; border-left: 1.5px dashed var(--ink); }
+.wh .rp-now { position: absolute; top: -2px; bottom: -2px; width: 5px; margin-left: -2.5px; background: var(--mark); border: 1px solid var(--ink); pointer-events: none; }
+.wh .rp-tip { position: absolute; top: 4px; z-index: 3; margin: 0 8px; padding: 5px 8px; max-width: 240px; background: var(--paper); border: 1px solid var(--ink); border-radius: 3px; font-size: 12px; line-height: 1.4; pointer-events: none; }
+.wh .legend i.rp-swatch { width: 16px; height: 0; vertical-align: 4px; border-top: 2px solid var(--ink); }
+.wh .legend i.rp-swatch.rp-lineD { border-color: var(--dem); }
+.wh .legend i.rp-swatch.rp-lineR { border-color: var(--rep); }
+.wh .legend i.rp-swatch.rp-lineO { border-color: var(--oth); }
+.wh .legend i.rp-swatch.rp-second { border-top-style: dashed; }
+
+@container (max-width: 900px) {
+  .wh .rp-tally { margin-left: 0; }
+  .wh .rp-maprow > .side, .wh .rp-race .split > .side { max-width: none; }
+}
+@container (max-width: 640px) {
+  .wh .rp-bar { margin-inline: -8px; padding: 6px 8px 2px; }
+  .wh .rp-top { gap: 4px 12px; }
+  .wh .rp-clock { min-width: 0; width: 100%; justify-content: space-between; }
+  .wh .rp-time { font-size: 22px; }
+  .wh .rp-day { font-size: 12.5px; }
+  .wh .rp-buttons { width: 100%; }
+  .wh .rp-buttons .btn { flex: 1; justify-content: center; padding: 0 4px; }
+  .wh .rp-buttons .rp-play { flex: 2; }
+  .wh .rp-closed, .wh .rp-keys { display: none; }
+  .wh .rp-tally { width: 100%; font-size: 12px; }
+  .wh .rp-scrub .scrub { height: 40px; }
+  .wh .rp-ticks .rp-odd { display: none; }
+  .wh .rp .btn.sm, .wh .rp-years .btn.sm, .wh .rp .sort { min-height: 40px; min-width: 40px; justify-content: center; }
+  .wh .rp .sort { justify-content: flex-start; }
+  .wh .rp-link input { min-height: 40px; }
+  .wh .rp .kv { grid-template-columns: 130px 1fr; }
+  .wh .rp .kv dt { padding-bottom: 5px; border-bottom: 1px solid var(--hair); }
+  .wh .rp-mapwait { min-height: 280px; }
+  .wh .rp-racebox label { flex: 1; }
+  .wh .rp-racebox input { width: 100%; }
+  .wh .rp-list .lnk, .wh .rp-closest .lnk, .wh .rp-counttable .lnk { min-height: 40px; min-width: 40px; }
+  .wh .rp-race { scroll-margin-top: calc(190px + var(--wh-sticky-top, 0px)); }
+}
+/* A short window (a phone on its side, or a page zoomed in) has no room to give up. */
+@media (max-height: 520px) {
+  .wh .rp-bar { position: static; }
+  .wh .rp-race { scroll-margin-top: 8px; }
+}

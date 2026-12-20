@@ -4,7 +4,7 @@ on:
   schedule:
     - cron: '0 9 * * 1'   # every Monday at 09:00 UTC
   push:
-    branches: [main]
+    branches: [main, Mycroft_post_election_branch]
     paths:
       - '**/package-lock.json'
       - '**/package.json'
@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        workspace: [backend, CODE, admin-dashboard]
+        workspace: [backend, CODE, admin-dashboard, e2e]
 
     steps:
       - uses: actions/checkout@v4
