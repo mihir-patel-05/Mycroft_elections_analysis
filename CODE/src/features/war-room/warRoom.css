@@ -592,7 +592,7 @@
 .wr-tx-rank-n { font-family: var(--wr-mono); color: var(--wr-text-3); text-align: right; }
 .wr-tx-swatch { display: inline-block; width: 12px; height: 12px; align-self: center; border: 1px solid var(--wr-line-strong); }
 
-/* Early vote tracker (/war-room/early-vote) and the map's Early vote tab. */
+/* Early vote tracker (/early-vote) and the map's Early vote tab. */
 .wr-ev-live { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 11px; color: var(--wr-text-3); }
 .wr-ev-stale { color: var(--wr-text); }
 .wr-ev-split { display: flex; flex-direction: column; gap: 10px; }
