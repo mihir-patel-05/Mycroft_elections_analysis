@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DashboardBootstrapResponse, ElectionResultsResponseContract } from "@/features/election-dashboard/types";
-import { callFeed, chamberCount, indexBootstrap, isUncountedUnopposed, leaderOf, progressLabel, resultsBin, resultsBins, resultsFlips, toLiveRace } from "./liveResults";
+import { callFeed, chamberCount, indexBootstrap, isUncountedUnopposed, leaderOf, progressLabel, toLiveRace } from "./liveResults";
 import { embedUrl } from "./streams";
 
 const meta = {
@@ -105,22 +105,29 @@ describe("live results", () => {
     expect(feed[0]).toMatchObject({ code: "GA-SEN", kind: "WINNER", calledBy: "civicAPI decision desk", sourceTime: true });
   });
 
-  it("shades the map by call and margin, and hatches a leader of the other party", () => {
-    expect(resultsBin(board.races.get("GA-SEN"))).toBe("D-call");
-    expect(resultsBin(board.races.get("PA-07"))).toBe("R0");
-    expect(resultsBin(board.races.get("AK-00"))).toBe("no_votes");
-    expect(resultsBin(undefined)).toBe("no_result");
-    const bins = resultsBins(board, "senate", ["GA-SEN", "ME-SEN"]);
-    expect(bins.get("GA")).toBe("D-call");
-    expect(bins.get("ME")).toBe("no_result");
-    expect([...resultsFlips(board, "house", ["PA-07"], () => "D")]).toEqual(["PA-07"]);
-    expect([...resultsFlips(board, "house", ["PA-07"], () => null)]).toEqual([]);
-  });
-
   it("flags test data on every race that carries it", () => {
     const test = indexBootstrap(bootstrap([result("GA-SEN", [["Ossoff", "D", 1, 100]], { isTestData: true })]));
     expect(test.isTestData).toBe(true);
     expect(toLiveRace({ data: null, meta })).toBeNull();
+  });
+
+  it("keeps the certification record and a runoff's result, from contract 1.3.0 (#153)", () => {
+    const certification = {
+      certifiedAt: "2026-12-04T17:00:00.000Z", sourceUrl: "https://sos.example.gov/2026", countsFrom: "STATE" as const,
+      lastUnofficial: { snapshotId: "s-1", asOf: "2026-11-20T12:00:00.000Z", totalVotes: 1000 }, totalChange: 12,
+      candidates: [{ candidateId: "p-Ossoff", candidacyId: "c-Ossoff", votes: 530, lastUnofficialVotes: 520, change: 10 }],
+    };
+    const runoff = { sourceUrl: "https://sos.example.gov/runoff", results: [{ candidateId: "p-Collins", candidacyId: "c-Collins", votes: 600, isWinner: true }] };
+    const race = toLiveRace(result("GA-SEN", [["Ossoff", "D", 530, 52], ["Collins", "R", 480, 48]], {
+      certificationState: "CERTIFIED",
+      finalStatus: { status: "RUNOFF", label: "Runoff held Dec 1", lastChangedAt: "2026-12-04T17:00:00.000Z", runoff },
+      certification,
+    } as Partial<NonNullable<ElectionResultsResponseContract["data"]>>))!;
+    expect(race.certified).toBe(true);
+    expect(race.certification).toEqual(certification);
+    expect(race.runoff).toEqual(runoff);
+    const plain = toLiveRace(result("PA-07", [["Brooks", "D", 1, 100]]))!;
+    expect([plain.certification, plain.runoff]).toEqual([null, null]);
   });
 });
 

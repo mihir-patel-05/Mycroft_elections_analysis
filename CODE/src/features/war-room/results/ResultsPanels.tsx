@@ -4,6 +4,7 @@ import { dateTimeEt } from "@/features/whitehall/format";
 import { numberFormat } from "@/features/election-monitor/constants";
 import { HOUSE_SEATS, HOUSE_TO_CONTROL, SENATE_INDEPENDENTS_NOTE, SENATE_NOT_UP, SENATE_SEATS, SENATE_TO_CONTROL, VICE_PRESIDENT } from "@/features/simulator/midterms/races2026";
 import { racePath } from "@/features/whitehall/paths";
+import { nightOver } from "../night/afterNight";
 import { Badge, Panel, StatusLine } from "../panels/Panel";
 import { NotConnectedPanel } from "../panels/NotConnectedPanel";
 import { PartyText } from "../PartyText";
@@ -63,7 +64,11 @@ export function ResultsStatus({ state }: { state: LiveResultsState }) {
   }
   const { board, delayed } = state;
   const health = board.source.health;
-  const late = delayed || board.freshness === "STALE" || health === "STALE" || health === "UNAVAILABLE";
+  const failing = delayed || health === "UNAVAILABLE";
+  const stale = board.freshness === "STALE" || health === "STALE";
+  // After the night a count that has stopped changing is expected, not a delay.
+  const settled = stale && !failing && nightOver();
+  const late = failing || (stale && !settled);
   return (
     <>
       {board.isTestData && (
@@ -80,6 +85,7 @@ export function ResultsStatus({ state }: { state: LiveResultsState }) {
           <OfficialLinks />
         </div>
       )}
+      {settled && <StatusLine>The results last changed {dateTimeEt(board.updatedAt)} and have not moved since.</StatusLine>}
       {health === "DEGRADED" && !late && <StatusLine tone="warn">Some races failed validation at {board.source.name} and keep their last good numbers.</StatusLine>}
     </>
   );
