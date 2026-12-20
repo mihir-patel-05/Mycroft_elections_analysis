@@ -7,7 +7,7 @@
 - [x] T5 Biggest misses (FR-9)
 - [x] T6 Calibration chart and its table (FR-8)
 - [x] T7 Per-race table (FR-6)
-- [ ] T8 How this is calculated (FR-11)
+- [x] T8 How this is calculated (FR-11)
 - [ ] T9 The screen: years, not available, loading, failed, test data (FR-10, FR-12)
 - [ ] T10 Browser check at 1440px and 390px, light and dark, keyboard, and no sideways page scroll
 - [ ] T11 All `CODE/` checks pass
