@@ -95,16 +95,17 @@ describe("words", () => {
     expect(leadText(race(ODD.unopposed[0], night.end))).toBe("Unopposed");
   });
   it("gives a milestone as a time, a range or not reached", () => {
-    expect(milestone({ at: et(22, 35) }, et(20))).toEqual({ when: "Nov 3, 10:35 PM ET", after: "2 h 35 min after polls closed" });
-    expect(milestone({ from: et(25), to: et(26, 15) }, et(20)).when).toBe("Nov 4, 1:00 AM to Nov 4, 2:15 AM ET");
+    expect(milestone({ at: et(22, 35) }, et(20))).toEqual({ when: "Nov 3, 10:35 PM ET", after: "2 h 35 min after close" });
+    expect(milestone({ from: et(25), to: et(26, 15) }, et(20)).when).toBe("Nov 4, 1:00 AM to 2:15 AM ET");
+    expect(milestone({ from: et(23), to: et(25) }, et(20)).when).toBe("Nov 3, 11:00 PM to Nov 4, 1:00 AM ET");
     expect(milestone(null, et(20)).when).toBe("Not reached");
   });
   it("counts in minutes, hours, then days", () => expect([2400, 7200, 9300, 6.5 * 86400].map(elapsed)).toEqual(["40 min", "2 h", "2 h 35 min", "6 days"]));
   it("leaves a missing price side missing", () => expect([priceText({ hour: 0, d: 0.62, r: null }), priceText(null)]).toEqual(["D 62¢ · R –", "No price"]));
   it("describes the seats in full", () => {
     const { senate } = momentAt(index, et(18));
-    expect(seatSentence("Senate", senate)).toBe("Senate, 100 seats. 34 held by Democrats and not up; 31 held by Republicans and not up; 35 polls open.");
-    expect(restOf(senate)).toEqual([[35, "polls open"]]);
+    expect(seatSentence("Senate", senate)).toBe("Senate, 100 seats. 34 held by Democrats and not up; 31 held by Republicans and not up; 35 with polls open.");
+    expect(restOf(senate)).toEqual([[35, "with polls open"]]);
   });
 });
 

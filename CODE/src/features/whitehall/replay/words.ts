@@ -61,9 +61,13 @@ export function elapsed(seconds: number): string {
 /** When a share of the count was reached, and how long after the polls closed. A gap gives a range, never a guess. */
 export function milestone(value: Milestone, pollsClose: Epoch | null): { when: string; after: string } {
   if (!value) return { when: "Not reached", after: "" };
-  if ("from" in value) return { when: `${dateTimeEt(value.from).replace(" ET", "")} to ${dateTimeEt(value.to)}`, after: "During a gap in the record" };
+  if ("from" in value) {
+    const [from, to] = [dateTimeEt(value.from).replace(" ET", ""), dateTimeEt(value.to)];
+    const day = from.slice(0, from.indexOf(",") + 1);
+    return { when: `${from} to ${to.startsWith(day) ? to.slice(day.length + 1) : to}`, after: "In a gap in the record" };
+  }
   if (pollsClose === null) return { when: dateTimeEt(value.at), after: "Closing time not known" };
-  return { when: dateTimeEt(value.at), after: value.at < pollsClose ? "Before the last polls closed" : `${elapsed(value.at - pollsClose)} after polls closed` };
+  return { when: dateTimeEt(value.at), after: value.at < pollsClose ? "Before the last polls closed" : `${elapsed(value.at - pollsClose)} after close` };
 }
 
 /** "D+4.2", with the party for its mark. Used for places, where the votes are already Democratic against Republican. */
@@ -83,7 +87,7 @@ export function seatSentence(name: string, seats: ChamberSeats): string {
 /** The seats that count for nobody, and why. */
 export function restOf(seats: ChamberSeats): Array<[number, string]> {
   return ([
-    [seats.open, "polls open"], [seats.waiting, "no votes yet"], [seats.tied, "tied"], [seats.runoff, "to a runoff"],
-    [seats.unopposed, "unopposed, not called"], [seats.missing, "not in our record"],
+    [seats.open, "with polls open"], [seats.waiting, "with no votes yet"], [seats.tied, "tied"], [seats.runoff, "going to a runoff"],
+    [seats.unopposed, "unopposed and not called"], [seats.missing, "not in our record"],
   ] as Array<[number, string]>).filter(([count]) => count > 0);
 }

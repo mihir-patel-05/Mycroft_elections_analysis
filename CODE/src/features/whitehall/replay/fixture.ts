@@ -1,5 +1,6 @@
 import { POLL_CLOSINGS } from "@/features/war-room/night/pollClosings";
 import { HOUSE_DISTRICT_CODES, SENATE_RACE_CODES } from "@/features/simulator/midterms/races2026";
+import { STATE_NAMES } from "@/features/war-room/raceCodes";
 import type { CountData, CountRow, Epoch, Milestone, Party, ReplayCall, ReplayCandidate, ReplayContest, ReplayRaceData, V1Meta } from "../api/types";
 import type { ReplayNight, ReplayPrices } from "./engine";
 
@@ -226,7 +227,7 @@ export function buildCount({ night }: FixtureNight, office: "senate" | "house", 
   };
   const rows = state
     ? contests.length ? [0.4, 0.3, 0.2, 0.1].map((weight, index) => row(`99${String(index * 2 + 1).padStart(3, "0")}`, `Mock County ${index + 1}`, contests, weight, index)) : []
-    : states.map((code) => row(code, code, contests.filter((item) => item.state === code)));
+    : states.map((code) => row(code, STATE_NAMES[code], contests.filter((item) => item.state === code)));
   return { available: true, office, state, rows };
 }
 

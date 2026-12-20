@@ -55,19 +55,19 @@ const DAY = 24 * HOUR;
 /** The record starts after the clocks went back on Nov 1, so Eastern time is always UTC-5. */
 const ET_OFFSET = 5 * HOUR;
 
-/** Every second hour of the night, then days, spread out enough to read. */
-export function ticksOf(axis: Axis, frames: Epoch[], everyHours = 2): Tick[] {
+/** Every second hour of the night, then days, spread out enough to read. `narrow` keeps only a few of each. */
+export function ticksOf(axis: Axis, frames: Epoch[], narrow = false): Tick[] {
   const start = frames[0];
   const end = frames[frames.length - 1];
   const turn = axis.breakFrame === null ? end : frames[axis.breakFrame];
-  const step = everyHours * HOUR;
+  const step = (narrow ? 6 : 2) * HOUR;
   const ticks: Tick[] = [];
   for (let at = Math.ceil((start - ET_OFFSET) / step) * step + ET_OFFSET; at <= turn; at += step) {
     const hour = ((at - ET_OFFSET) / HOUR) % 24;
     ticks.push({ x: axis.x(at), label: `${hour % 12 || 12} ${hour < 12 ? "AM" : "PM"}` });
   }
   if (axis.breakFrame !== null) {
-    const days = Math.max(1, Math.ceil((end - turn) / DAY / 3));
+    const days = Math.max(1, Math.ceil((end - turn) / DAY / (narrow ? 1 : 3)));
     for (let at = Math.ceil((turn - ET_OFFSET) / DAY) * DAY + ET_OFFSET + (days - 1) * DAY; at <= end; at += days * DAY) {
       ticks.push({ x: axis.x(at), label: new Date(at * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" }) });
     }
