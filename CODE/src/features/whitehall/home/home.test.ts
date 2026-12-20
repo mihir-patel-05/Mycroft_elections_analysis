@@ -5,6 +5,8 @@ import { buildCertLayer } from "./certLayer";
 import { anyRecorded, nextDeadlines, overdue, statesCertification } from "./certification";
 import { liveSeats } from "./seats";
 import { countStatus, groupOf, openRaces, RACE_CODES } from "./status";
+import { chamberClause, controlLine, statusSentence } from "./words";
+import type { ChamberSeats } from "../replay/engine";
 
 // Invented races: names and numbers are made up.
 type Spec = {
@@ -163,5 +165,31 @@ describe("certification by state", () => {
     expect(view.legend.map((item) => item.label)).toEqual(["Every federal race certified", "Counting finished, not certified yet"]);
     expect(view.styles.get("DE")).toEqual({ fill: "ink", pattern: "solid" });
     expect(view.describe("DE").lines[0]).toBe("2 of 2 federal races certified.");
+  });
+});
+
+describe("words", () => {
+  const seats = (d: number, r: number, extra: Partial<ChamberSeats> = {}): ChamberSeats => ({
+    seats: 435, majority: 218, notUp: { D: 0, R: 0 }, called: { D: d, R: r, O: 0 }, leading: { D: 0, R: 0, O: 0 },
+    tied: 0, runoff: 0, unopposed: 0, waiting: 0, open: 0, missing: 0, ...extra,
+  });
+
+  it("names the larger side first, and the same way for either party", () => {
+    expect(chamberClause("House", seats(221, 211))).toBe("In the House, Democrats 221, Republicans 211, 3 without a call.");
+    expect(chamberClause("House", seats(211, 221))).toBe("In the House, Republicans 221, Democrats 211, 3 without a call.");
+    expect(chamberClause("House", seats(217, 217))).toBe("In the House, Democrats and Republicans 217 each, 1 without a call.");
+  });
+
+  it("says who has a majority, and gives a 50–50 Senate to no party", () => {
+    expect(controlLine("House", seats(218, 210), null)).toBe("Democrats have a majority of the House's called seats.");
+    expect(controlLine("House", seats(210, 218), null)).toBe("Republicans have a majority of the House's called seats.");
+    const senate = { ...seats(16, 19), seats: 100, majority: 51, notUp: { D: 34, R: 31 } };
+    expect(controlLine("Senate", senate, "the vice president (R)")).toBe("The Senate is split 50–50; the vice president (R) breaks ties.");
+    expect(controlLine("House", seats(200, 200), null)).toBe("No party has a majority of the House's called seats yet.");
+  });
+
+  it("counts the races in words, leaving out empty groups", () => {
+    const counts = { certified: 0, stable: 463, counting: 0, disputed: 0, runoff: 2, unopposed: 5, missing: 0 };
+    expect(statusSentence({ counts, total: 470, rankedChoice: 0 })).toBe("0 of 470 races certified, 463 unchanged since their last count, 2 in a runoff, 5 unopposed.");
   });
 });
