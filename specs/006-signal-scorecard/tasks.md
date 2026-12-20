@@ -5,7 +5,7 @@
 - [x] T3 Wording, filtering and sorting, with tests and a 470-race fixture (FR-5, FR-6)
 - [x] T4 Scores by signal and the same-races comparison (FR-3, FR-4, FR-7)
 - [x] T5 Biggest misses (FR-9)
-- [ ] T6 Calibration chart and its table (FR-8)
+- [x] T6 Calibration chart and its table (FR-8)
 - [ ] T7 Per-race table (FR-6)
 - [ ] T8 How this is calculated (FR-11)
 - [ ] T9 The screen: years, not available, loading, failed, test data (FR-10, FR-12)
