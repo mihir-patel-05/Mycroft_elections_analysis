@@ -421,8 +421,8 @@ export function tariffView({ data, name }: { data: TariffExposure; name: Name })
     legend: [...SCALE.map((fill, index) => item(`${index * 20} to ${index * 20 + 20}`, solid(fill))), ...ifAny("Not scored", MISSING, count(styles, samePattern("missing")))],
     source: {
       name: "Census Bureau (imports), BEA (GDP), BLS via FRED (manufacturing jobs), EIA (diesel)", url: null,
-      asOf: null,
-      note: `${newest ? `newest figure ${dateEt(`${newest}T12:00:00Z`)}; ` : ""}how much a state relies on trade and freight, not what tariffs have cost it`,
+      asOf: newest,
+      note: `${newest ? "its newest figure; " : ""}how much a state relies on trade and freight, not what tariffs have cost it`,
     },
     describe: (place) => {
       const state = scores.get(place);

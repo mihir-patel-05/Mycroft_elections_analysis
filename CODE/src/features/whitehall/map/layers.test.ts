@@ -160,6 +160,6 @@ describe("the neutral layers", () => {
     expect(view.styles.get("MI")?.fill).toBe("q4");
     expect(view.styles.get("HI")?.pattern).toBe("missing");
     expect(view.describe("MI").lines).toEqual(["Exposure score 75 of 100, ranked 1st of 1, most exposed first", "Imports from China, Mexico and Canada: 77.7% of imports"]);
-    expect(view.source.note).toMatch(/newest figure Dec 14, 2026;.*not what tariffs have cost/);
+    expect(view.source).toMatchObject({ asOf: "2026-12-14", note: expect.stringMatching(/newest figure;.*not what tariffs have cost/) });
   });
 });
