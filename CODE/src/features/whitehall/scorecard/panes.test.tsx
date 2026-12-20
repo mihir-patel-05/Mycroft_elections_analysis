@@ -93,7 +93,7 @@ describe("neutrality", () => {
     ...race,
     winner: race.winner ? other[race.winner] : null,
     margin: race.margin === null ? null : -race.margin,
-    signals: race.signals.map((signal) => ({ ...signal, favours: signal.favours && other[signal.favours] })),
+    signals: race.signals.map((signal) => ({ ...signal, favours: signal.favours ? other[signal.favours] : null })),
   })));
   const swapLabels = (markup: string) => markup.replace(/Democratic|Republican|pm d\b|pm r\b|\b[DR]\+/g, (label) => ({ Democratic: "Republican", Republican: "Democratic", "pm d": "pm r", "pm r": "pm d", "D+": "R+", "R+": "D+" })[label]!);
   /** The legend lists the parties in one fixed order, so it is left out. */
