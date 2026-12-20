@@ -108,7 +108,7 @@ describe('the scorecard from a database', { skip: !testDatabaseUrl || !testPolls
     const { race, meta } = await read();
     assert.deepEqual([race('LA-03').winnerName, race('LA-03').winner], ['Jo Juniper', 'R']);
     assert.deepEqual(race('LA-03').signals[0], { signal: 'kalshi-price', value: 0.6, favours: 'R', asOf: new Date(minute(-30) * 1000).toISOString(), right: true, error: 0.13 });
-    assert.ok(meta.limitations.some((note) => note.startsWith('LA-03: scored on the runoff')));
+    assert.ok(meta.limitations.some((note) => note === 'LA-03: scored on the runoff, and the margin is the runoff’s.'));
     assert.deepEqual([race('LA-03').margin, race('LA-03').certified], [-10, true]);
     assert.equal(race('CO-01').certified, false, 'a certification taken back');
     assert.equal(race('AK-SEN').winnerName, 'Lu Larch');

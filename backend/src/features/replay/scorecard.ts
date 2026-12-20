@@ -19,11 +19,14 @@ const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0)
 
 export interface ContractPrice { ticker: string; outcome: string; price: number }
 
+/** A person by name: the very same name first, since two people in a race can share a surname. */
+const named = (name: string, people: Person[]) => people.find((person) => person.name.toLowerCase() === name.trim().toLowerCase()) ?? matchName(name, people);
+
 /** Who a contract pays on: a party, or one candidate when it names one. Null when it fits nobody in the race. */
 export function contractSide(contract: { ticker: string; outcome: string }, people: Person[]): { party: PartyCode; personId: string | null } | null {
-  const named = majorParty(contract.outcome);
-  if (named) return { party: named, personId: null };
-  const person = matchName(contract.outcome, people);
+  const whole = majorParty(contract.outcome);
+  if (whole) return { party: whole, personId: null };
+  const person = named(contract.outcome, people);
   if (person) return { party: person.party, personId: person.id };
   const party = partyFromTicker(contract.ticker) ?? (/\((D|R)\)/.exec(contract.outcome)?.[1] as 'D' | 'R' | undefined);
   if (party) return { party, personId: null };
@@ -71,7 +74,7 @@ export function scoreMarket(contracts: ContractPrice[], people: Person[], winner
 function polledPerson(candidate: AverageCandidate, people: Person[]): Person | null {
   const byId = candidate.candidateFecId ? people.find((person) => person.fecId === candidate.candidateFecId) : undefined;
   if (byId) return byId;
-  const byName = matchName(candidate.name, people);
+  const byName = named(candidate.name, people);
   if (byName) return byName;
   const party = majorParty(candidate.party);
   const sameParty = party ? people.filter((person) => person.party === party) : [];

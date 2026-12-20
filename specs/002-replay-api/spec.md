@@ -33,7 +33,7 @@ The shapes are in `CODE/src/features/whitehall/api/types.ts`, checked here by `b
 - **FR-004** Shares counted divide by the final count, never by the feed's "percent reporting".
 - **FR-005** Every call says "civicAPI decision desk", and whether its time is the source's or when we first saw it. A withdrawn call stays, with the time it was withdrawn.
 - **FR-006** Prices are the stored hourly Kalshi prices. A side with no price is null. It is never worked out from the other side.
-- **FR-007** Each signal is scored only on races where it had a value at the cut-off. Races scored plus races not scored, by reason, is always 470.
+- **FR-007** Each signal is scored only on races where it had a value at the cut-off. Races scored plus races not scored, by reason, is always 470. Each reason lists its races.
 - **FR-008** 2018 to 2024 answer `available: false` with a reason, any other year is a 404, and a bad parameter is a 400.
 - **FR-009** Test and mock rows are left out unless `CIVICAPI_ACCEPT_TEST_DATA=true`, and then `meta.isMockData` is true.
 - **FR-010** `/replay/2026` is under 700 KB compressed, and under 750 ms at the 95th percentile once cached.
@@ -45,11 +45,11 @@ For a race read from its own page, that is civicAPI's time for the race. For a r
 Two guards: a time later than when we received it, or more than 30 minutes earlier, is replaced by when we received it.
 `published_at` is later by however long the save took. `count_changed_at` was filled in afterwards for the night's rows, so it adds nothing. When the same count is stored again (the finals passes added counties in November), the replay keeps the time the count was first seen.
 
-**What a gap is.** Our reader saves a count only when it changes, so a long time between counts proves nothing. `ingestion_runs` has one row for every read, and says which chamber failed. A gap is a stretch longer than two replay steps with no successful read of that chamber: 10 minutes on the night, 1 hour until Nov 6, 2 hours after that, and 13 hours once the reader moved to its 6-hourly passes. It counts only between the state's first poll closing and the race's last change. A county also has a gap while its race was read without county detail, which was the case for most races until Nov 12.
+**What a gap is.** Our reader saves a count only when it changes, so a long time between counts proves nothing. `ingestion_runs` has one row for every read, and says which chamber failed. (A certification somebody types in also has a row; it isn't a read.) A gap is a stretch longer than two replay steps with no successful read of that chamber: 10 minutes on the night, 1 hour until Nov 6, 2 hours after that, and 13 hours once the reader moved to its 6-hourly passes. It counts only between the state's first poll closing and the race's last change. A county also has a gap from the first count of its race that came without it until it came back. Most races had no county detail until Nov 12.
 
 **The frames.** Every 5 minutes from 6:00 PM ET Nov 3 to 6:00 AM Nov 4, every 30 minutes to 6:00 AM Nov 6, hourly to the last call, then the last call itself. If any count moved after the last call, one more frame is added at the last change, so the replay ends on today's numbers.
 
-**Final count.** The current count, marked certified when the state's certification is recorded. If the state's certified total differs, the state's numbers are only in that record's notes, so the answer says which races that affects.
+**Final count.** The current count, marked certified while a certification stands (one an admin undid doesn't count). When the state certified a different total, the race shows the state's, its counties keep the feed's counts and stay unofficial, and the answer names the race.
 
 **Votes with no name.** Write-ins the feed doesn't name are one extra "Other write-ins" candidate, so a race's votes always add up to its total.
 
@@ -57,14 +57,14 @@ Two guards: a time later than when we received it, or more than 30 minutes earli
 
 **A state's House row** adds up the newest count of each of its House races.
 
-**Runoffs.** A race whose top two advanced has no call in the replay, because nobody won it that night; its kind is "runoff". The scorecard scores it on the runoff once that result is stored, and until then lists it as not scored.
+**Runoffs.** A race whose top two advanced has no call in the replay, because nobody won it that night; its kind is "runoff". That stays true once the runoff is recorded: the replay shows Nov 3. The scorecard scores the race on the runoff once an admin records it, uses the runoff's margin, and says so. Until then the race is not scored, with that reason.
 
 **Prices** stop 24 hours after a race is called, when they sit near 99¢ and say nothing new. In a race with two candidates of one party, that party has no single price and is null.
 
 **Scoring a market price.** For each race, `½ × Σ (price − outcome)²` over its contracts, where the outcome is 1 for the winner's contract and 0 for the others. If the prices add to less than 1, the rest counts as one more contract, "anyone else". With a Democratic and a Republican contract that add to 1 this is exactly the usual `(p − outcome)²`. With one contract it is that contract's own `(p − outcome)²`. It is the same for an independent winner and for two candidates of one party, and swapping the parties changes nothing.
 The price is the newest one fetched at or before the cut-off, at most 6 hours old.
 
-**Called right** means the highest-priced side won. A tie for the highest is not right and favours no one.
+**Called right** means the highest-priced side won. A tie for the highest is not right, and its `favours` is null.
 
 **Scoring a polling average.** The site's own average (`polls-avg-v1`) as of the cut-off day, from polls that had ended and that we had already seen by then. The error is the average's lead minus the same two candidates' final margin, in points. It has no Brier score, because an average is not a probability.
 
@@ -89,8 +89,28 @@ cd backend
 npx tsx src/scripts/seed-rehearsal-night.ts <saved /api/v1/bootstrap file>
 ```
 
-It writes to `DATABASE_URL` and `POLLS_DATABASE_URL`, and stops unless both are on localhost. It replaces the civicAPI results, prices and polls in them. The current results are the real ones in the file. Everything before them is invented, marked as test data, and from a source named "MOCK rehearsal". To see it, start the API with:
+It writes to `DATABASE_URL` and `POLLS_DATABASE_URL`, and stops unless both are on localhost. Use two empty databases with the migrations applied. If they hold results, prices or polls it did not write, it stops; `--replace` deletes those first. It takes under a minute, and running it again gives the same night. The current results are the real ones in the file. Everything before them is invented, marked as test data, and from a source named "MOCK rehearsal". To see it, start the API with:
 
 ```
 CIVICAPI_ACCEPT_TEST_DATA=true FEATURE_ELECTION_DASHBOARD=true RESULTS_PROVIDER_ENABLED_IDS=civicapi
+KALSHI_SNAPSHOTS_ENABLED=false KALSHI_SETTLEMENTS_ENABLED=false
 ```
+
+The poll sync has no switch of its own: an API left running fetches VoteHub's real polls at 20 past every third hour. Seed again with `--replace` if that happens.
+
+Only these five reads hide test data. The older prices and polls endpoints show whatever is in the database, so never point a public API at a rehearsal database.
+
+**What to look for** (Eastern time, Nov 3): nothing could be read from 8:05 to 8:50 PM; the House list alone was down from 10:20 to 10:45 PM; Hillsborough County is missing from NH-SEN from 9:30 to 10:30 PM; OH-SEN goes down after 11:15 PM; a call in IA-SEN at 11:10 PM is withdrawn at 11:31 PM.
+
+## Measured on the rehearsal night
+
+On the development machine, Dec 20: 15,635 counts (the real night stored 9,812), 375,019 vote rows, 25,448 feed reads, 105,401 prices. "First" is a new server's first answer; "cached" is the 95th percentile of 60 more.
+
+| Read | First | Cached | Compressed |
+|---|---|---|---|
+| `/replay/2026` | 582 ms | 33 ms | 297 KB |
+| `/replay/2026/prices` | 301 ms | 4 ms | 24 KB |
+| `/replay/2026/races/TX-SEN` (254 counties) | 452 ms | 12 ms | 124 KB |
+| `/replay/2026/count?office=house` | 367 ms | 16 ms | 144 KB |
+| `/replay/2026/count?office=senate&state=TX` | 462 ms | 16 ms | 113 KB |
+| `/scorecard/2026` | 335 ms | 2 ms | 16 KB |

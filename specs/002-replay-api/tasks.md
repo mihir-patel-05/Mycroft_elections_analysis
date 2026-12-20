@@ -8,5 +8,5 @@
 - [x] T006 Scoring formulas with tests, including the party swap
 - [x] T007 The scorecard answer, with database tests
 - [x] T008 Routes, parameters and caching
-- [ ] T009 The rehearsal seed
-- [ ] T010 Measure size and speed on the rehearsal night; run every check
+- [x] T009 The rehearsal seed
+- [x] T010 Measure size and speed on the rehearsal night; run every check

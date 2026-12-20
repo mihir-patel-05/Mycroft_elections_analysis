@@ -72,8 +72,8 @@ test('a gap is two replay steps on the night, and two missed passes once reads w
 
 test('a county has a gap while its race was read without it', () => {
   const counts = [{ at: t(60), held: false }, { at: t(90), held: true }, { at: t(120), held: false }, { at: t(180), held: true }, { at: t(200), held: true }];
-  assert.deepEqual(countyGaps(counts, [], t(0), t(200)), [[t(0), t(90)], [t(120), t(180)]]);
-  assert.deepEqual(countyGaps(counts, [[t(170), t(190)]], t(0), t(200)), [[t(0), t(90)], [t(120), t(190)]]);
+  assert.deepEqual(countyGaps(counts, [], t(0), t(200)), [[t(60), t(90)], [t(120), t(180)]]);
+  assert.deepEqual(countyGaps(counts, [[t(170), t(190)]], t(0), t(200)), [[t(60), t(90)], [t(120), t(190)]]);
   assert.deepEqual(mergeGaps([[5, 6], [1, 3], [2, 4]]), [[1, 4], [5, 6]]);
 });
 

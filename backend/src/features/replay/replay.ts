@@ -227,7 +227,7 @@ function countySeries(item: NightRace, rows: CountyCount[]): CountySeries[] {
     const changes = changesOnly(counts);
     return {
       fips, name: held[0].name, changes, final: counts.at(-1)!.votes,
-      gaps: countyGaps(item.counts.map((count, index) => ({ at: count.at, held: byCount.has(index) })), item.gaps, countingFrom(item.race), changes.at(-1)!.at),
+      gaps: countyGaps(item.counts.map((count, index) => ({ at: count.at, held: byCount.has(index) || sum(count.votes) === 0 })), item.gaps, countingFrom(item.race), changes.at(-1)!.at),
     };
   }).sort((a, b) => a.fips.localeCompare(b.fips));
 }

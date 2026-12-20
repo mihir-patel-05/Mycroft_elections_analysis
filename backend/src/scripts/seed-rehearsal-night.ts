@@ -22,6 +22,7 @@ import { POLL_CLOSINGS } from '../features/replay/poll-closings.js';
 import { MOCK_POLLS_SOURCE } from '../features/replay/scorecard-read.js';
 import { CIVICAPI_SOURCE_KEY } from '../services/ballot/ballot-sync.js';
 import { partyNames } from '../services/kalshi/shared.js';
+import { VOTEHUB_SOURCE } from '../services/polls/votehub-client.js';
 import { majorParty } from '../utils/person-name.js';
 
 const MOCK_KEY = MOCK_POLLS_SOURCE;
@@ -305,6 +306,7 @@ async function clear(db: PrismaClient, polls: PollsPrismaClient, replace: boolea
     throw new Error(`These databases already hold ${foreign.results} races, ${foreign.prices} prices and ${foreign.polls} polls this script did not write. Use an empty database, or add --replace to delete them.`);
   }
   await polls.poll.deleteMany({ where: replace ? {} : { source: MOCK_KEY } });
+  await polls.pollSyncRun.deleteMany({ where: replace ? {} : { parserVersion: MOCK_KEY } });
   await db.marketSnapshot.deleteMany({ where: replace ? { provider: 'KALSHI' } : { source: { key: MOCK_KEY } } });
   await db.contest.updateMany({ where: own, data: { currentSnapshotId: null } });
   const races = { contest: own };
@@ -440,6 +442,8 @@ async function main() {
     await inBatches(prices, (batch) => db.marketSnapshot.createMany({ data: batch }), 1_500);
     const polled = races.filter((race) => race.candidates.length > 1 && (race.contest.officeType === 'US_SENATE' || closest.has(codeOf(race)) || ALWAYS_BY_COUNTY.has(codeOf(race)))).flatMap(inventPolls);
     for (const poll of polled) await polls.poll.create({ data: poll });
+    // The polls endpoints answer only once a sync has finished.
+    await polls.pollSyncRun.create({ data: { source: VOTEHUB_SOURCE, parserVersion: MOCK_KEY, status: 'SUCCEEDED', startedAt: date(NIGHT_START), completedAt: date(NIGHT_START), metadata: { mock: true, note: MOCK_NOTE } } });
     await db.$executeRaw`ANALYZE`;
 
     console.log(`Wrote ${races.length} races, ${snapshots.length} counts (${snapshots.length - races.length} invented), ${votes.length} vote rows, ${reads.length} feed reads, ${prices.length} prices and ${polled.length} polls in ${Math.round((Date.now() - started) / 1000)} s.`);

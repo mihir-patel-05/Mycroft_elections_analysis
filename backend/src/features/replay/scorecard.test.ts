@@ -52,6 +52,12 @@ test('two candidates of one party are scored by name', () => {
   assert.deepEqual(scoreMarket(prices, [dem, other], other), { value: 0.8, favours: 'D', right: false, error: 0.64 });
 });
 
+test('two people with one surname are told apart by the full name', () => {
+  const namesake: Person = { id: 'rep2', name: 'Bo B. Birch', party: 'R', fecId: null };
+  assert.deepEqual(contractSide({ ticker: 'KXRACE-26-BIR', outcome: 'Bo Birch' }, [dem, rep, namesake]), { party: 'R', personId: 'rep' });
+  assert.equal(contractSide({ ticker: 'KXRACE-26-BIR', outcome: 'Birch' }, [dem, rep, namesake]), null);
+});
+
 test('a contract that fits nobody in the race leaves it unscored', () => {
   assert.equal(contractSide({ ticker: 'KXRACE-26-ZED', outcome: 'Zed Zelkova' }, [dem, rep]), null);
   assert.equal(scoreMarket([contract('D', 0.6), contract('ZED', 0.4, 'Zed Zelkova')], [dem, rep], dem), null);

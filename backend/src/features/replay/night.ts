@@ -93,7 +93,7 @@ export function raceGaps(stretches: Array<[FeedRead, FeedRead]>, ownCounts: numb
  */
 export function countyGaps(counts: Array<{ at: number; held: boolean }>, gapsOfRace: GapRange[], from: number, lastChange: number): GapRange[] {
   const missing: GapRange[] = [];
-  let since: number | null = from;
+  let since: number | null = null;
   for (const { at, held } of counts) {
     if (held && since !== null) {
       if (at - since > 2 * stepAt(since)) missing.push([since, at]);

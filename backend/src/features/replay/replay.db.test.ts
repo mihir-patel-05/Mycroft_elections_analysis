@@ -60,7 +60,8 @@ describe('the replay from a database', { skip: !testDatabaseUrl }, () => {
     });
     await night.addRace({ code: 'VT-00', candidates: [{ name: 'Hal Holly', party: 'Democratic' }], counts: [{ at: minute(-30), votes: { 'Hal Holly': 0 } }], calls: [{ name: 'Hal Holly', at: minute(60) }] });
     await night.addRace({
-      code: 'LA-05', candidates: [{ name: 'Ida Ivy', party: 'Democratic' }, { name: 'Jo Juniper', party: 'Republican' }, { name: 'Kit Kapok', party: 'Republican' }],
+      // The runoff's result is entered later, on the same race.
+      code: 'LA-05', decidingRound: { 'Jo Juniper': 55, 'Ida Ivy': 45 }, candidates: [{ name: 'Ida Ivy', party: 'Democratic' }, { name: 'Jo Juniper', party: 'Republican' }, { name: 'Kit Kapok', party: 'Republican' }],
       counts: [{ at: minute(200), votes: { 'Ida Ivy': 40, 'Jo Juniper': 35, 'Kit Kapok': 25 } }],
       calls: [{ name: 'Ida Ivy', at: minute(220), kind: 'ADVANCED' }, { name: 'Jo Juniper', at: minute(220), kind: 'ADVANCED' }],
     });
@@ -121,7 +122,7 @@ describe('the replay from a database', { skip: !testDatabaseUrl }, () => {
   });
 
   test('calls keep their time, their source and their withdrawal', async () => {
-    const { data } = checked(ReplayDataSchema, await getReplay(db, config));
+    const { data, meta } = checked(ReplayDataSchema, await getReplay(db, config));
     const calls = data.calls.filter((call) => call.code === 'NH-SEN');
     assert.deepEqual(calls.map(({ party, at, sourceTime, retractedAt, calledBy }) => [party, at, sourceTime, retractedAt, calledBy]), [
       ['D', minute(170), true, minute(182), 'Test results decision desk'], ['R', minute(210), false, null, 'Test results decision desk'],
@@ -129,6 +130,8 @@ describe('the replay from a database', { skip: !testDatabaseUrl }, () => {
     const kinds = Object.fromEntries(data.contests.map((row) => [row.code, row.kind]));
     assert.deepEqual(kinds, { 'LA-05': 'runoff', 'NH-01': 'normal', 'NH-02': 'normal', 'NH-SEN': 'normal', 'VT-00': 'unopposed' });
     assert.equal(data.calls.some((call) => call.code === 'LA-05'), false, 'advancing to a runoff is not winning');
+    assert.deepEqual(data.contests.find((row) => row.code === 'LA-05')!.final.votes, [40, 35, 25], 'still the first round once the runoff is in');
+    assert.ok(meta.limitations.some((note) => note.startsWith('LA-05: nobody won on Nov 3')));
   });
 
   test('a gap is when a chamber could not be read, and only while votes were counted', async () => {
@@ -167,7 +170,7 @@ describe('the replay from a database', { skip: !testDatabaseUrl }, () => {
     assert.deepEqual(data.prices.length, 2);
     assert.deepEqual(data.counties.map(({ fips, name, points, gaps }) => [fips, name, points.length, gaps]), [
       ['33011', 'Hillsborough', 3, [[minute(120), minute(165)], [minute(180), minute(200)]]],
-      ['33015', 'Rockingham', 2, [[minute(60), minute(165)], [minute(180), minute(200)]]],
+      ['33015', 'Rockingham', 2, [[minute(70), minute(165)], [minute(180), minute(200)]]],
     ]);
     assert.deepEqual(data.counties[0].final, { votes: [300, 190, 8, 0], total: 498 });
     assert.equal(await getReplayRace(db, config, 'NH-03'), null);

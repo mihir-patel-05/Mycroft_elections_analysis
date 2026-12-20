@@ -153,6 +153,7 @@ export async function getScorecard(db: PrismaClient, pollsDb: PollsPrismaClient 
   const oneContract = scored.filter((race) => race.signals.some((entry) => entry.signal === 'kalshi-price') && pricesOf.get(race.code)?.length === 1).length;
   const ties = scored.filter((race) => race.signals.some((entry) => entry.favours === null)).map((race) => race.code);
   const runoffCodes = scored.filter((race, index) => races[index].kind === 'runoff' && race.winner).map((race) => race.code);
+  const rankedChoice = scored.filter((race, index) => races[index].kind === 'ranked-choice' && race.signals.length > 0).map((race) => race.code);
   const results = races[0].source;
   return envelope({
     available: true as const, year: REPLAY_YEAR, cutoff: iso(cutoff), signals,
@@ -169,7 +170,8 @@ export async function getScorecard(db: PrismaClient, pollsDb: PollsPrismaClient 
       'A polling average is not a probability, so it has an average error in points and no Brier score.',
       ...(oneContract > 0 ? [`In ${oneContract} ${oneContract === 1 ? 'race' : 'races'} only one contract had a price. A contract pays yes or no, so 1 minus its price stands for the other side.`] : []),
       ...(ties.length > 0 ? [`A signal was level in ${ties.join(', ')}. A tie favours no one and does not count as right.`] : []),
-      ...(runoffCodes.length > 0 ? [`${runoffCodes.join(', ')}: scored on the runoff.`] : []),
+      ...(runoffCodes.length > 0 ? [`${runoffCodes.join(', ')}: scored on the runoff, and the margin is the runoff’s.`] : []),
+      ...(rankedChoice.length > 0 ? [`${rankedChoice.join(', ')}: ranked choice. Margins are of first choices.`] : []),
       ...(polls && !polls.publishedKnown && polls.averages.size > 0 ? ['This cut-off is before our poll feed began, so a poll counts by the day it ended, even if it came out later.'] : []),
     ],
   });
