@@ -2,23 +2,14 @@ import { memo, useDeferredValue, useEffect, useMemo, useRef } from "react";
 import { Link } from "react-router-dom";
 import { raceLabel, raceTitle, STATE_NAMES } from "@/features/war-room/raceCodes";
 import type { RaceCode, SignalScore, SourceNote } from "../api/types";
-import { asOfEt, PARTY_NAMES } from "../format";
+import { PARTY_NAMES } from "../format";
 import { racePath, replayPath } from "../paths";
 import { Chip, NoData, Pane, PartyMark } from "../ui/parts";
 import { ResultChip } from "./Misses";
 import { NO_FILTERS, writeSort, type Filters, type ParamPatch, type ScorecardParams, type Sort, type SortKey } from "./params";
-import { errorText, favoured, finalMargin, matches, outcomeOf, signalOf, signalValue, sortRaces, type Outcome, type Race, type Said, type Scorecard, type SignalType, whyNotScored } from "./scores";
+import { errorText, finalMargin, matches, outcomeOf, signalOf, signalValue, sortRaces, type Outcome, type Race, type Said, type Scorecard, type SignalType } from "./scores";
 import { Sources } from "./Sources";
-
-const VERDICTS: Record<Exclude<Outcome, "none">, { mark: string; word: string; ended: string }> = {
-  right: { mark: "✓", word: "Right", ended: "That side won." },
-  wrong: { mark: "✕", word: "Wrong", ended: "That side lost." },
-  level: { mark: "=", word: "Level", ended: "It favoured no one, which does not count as right." },
-};
-const verdictOf = (said: Said) => VERDICTS[outcomeOf(said) as keyof typeof VERDICTS];
-const Verdict = ({ said }: { said: Said }) => (
-  <span className={`sc-verdict sc-${outcomeOf(said)}`}><i aria-hidden="true">{verdictOf(said).mark}</i>{verdictOf(said).word}</span>
-);
+import { SignalSaid, Verdict } from "./Verdict";
 
 function SignalCells({ signal, type, label }: { signal: Said | null; type: SignalType; label: string }) {
   if (!signal) return <><td className="sc-sig"><Chip kind="dash">Not scored</Chip></td><td className="r small"><span aria-hidden="true">–</span><span className="wh-sr">No error: {label} not scored</span></td></>;
@@ -35,17 +26,7 @@ function SignalCells({ signal, type, label }: { signal: Said | null; type: Signa
 function Detail({ race, signals }: { race: Race; signals: SignalScore[] }) {
   return (
     <div className="sc-detail stack">
-      {signals.map((signal) => {
-        const { id, label, type } = signal;
-        const said = signalOf(race, id);
-        return (
-          <p key={id}>
-            <b>{label}:</b> {said
-              ? <>{said.favours ? `favoured ${favoured(type, said.value, said.favours)}` : `level, at ${signalValue(type, said.value, null)}`}{type === "poll average" ? ", newest poll ended " : ", as of "}<span className="num">{asOfEt(said.asOf)}</span>. {verdictOf(said).ended}</>
-              : `not scored: ${whyNotScored(signal, race.code)?.replace(/^[A-Z](?=[a-z])/, (first) => first.toLowerCase()) ?? "no reason was recorded"}.`}
-          </p>
-        );
-      })}
+      {signals.map((signal) => <p key={signal.id}><b>{signal.label}:</b> <SignalSaid race={race} signal={signal} /></p>)}
       <p className="row"><Link className="btn" to={racePath(race.code)}>Open the race page</Link><Link className="btn" to={replayPath(null, race.code)}>Replay the count</Link></p>
     </div>
   );

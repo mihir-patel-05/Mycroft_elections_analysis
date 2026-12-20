@@ -11,6 +11,12 @@ export type Scorecard = Answer;
 
 export type Outcome = "right" | "wrong" | "level" | "none";
 export const outcomeOf = (said: Said | null): Outcome => (said === null ? "none" : said.favours === null ? "level" : said.right ? "right" : "wrong");
+const VERDICTS: Record<Exclude<Outcome, "none">, { mark: string; word: string; ended: string }> = {
+  right: { mark: "✓", word: "Right", ended: "That side won." },
+  wrong: { mark: "✕", word: "Wrong", ended: "That side lost." },
+  level: { mark: "=", word: "Level", ended: "It favoured no one, which does not count as right." },
+};
+export const verdictOf = (said: Said) => VERDICTS[outcomeOf(said) as keyof typeof VERDICTS];
 
 /** A poll average is dated by the day its newest poll ended. */
 export const sourceTime = ({ asOf }: SourceNote) => (asOf === null ? "time not known" : isDay(asOf) ? `newest poll ended ${asOfEt(asOf)}` : `as of ${asOfEt(asOf)}`);
