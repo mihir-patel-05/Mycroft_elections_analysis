@@ -13,7 +13,7 @@
   `final-status.ts`).
 - **The guard** is inside the ingestor's publishing transaction, so a pass already running cannot overwrite a certification.
 - **The public contract** goes to 1.3.0, additive: `certification` on a result, and `finalStatus.runoff`.
-- **Admin** keeps its look. The state panel becomes: details, races with preview, history with undo, deadline, final round.
+- **Admin** keeps its look. The state panel becomes: the entry form with its preview, final rounds, history with undo, deadline.
 
 ## Constitution check
 

@@ -166,6 +166,20 @@ All six steps were built on Nov 12. Where the build differs from the plan above:
 `RESULTS_INGESTOR_IN_PROCESS`); `RESULTS_ARTIFACT_BUCKET`, `_ENDPOINT`, `_REGION`, `_ACCESS_KEY_ID` and
 `_SECRET_ACCESS_KEY` as references to the `db-backups` bucket. `KALSHI_SETTLEMENTS_ENABLED` is on by default.
 
+## Changed Dec 20: entries publish (#153)
+
+`specs/007-certification-updates/` replaces part of the Nov 12 build:
+
+- Recording a certification now publishes a new snapshot for each race; before, it only wrote an event. The earlier
+  snapshot stays in history.
+- A state's different counts are entered as counts, not as notes, and the result carries the change per candidate. `CORRECTED`
+  now means the state amended counts it had already certified.
+- Undo adds an entry that puts the earlier numbers back. It no longer deletes anything.
+- A finals pass never replaces a certified count. After certifying, no pass starts by itself; the editor reads the latest count
+  first, with a button.
+- Louisiana's runoff results can be entered on the same race (decision 5 below is out of date).
+- Putting `admin` on Railway: `deploy-admin.md`.
+
 ## Decisions (recommended answers in bold)
 
 1. **Label "unofficial, no change since a date" rather than "final, uncertified".** We cannot tell when
