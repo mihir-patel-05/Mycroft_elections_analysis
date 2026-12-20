@@ -157,6 +157,8 @@ const envSchema = z.object({
   // GET /api/early-vote: ballots requested, returned, and cast early by state and county, from civicAPI
   // (PLAN.md §4.1). Kept in memory; the national documents are read at most every EARLY_VOTE_REFRESH_SECONDS.
   EARLY_VOTE_ENABLED: z.enum(['true', 'false']).default('true'),
+  // Whitehall's read APIs under /api/v1: past results, comparison, replay and scorecard (#137, #138).
+  WHITEHALL_API_ENABLED: z.enum(['true', 'false']).default('true'),
   EARLY_VOTE_REFRESH_SECONDS: z.string().regex(/^[1-9]\d*$/).default('120'),
   // Requests per second to civicAPI for early vote, separate from the results ingestor's CIVICAPI_MAX_RPS.
   EARLY_VOTE_MAX_RPS: z.string().regex(/^\d+(\.\d+)?$/).default('4'),
@@ -254,6 +256,7 @@ export const env = {
   LIVE_STREAMS_ENABLED: parsed.data.LIVE_STREAMS_ENABLED === 'true',
   COST_OF_LIVING_ENABLED: parsed.data.COST_OF_LIVING_ENABLED === 'true',
   EARLY_VOTE_ENABLED: parsed.data.EARLY_VOTE_ENABLED === 'true',
+  WHITEHALL_API_ENABLED: parsed.data.WHITEHALL_API_ENABLED === 'true',
   EARLY_VOTE_REFRESH_SECONDS: parseInt(parsed.data.EARLY_VOTE_REFRESH_SECONDS, 10),
   EARLY_VOTE_MAX_RPS: parseFloat(parsed.data.EARLY_VOTE_MAX_RPS),
 };
