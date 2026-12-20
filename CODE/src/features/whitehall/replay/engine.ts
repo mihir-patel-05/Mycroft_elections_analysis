@@ -69,17 +69,18 @@ export interface ReplayIndex {
   closings: Map<string, Epoch>;
 }
 
-/** The last index whose value is at or before `at`, or -1. `times` is ascending. */
-export function lastAtOrBefore(times: ArrayLike<number>, at: number): number {
+/** The last of `length` items whose time is at or before `at`, or -1. Times are ascending. */
+export function lastBy(length: number, timeOf: (index: number) => number, at: number): number {
   let low = 0;
-  let high = times.length;
+  let high = length;
   while (low < high) {
     const middle = (low + high) >> 1;
-    if (times[middle] <= at) low = middle + 1;
+    if (timeOf(middle) <= at) low = middle + 1;
     else high = middle;
   }
   return low - 1;
 }
+export const lastAtOrBefore = (times: ArrayLike<number>, at: number) => lastBy(times.length, (index) => times[index], at);
 
 /** The first frame at or after a time, so an event is on screen at the frame that stands for it. */
 export function frameShowing(frames: Epoch[], at: Epoch): number {
