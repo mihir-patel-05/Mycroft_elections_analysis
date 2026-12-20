@@ -2,8 +2,8 @@
 
 - [x] T001 Spec, plan and tasks
 - [x] T002 Share the MapLibre set-up (`mapEngine.ts`) and add the light basemap, with the old map unchanged
-- [ ] T003 One reading per race, from the live feed or a moment (`races.ts`), with tests
-- [ ] T004 The seven layers as pure functions (`layers.ts`), with tests, including a party-swap test
+- [x] T003 One reading per race, from the live feed or a moment (`races.ts`), with tests
+- [x] T004 The seven layers as pure functions (`layers.ts`), with tests, including a party-swap test
 - [ ] T005 Paint them (`MapCanvas.tsx`)
 - [ ] T006 The pane, read-out, place list and data loading (`WhitehallMap.tsx`, `useLayer.tsx`)
 - [ ] T007 Layer, geography and selection in the address (`useMapParams.ts`), with tests for old links
