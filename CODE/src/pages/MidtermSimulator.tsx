@@ -6,7 +6,7 @@ import { Slider } from "@/components/ui/slider";
 import type { MapTarget } from "@/features/election-monitor/map/ElectionMap";
 import { stateFipsToPostal } from "@/features/election-monitor/map/fips";
 import { isRedistricted } from "@/features/election-monitor/map/redistricting";
-import { BIN_COLORS, STATUS_COLORS, usePastYear, type HouseYear, type PresidentYear } from "@/features/election-monitor/pastResults";
+import { usePastYear, type HouseYear, type PresidentYear } from "@/features/election-monitor/pastResults";
 import { CountyEditor } from "@/features/simulator/CountyEditor";
 import { ForecastBar } from "@/features/simulator/ForecastBar";
 import { outcomeWords, pickLabel, sourceLabels, STATE_NAMES, swingLabel } from "@/features/simulator/labels";
@@ -19,6 +19,7 @@ import { districtName, isHouseDistrict, SENATE_RACES_2026, type SenateRace } fro
 import { SenateTable } from "@/features/simulator/midterms/SenateTable";
 import { useMidtermParams, type Chamber } from "@/features/simulator/midterms/useMidtermParams";
 import { SimLegend } from "@/features/simulator/SimLegend";
+import { SITE_LOOK, type SimLook } from "@/features/simulator/look";
 import { SimulatorControls } from "@/features/simulator/SimulatorControls";
 import { SimulatorTabs, type SimulatorPaths } from "@/features/simulator/SimulatorTabs";
 import { StateCountyEdits } from "@/features/simulator/StateCountyEdits";
@@ -39,8 +40,8 @@ function raceLine(race: SenateRace) {
   return [`${race.incumbent} (${race.holder})${race.open ? ", not running" : ""}`, race.special ? "special election" : ""].filter(Boolean).join(" · ");
 }
 
-/** The simulator without site chrome; `paths` points its tabs at the page it is embedded in (the War Room). */
-export function MidtermSimulatorContent({ paths }: { paths?: SimulatorPaths }) {
+/** The simulator without site chrome; `paths` points its tabs at the page it is embedded in (Whitehall), and `look` gives the map that page's colours. */
+export function MidtermSimulatorContent({ paths, look = SITE_LOOK }: { paths?: SimulatorPaths; look?: SimLook }) {
   const [params, update] = useMidtermParams();
   const { chamber, senate, house } = params;
   // Counties need a baseline's returns to start from; a blank Senate map is states only.
@@ -57,10 +58,10 @@ export function MidtermSimulatorContent({ paths }: { paths?: SimulatorPaths }) {
   const senateResult = useMemo(() => simulateSenate(senate, presidentData), [senate, presidentData]);
   const houseResult = useMemo(() => simulateHouse(house.picks, houseData, house.swing), [house.picks, houseData, house.swing]);
   const paint = useMemo(() => {
-    const colors = { colors: BIN_COLORS, fallback: STATUS_COLORS.not_reported };
+    const colors = { colors: look.colors, fallback: look.colors.not_reported };
     if (chamber === "house") return { bins: houseLoading ? null : houseBins(houseResult), ...colors };
     return { bins: senateLoading ? null : senateBins(senateResult, senateLayer), ...colors };
-  }, [chamber, houseResult, houseLoading, senateResult, senateLoading, senateLayer]);
+  }, [chamber, houseResult, houseLoading, senateResult, senateLoading, senateLayer, look]);
 
   const race = params.state ? senateResult.states[params.state] : null;
   const countyNames = useCountyNames(chamber === "senate" && (senateLayer === "counties" || Object.keys(senate.counties).length > 0));
@@ -325,6 +326,8 @@ export function MidtermSimulatorContent({ paths }: { paths?: SimulatorPaths }) {
             <Suspense fallback={<div className="em-map-frame"><div className="em-map-loading" /></div>}>
               <ElectionMap
                 layer={mapLayer}
+                theme={look.theme}
+                onMap={look.onMap}
                 overlay={paint}
                 readiness={NO_READINESS}
                 selectedState={mapLayer === "states" ? null : params.state}
@@ -339,7 +342,7 @@ export function MidtermSimulatorContent({ paths }: { paths?: SimulatorPaths }) {
                 onViewChange={noop}
               />
             </Suspense>
-            <SimLegend note={chamber === "house" ? "Seats you set use the Likely shade; unopposed seats the Safe shade." : undefined} />
+            <SimLegend colors={look.colors} note={chamber === "house" ? "Seats you set use the Likely shade; unopposed seats the Safe shade." : undefined} />
           </section>
         </section>
 

@@ -1,38 +1,35 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { useSearchParams } from "react-router-dom";
-import { CENSUS_COLORS, CENSUS_METRICS, CENSUS_NO_DATA, describeCensus, DEFAULT_CENSUS_METRIC, censusMetricOption, formatCensusValue, useCensusMap } from "@/features/election-monitor/censusMap";
+import { dateTimeEt } from "@/features/whitehall/format";
+import { CENSUS_METRICS, describeCensus, DEFAULT_CENSUS_METRIC, censusMetricOption, formatCensusValue, useCensusMap } from "@/features/election-monitor/censusMap";
 import { districtLabel } from "@/features/election-monitor/constants";
 import { featureBounds, loadDistricts, loadStates, type Bounds } from "@/features/election-monitor/map/geo";
-import type { MapCallout, MapLabel, MapOverlay, MapTarget, MapTheme, MapView } from "@/features/election-monitor/map/ElectionMap";
-import { CALLOUT_STATES, describeOddsRace, HATCH_BACKGROUND, ODDS_COLORS, ODDS_STATUS_COLORS, oddsLabels, type OddsView } from "@/features/election-monitor/oddsMap";
-import { BIN_COLORS, describeResult, STATUS_COLORS } from "@/features/election-monitor/pastResults";
+import type { MapCallout, MapLabel, MapOverlay, MapTarget, MapView } from "@/features/election-monitor/map/ElectionMap";
+import { CALLOUT_STATES, describeOddsRace, HATCH_BACKGROUND, oddsLabels, type OddsView } from "@/features/election-monitor/oddsMap";
+import { describeResult } from "@/features/election-monitor/pastResults";
 import { districtSelectionPatch, selectedDistricts, toggleItem } from "@/features/election-monitor/selection";
 import { usePastResultsView } from "@/features/election-monitor/usePastResultsView";
 import type { MapLayer, Readiness } from "@/features/election-monitor/types";
 import type { MonitorParams } from "@/features/election-monitor/useMonitorParams";
 import { HOUSE_DISTRICT_CODES, HOUSE_SEATS, SENATE_RACE_CODES, SENATE_RACES_2026 } from "@/features/simulator/midterms/races2026";
-import { formatEtTime, numberFormat } from "@/features/election-monitor/constants";
-import { isUncountedUnopposed, leaderOf, progressLabel, RESULTS_COLORS, resultsBins, resultsFlips, type LiveBoard } from "../results/liveResults";
+import { numberFormat } from "@/features/election-monitor/constants";
+import { isUncountedUnopposed, leaderOf, progressLabel, resultsBins, resultsFlips, type LiveBoard } from "../results/liveResults";
 import { boardOf, useLiveResults } from "../results/useLiveResults";
-import { etClock } from "../countdown";
-import { CLOSE_BELOW, FLIP_COLORS, flipCounts, flipOverlay, HOLDER_COLORS, holderOverlay } from "../holderOverlay";
-import { Brackets } from "../panels/Panel";
+import { etClock } from "../clock";
+import { CLOSE_BELOW, flipCounts, flipOverlay, holderOverlay } from "../holderOverlay";
+import { PATHS } from "@/features/whitehall/paths";
+import { useMapColors, useTintedMap, type MapColors } from "../mapColors";
 import { STATE_NAMES, raceLabel } from "../raceCodes";
 import { cents } from "../seatTally";
 import { COUNTY_LENSES, LENSES, STATE_ONLY_LENSES, type Lens } from "../theater";
-import { EXPOSURE_COLORS, EXPOSURE_NO_DATA, exposureBand, ordinal, useTariffExposure, type TariffExposure } from "../costOfLiving/costOfLiving";
+import { exposureBand, ordinal, useTariffExposure, type TariffExposure } from "../costOfLiving/costOfLiving";
 import type { Board } from "../useBoard";
 // Eager, so the placeholder is sized before the lazy map chunk arrives.
 import "@/features/election-monitor/map/electionMap.css";
 
 const ElectionMap = lazy(() => import("@/features/election-monitor/map/ElectionMap"));
 
-/** Amber selection and quiet lines on the War Room ground. */
-const MAP_THEME: Partial<MapTheme> = {
-  primary: "#3dd6d0", county: "#5aa9ff", warning: "#ffb020", quiet: "#2b333d", line: "#2a3542", soft: "#5a6675",
-  selection: "#ffb020", overlaySelection: "#ffb020", overlayLine: "#06080b",
-};
 const NO_READINESS: Record<string, Readiness> = {};
 const LAYERS: Array<{ id: MapLayer; label: string }> = [{ id: "states", label: "States" }, { id: "districts", label: "Districts" }, { id: "counties", label: "Counties" }];
 const CLOSEST = 9;
@@ -53,8 +50,8 @@ function useTargetBounds(state: string | null, district: string | null, layer: M
   return bounds;
 }
 
-/** Targeting brackets around the selected race, positioned with map.project() and moved with the map. */
-function TargetBrackets({ map, bounds, label, frame }: { map: MapLibreMap | null; bounds: Bounds | null; label: string; frame: RefObject<HTMLDivElement> }) {
+/** A yellow frame around the selected race, positioned with map.project() and moved with the map. */
+function TargetFrame({ map, bounds, label, frame }: { map: MapLibreMap | null; bounds: Bounds | null; label: string; frame: RefObject<HTMLDivElement> }) {
   const [box, setBox] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
   useEffect(() => {
     if (!map || !bounds) {
@@ -88,9 +85,8 @@ function TargetBrackets({ map, bounds, label, frame }: { map: MapLibreMap | null
   }, [map, bounds, frame]);
   if (!box) return null;
   return (
-    <div className="wr-target-frame" data-inside={box.top < 64 || undefined} style={{ ...box, "--wr-brk": `${Math.max(8, Math.min(18, box.width / 5))}px` } as CSSProperties} aria-hidden="true">
-      <Brackets />
-      <span className="wr-target-tag">TGT // {label}</span>
+    <div className="wr-target-frame" data-inside={box.top < 64 || undefined} style={box} aria-hidden="true">
+      <span className="wr-target-tag">{label}</span>
     </div>
   );
 }
@@ -110,17 +106,18 @@ function describeResultRace(board: LiveBoard | null, code: string, kind: string)
   if (!race) return [`No result from ${board.source.name} yet`];
   const leader = leaderOf(race);
   if (leader && isUncountedUnopposed(race)) return [`Unopposed: ${leader.name} (${leader.partyName ?? "no party"})`, "The state prints no votes for an unopposed race", board.source.name];
-  if (!leader) return ["No votes counted yet", `${board.source.name}${race.isTestData ? " · TEST DATA" : ""}`];
+  if (!leader) return ["No votes counted yet", `${board.source.name}${race.isTestData ? " · Test data" : ""}`];
   const second = race.candidates.find((candidate) => candidate.id !== leader.id);
   return [
     `${race.winner ? "Called for" : "Leading:"} ${leader.name} (${leader.partyName ?? "no party"}) ${pct1.format(leader.pct)}%`,
     ...(second ? [`${second.name} ${pct1.format(second.pct)}%`] : []),
     race.finalStatus ? `${race.finalStatus.label} · ${numberFormat.format(race.totalVotes)} votes` : `${progressLabel(race, true)} counted · ${numberFormat.format(race.totalVotes)} votes`,
-    `${board.source.name} · ${formatEtTime(race.updatedAt)} ET${race.isTestData ? " · TEST DATA" : ""}`,
+    `${board.source.name} · ${dateTimeEt(race.updatedAt)}${race.isTestData ? " · Test data" : ""}`,
   ];
 }
 
-function Legend({ lens, layer, view, house, census, past, results, tariff }: {
+function Legend({ colors, lens, layer, view, house, census, past, results, tariff }: {
+  colors: MapColors;
   results: { board: LiveBoard | null; kind: string };
   tariff: { data: TariffExposure | null | undefined; loading: boolean };
   lens: Lens;
@@ -135,8 +132,8 @@ function Legend({ lens, layer, view, house, census, past, results, tariff }: {
     return (
       <div className="wr-legend">
         <span className="wr-legend-key">Exposure score</span>
-        {EXPOSURE_COLORS.map((color, i) => <span key={color}><Swatch color={color} />{i * 20}–{i * 20 + 20}</span>)}
-        <span><Swatch color={EXPOSURE_NO_DATA} />Not scored</span>
+        {Object.values(colors.exposure).map((color, i) => <span key={color}><Swatch color={color} />{i * 20}–{i * 20 + 20}</span>)}
+        <span><Swatch color={colors.noFigure} />Not scored</span>
         {tariff.loading && <span>Loading…</span>}
         <span className="wr-legend-note">Imports ÷ GDP · China/Mexico/Canada share · manufacturing jobs · diesel · exposure, not a cost</span>
       </div>
@@ -147,16 +144,16 @@ function Legend({ lens, layer, view, house, census, past, results, tariff }: {
     return (
       <div className="wr-legend">
         <span className="wr-legend-key">Count so far</span>
-        <span><Swatch color={RESULTS_COLORS["D-call"]} />D called</span>
-        <span>{(["D2", "D1", "D0"] as const).map((bin) => <Swatch key={bin} color={RESULTS_COLORS[bin]} />)}D leads</span>
-        <span><Swatch color={RESULTS_COLORS["R-call"]} />R called</span>
-        <span>{(["R2", "R1", "R0"] as const).map((bin) => <Swatch key={bin} color={RESULTS_COLORS[bin]} />)}R leads</span>
+        <span><Swatch color={colors.results["D-call"]} />D called</span>
+        <span>{(["D2", "D1", "D0"] as const).map((bin) => <Swatch key={bin} color={colors.results[bin]} />)}D leads</span>
+        <span><Swatch color={colors.results["R-call"]} />R called</span>
+        <span>{(["R2", "R1", "R0"] as const).map((bin) => <Swatch key={bin} color={colors.results[bin]} />)}R leads</span>
         <span className="wr-legend-quiet">Lead 10+ · 3–10 · under 3 pts</span>
-        <span><Swatch color={RESULTS_COLORS.O0} />Other leads</span>
-        <span><Swatch color="#5a6675" hatch />Leader ≠ seat holder</span>
-        <span><Swatch color={RESULTS_COLORS.no_votes} />No votes yet</span>
-        <span><Swatch color={RESULTS_COLORS.no_result} />No result</span>
-        {results.board?.isTestData && <span className="wr-accent">TEST DATA · not results</span>}
+        <span><Swatch color={colors.results.O0} />Other leads</span>
+        <span><Swatch color={colors.tokens["ink-3"]} hatch />Leader ≠ seat holder</span>
+        <span><Swatch color={colors.results.no_votes} />No votes yet</span>
+        <span><Swatch color={colors.results.no_result} />No result</span>
+        {results.board?.isTestData && <strong>Test data, not results</strong>}
         {results.kind === "not-connected" && <span>No results feed connected</span>}
         <span className="wr-legend-note">{source} count and decision desk calls · unofficial</span>
       </div>
@@ -167,8 +164,8 @@ function Legend({ lens, layer, view, house, census, past, results, tariff }: {
     return (
       <div className="wr-legend">
         <span className="wr-legend-key">{option.label}</span>
-        {census.view?.legend.map((step) => <span key={step.bin}><Swatch color={step.color} />{step.label}</span>)}
-        <span><Swatch color={CENSUS_NO_DATA} />No figure</span>
+        {census.view?.legend.map((step) => <span key={step.bin}><Swatch color={colors.census[step.bin]} />{step.label}</span>)}
+        <span><Swatch color={colors.noFigure} />No figure</span>
         {census.view?.data.nation != null && <span className="wr-legend-quiet">U.S. {formatCensusValue(option.kind, census.view.data.nation)}</span>}
         {census.loading && <span>Loading Census figures…</span>}
         {census.error && <span>Census figures unavailable</span>}
@@ -180,10 +177,10 @@ function Legend({ lens, layer, view, house, census, past, results, tariff }: {
     return (
       <div className="wr-legend">
         <span className="wr-legend-key">{past.year ?? ""} winner by margin, pts</span>
-        <span>{[4, 3, 2, 1, 0].map((i) => <Swatch key={i} color={BIN_COLORS[`D${i}`]} />)}D</span>
-        <span>{[4, 3, 2, 1, 0].map((i) => <Swatch key={i} color={BIN_COLORS[`R${i}`]} />)}R</span>
+        <span>{[4, 3, 2, 1, 0].map((i) => <Swatch key={i} color={colors.past[`D${i}`]} />)}D</span>
+        <span>{[4, 3, 2, 1, 0].map((i) => <Swatch key={i} color={colors.past[`R${i}`]} />)}R</span>
         <span className="wr-legend-quiet">Shade {MARGIN_LABELS.slice().reverse().join(" · ")}</span>
-        <span><Swatch color={STATUS_COLORS.not_reported} />Not reported</span>
+        <span><Swatch color={colors.past.not_reported} />Not reported</span>
         {past.loading && <span>Loading past results…</span>}
         {past.error && <span>Past results unavailable</span>}
         {house && !past.linesMatch && <span>District lines differ from the map for this year</span>}
@@ -198,31 +195,31 @@ function Legend({ lens, layer, view, house, census, past, results, tariff }: {
       <span className="wr-legend-key">Legend</span>
       {lens === "leader" && (
         <>
-          <span>{[3, 2, 1, 0].map((i) => <Swatch key={i} color={ODDS_COLORS[`D${i}`]} />)}D leads</span>
-          <span>{[3, 2, 1, 0].map((i) => <Swatch key={i} color={ODDS_COLORS[`R${i}`]} />)}R leads</span>
+          <span>{[3, 2, 1, 0].map((i) => <Swatch key={i} color={colors.odds[`D${i}`]} />)}D leads</span>
+          <span>{[3, 2, 1, 0].map((i) => <Swatch key={i} color={colors.odds[`R${i}`]} />)}R leads</span>
           <span className="wr-legend-quiet">Shade ≥90 · 75 · 60 · &lt;60¢</span>
-          <span><Swatch color="#5a6675" hatch />Leader ≠ seat holder</span>
-          <span><Swatch color={ODDS_STATUS_COLORS.no_market} />No market or no price</span>
-          {!house && <span><Swatch color={ODDS_STATUS_COLORS.no_race} />No Senate race</span>}
+          <span><Swatch color={colors.tokens["ink-3"]} hatch />Leader ≠ seat holder</span>
+          <span><Swatch color={colors.odds.no_market} />No market or no price</span>
+          {!house && <span><Swatch color={colors.odds.no_race} />No Senate race</span>}
         </>
       )}
       {lens === "holder" && (
         <>
-          <span><Swatch color={HOLDER_COLORS.D} />D-held</span>
-          <span><Swatch color={HOLDER_COLORS.R} />R-held</span>
-          <span><Swatch color={HOLDER_COLORS["D-open"]} /><Swatch color={HOLDER_COLORS["R-open"]} />{house ? "Vacant, by last holder" : "Open seat, incumbent not running"}</span>
-          {house ? <span><Swatch color={HOLDER_COLORS.unknown} />Holder not loaded</span> : <span><Swatch color={HOLDER_COLORS.no_race} />No Senate race</span>}
+          <span><Swatch color={colors.holder.D} />D-held</span>
+          <span><Swatch color={colors.holder.R} />R-held</span>
+          <span><Swatch color={colors.holder["D-open"]} /><Swatch color={colors.holder["R-open"]} />{house ? "Vacant, by last holder" : "Open seat, incumbent not running"}</span>
+          {house ? <span><Swatch color={colors.holder.unknown} />Holder not loaded</span> : <span><Swatch color={colors.holder.no_race} />No Senate race</span>}
         </>
       )}
       {lens === "flip" && (
         <>
-          <span><Swatch color={FLIP_COLORS.flip} hatch />Leader ≠ seat holder{counts ? ` · ${counts.flips}` : ""}</span>
-          <span><Swatch color={FLIP_COLORS.close} />Leader under {CLOSE_BELOW}¢{counts ? ` · ${counts.close}` : ""}</span>
-          <span><Swatch color={FLIP_COLORS.safe} />Leader {CLOSE_BELOW}¢ or more</span>
-          <span><Swatch color={FLIP_COLORS.unpriced} outline="#263241" />No market or no price</span>
+          <span><Swatch color={colors.flip.flip} hatch />Leader ≠ seat holder{counts ? ` · ${counts.flips}` : ""}</span>
+          <span><Swatch color={colors.flip.close} />Leader under {CLOSE_BELOW}¢{counts ? ` · ${counts.close}` : ""}</span>
+          <span><Swatch color={colors.flip.safe} />Leader {CLOSE_BELOW}¢ or more</span>
+          <span><Swatch color={colors.flip.unpriced} />No market or no price</span>
         </>
       )}
-      {house && <span><Swatch color="transparent" outline="var(--wr-accent)" />Dashed: redrawn for 2026, shapes are 2024 lines</span>}
+      {house && <span><Swatch color="transparent" outline="var(--wr-text)" />Dashed: redrawn for 2026, shapes are 2024 lines</span>}
       <span className="wr-legend-note">Kalshi prices, not forecasts</span>
     </div>
   );
@@ -236,13 +233,13 @@ export interface TheaterProps {
   onLayer: (layer: MapLayer) => void;
   layer: MapLayer;
   board: Board;
-  /** The race on the target card, or null. */
+  /** The selected race, or null. */
   target: string | null;
   /** The full-screen map: a taller frame and no closest-races column. */
   full?: boolean;
 }
 
-/** The Command map: the shared MapLibre ElectionMap, coloured by one of three lenses, with the target bracketed. */
+/** The shared MapLibre ElectionMap, coloured by one of the lenses, with the selected race framed. */
 export function Theater({ params, update, lens, onLens, onLayer, layer, board, target, full = false }: TheaterProps) {
   const house = layer === "districts";
   const [search, setSearch] = useSearchParams();
@@ -258,7 +255,8 @@ export function Theater({ params, update, lens, onLens, onLayer, layer, board, t
     return next;
   }, { replace: true }), [setSearch]);
   const view = house ? board.house : layer === "states" ? board.senate : null;
-  const [map, setMap] = useState<MapLibreMap | null>(null);
+  const colors = useMapColors();
+  const [map, setMap] = useTintedMap(colors.tokens);
   const frame = useRef<HTMLDivElement>(null);
   const bounds = useTargetBounds(params.state, params.district, layer);
 
@@ -272,7 +270,7 @@ export function Theater({ params, update, lens, onLens, onLayer, layer, board, t
     if (lens === "tariff") {
       if (layer !== "states") return null;
       const bins = tariffData ? new Map(tariffData.states.flatMap((row) => (row.score === null ? [] : [[row.state, `T${exposureBand(row.score)}`] as const]))) : null;
-      return { bins, colors: Object.fromEntries(EXPOSURE_COLORS.map((color, i) => [`T${i}`, color])), fallback: EXPOSURE_NO_DATA };
+      return { bins, colors: colors.exposure, fallback: colors.noFigure };
     }
     if (lens === "results") {
       if (layer === "counties") return null;
@@ -282,30 +280,33 @@ export function Theater({ params, update, lens, onLens, onLayer, layer, board, t
       const letter = (party: string | null) => (party === "D" || party === "R" ? party : party ? "I" : null);
       return {
         bins: resultsBoard || results.kind !== "loading" ? resultsBins(resultsBoard, office, codes) : null,
-        colors: RESULTS_COLORS, fallback: house ? RESULTS_COLORS.no_result : ODDS_STATUS_COLORS.no_race, redistricting: house,
+        colors: colors.results, fallback: house ? colors.results.no_result : colors.odds.no_race, redistricting: house,
         hatch: resultsFlips(resultsBoard, office, codes, (code) => letter(holderOf(code))),
       };
     }
-    if (lens === "census") return { bins: censusBins, colors: CENSUS_COLORS, fallback: CENSUS_NO_DATA };
-    if (lens === "past") return { bins: pastBins, colors: BIN_COLORS, fallback: STATUS_COLORS.not_reported };
+    if (lens === "census") return { bins: censusBins, colors: colors.census, fallback: colors.noFigure };
+    if (lens === "past") return { bins: pastBins, colors: colors.past, fallback: colors.past.not_reported };
     if (layer === "counties") return null;
-    if (lens === "holder") return holderOverlay(house ? "house" : "senate", board.holders);
-    if (lens === "flip") return flipOverlay(view);
-    return { bins: view?.bins ?? null, colors: ODDS_COLORS, fallback: ODDS_STATUS_COLORS.no_market, redistricting: true, hatch: view?.flips };
-  }, [layer, lens, house, board.holders, view, censusBins, pastBins, resultsBoard, results.kind, tariffData]);
+    if (lens === "holder") return holderOverlay(house ? "house" : "senate", board.holders, colors.holder);
+    if (lens === "flip") return flipOverlay(view, colors.flip);
+    return { bins: view?.bins ?? null, colors: colors.odds, fallback: colors.odds.no_market, redistricting: true, hatch: view?.flips };
+  }, [layer, lens, house, board.holders, view, censusBins, pastBins, resultsBoard, results.kind, tariffData, colors]);
 
   // Senate prices label each state; the small Northeast states are listed beside the map, as on the monitor.
   const senateLabels = useMemo(() => {
     if (layer !== "states" || lens !== "leader" || !view) return null;
-    const all = oddsLabels(view);
+    const all = oddsLabels(view).map((item) => {
+      const fill = colors.odds[view.races.get(item.code)!.bin];
+      return { ...item, fill, ink: colors.textOn(fill) };
+    });
     const labels: MapLabel[] = all.filter((item) => !CALLOUT_STATES.includes(item.code))
       .map((item) => ({ code: item.code, text: item.price ? `${item.code}\n${item.price.replace("%", "¢")}` : item.code, ink: item.ink }));
     const callouts: MapCallout[] = CALLOUT_STATES.flatMap((code) => {
       const item = all.find((label) => label.code === code);
-      return item ? [{ code, text: item.price.replace("%", "¢"), ink: item.ink, background: item.hatch ? `${HATCH_BACKGROUND}, ${item.color}` : item.color }] : [];
+      return item ? [{ code, text: item.price.replace("%", "¢"), ink: item.ink, background: item.hatch ? `${HATCH_BACKGROUND}, ${item.fill}` : item.fill }] : [];
     });
     return { labels, callouts };
-  }, [layer, lens, view]);
+  }, [layer, lens, view, colors]);
 
   const describe = useCallback((item: MapTarget) => {
     const isHouse = item.kind === "district";
@@ -347,19 +348,19 @@ export function Theater({ params, update, lens, onLens, onLayer, layer, board, t
   // MapLibre can report one last camera move while the page is torn down (its resize observer sees the container
   // go). By then the address belongs to the next page, and writing the camera would navigate back to this one.
   const onViewChange = useCallback((next: MapView) => {
-    if (window.location.pathname.replace(/\/+$/, "") === "/war-room") update({ view: next });
+    if (window.location.pathname === PATHS.home) update({ view: next });
   }, [update]);
 
   const closest = view && !full && (lens === "leader" || lens === "holder" || lens === "flip")
     ? [...view.races.values()].filter((race) => race.leader && race.bin !== "no_race").sort((a, b) => a.leader!.price - b.leader!.price || a.code.localeCompare(b.code)).slice(0, CLOSEST)
     : [];
-  const tag = lens === "tariff" ? "Theater // Tariff exposure · Census · BEA · BLS · EIA" : lens === "results"
-    ? `Theater // ${resultsBoard?.source.name ?? "Results"} count · ${house ? `House ${HOUSE_SEATS} seats` : `Senate ${SENATE_RACE_CODES.length} races`}${resultsBoard?.isTestData ? " · TEST DATA" : ""}`
+  const tag = lens === "tariff" ? "Tariff exposure · Census · BEA · BLS · EIA" : lens === "results"
+    ? `${resultsBoard?.source.name ?? "Results"} count · ${house ? `House ${HOUSE_SEATS} seats` : `Senate ${SENATE_RACE_CODES.length} races`}${resultsBoard?.isTestData ? " · Test data" : ""}`
     : lens === "census" || lens === "past"
-    ? `Theater // ${lens === "census" ? "Census ACS 5-year" : "MIT Election Lab"} · ${layer}`
+    ? `${lens === "census" ? "Census ACS 5-year" : "MIT Election Lab"} · ${layer}`
     : house
-    ? `Theater // U.S. House 2026 · ${HOUSE_SEATS} seats${view ? ` · ${view.priced} priced` : ""}`
-    : layer === "states" ? `Theater // U.S. Senate 2026 · ${SENATE_RACE_CODES.length} races` : "Theater // Counties";
+    ? `U.S. House 2026 · ${HOUSE_SEATS} seats${view ? ` · ${view.priced} priced` : ""}`
+    : layer === "states" ? `U.S. Senate 2026 · ${SENATE_RACE_CODES.length} races` : "Counties";
   const lensInfo = LENSES.find((item) => item.id === lens)!;
   const lensDisabled = (id: Lens) => (layer === "counties" && !COUNTY_LENSES.includes(id)) || (layer !== "states" && STATE_ONLY_LENSES.includes(id));
   const heading = lens === "census"
@@ -369,7 +370,6 @@ export function Theater({ params, update, lens, onLens, onLayer, layer, board, t
 
   return (
     <section id="theater" className="wr-panel wr-theater" data-full={full || undefined} aria-labelledby="wr-theater-title">
-      <Brackets />
       <div className="wr-theater-head">
         <div>
           <div className="wr-eyebrow">{tag}</div>
@@ -378,7 +378,7 @@ export function Theater({ params, update, lens, onLens, onLayer, layer, board, t
         <div className="wr-theater-controls">
           {lens === "census" && (
             <label className="wr-select">
-              <span className="wr-sr-only">Colour the map by</span>
+              <span className="wr-sr-only">Color the map by</span>
               <select value={censusMetric} onChange={(event) => setParam("cmetric", event.target.value === DEFAULT_CENSUS_METRIC ? null : event.target.value)}>
                 {[...new Set(CENSUS_METRICS.map((item) => item.group))].map((group) => (
                   <optgroup key={group} label={group}>
@@ -409,7 +409,7 @@ export function Theater({ params, update, lens, onLens, onLayer, layer, board, t
           <Suspense fallback={<div className="em-map-frame"><div className="em-map-loading" /></div>}>
             <ElectionMap
               layer={layer}
-              theme={MAP_THEME}
+              theme={colors.theme}
               overlay={overlay}
               labels={senateLabels?.labels ?? null}
               callouts={params.state ? null : senateLabels?.callouts ?? null}
@@ -427,22 +427,22 @@ export function Theater({ params, update, lens, onLens, onLayer, layer, board, t
               onMap={setMap}
             />
           </Suspense>
-          {target && <TargetBrackets map={map} bounds={bounds} label={raceLabel(target)} frame={frame} />}
+          {target && <TargetFrame map={map} bounds={bounds} label={raceLabel(target)} frame={frame} />}
           <div className="wr-map-layers wr-seg" role="group" aria-label="Map layer">
             {LAYERS.map((item) => <button key={item.id} type="button" aria-pressed={item.id === layer} onClick={() => onLayer(item.id)}>{item.label}</button>)}
           </div>
         </div>
         {closest.length > 0 && (
           <div className="wr-closest" role="group" aria-label={`Closest ${house ? "House" : "Senate"} races`}>
-            <div className="wr-closest-head">Closest</div>
+            <div className="wr-closest-head">Closest by price</div>
             {closest.map((race) => {
               const code = house ? race.code : `${race.code}-SEN`;
               const selected = house ? params.state === race.code.slice(0, 2) && params.district === race.code.slice(3) : params.state === race.code;
               return (
                 <button key={race.code} type="button" aria-pressed={selected}
-                  aria-label={`${raceLabel(code)}: ${race.leader!.market.outcome} leads at ${cents(race.leader!.price)}. Target it`}
+                  aria-label={`${raceLabel(code)}: ${race.leader!.market.outcome} leads at ${cents(race.leader!.price)}. Select it`}
                   onClick={() => (house ? update({ state: race.code.slice(0, 2), district: race.code.slice(3), districts: [], counties: [], contest: null }) : selectState(race.code))}>
-                  <Swatch color={ODDS_COLORS[race.bin] ?? ODDS_STATUS_COLORS.no_market} hatch={race.flip} />
+                  <Swatch color={colors.odds[race.bin] ?? colors.odds.no_market} hatch={race.flip} />
                   <strong>{raceLabel(code)}</strong>
                   <span>{race.leader!.party === "O" ? "I" : race.leader!.party} {cents(race.leader!.price)}</span>
                 </button>
@@ -452,12 +452,12 @@ export function Theater({ params, update, lens, onLens, onLayer, layer, board, t
         )}
       </div>
 
-      <Legend lens={lens} layer={layer} view={view} house={house} results={{ board: resultsBoard, kind: results.kind }} tariff={{ data: tariffData, loading: tariff.isLoading }}
+      <Legend colors={colors} lens={lens} layer={layer} view={view} house={house} results={{ board: resultsBoard, kind: results.kind }} tariff={{ data: tariffData, loading: tariff.isLoading }}
         census={{ view: census.view, metric: censusMetric, loading: census.isLoading, error: census.error }}
         past={{ year: past.year, loading: past.loading, error: past.error, linesMatch: past.houseLinesMatch }} />
       <div className="wr-theater-foot">
-        <span>Layer: {layer} · Src {lens === "tariff" ? "Census · BEA · BLS via FRED · EIA" : lens === "results" ? `${resultsBoard?.source.name ?? "results feed"}${resultsBoard ? ` · as of ${formatEtTime(resultsBoard.updatedAt)} ET` : ""}` : lens === "census" ? "Census ACS" : lens === "past" ? "MIT Election Lab" : `Kalshi ${board.status === "live" ? "live" : board.status}${view?.priceType ? ` · ${view.priceType}` : ""}`}</span>
-        <span>Sel: {target ? raceLabel(target) : params.state ?? "none"} · Last tick {lastTick ? `${etClock(Date.parse(lastTick))} ET` : "—"}</span>
+        <span>Layer: {layer} · Source: {lens === "tariff" ? "Census · BEA · BLS via FRED · EIA" : lens === "results" ? `${resultsBoard?.source.name ?? "results feed"}${resultsBoard ? ` · as of ${dateTimeEt(resultsBoard.updatedAt)}` : ""}` : lens === "census" ? "Census ACS" : lens === "past" ? "MIT Election Lab" : `Kalshi ${board.status === "live" ? "live" : board.status}${view?.priceType ? ` · ${view.priceType}` : ""}`}</span>
+        <span>Selected: {target ? raceLabel(target) : params.state ?? "none"} · Last price change {lastTick ? `${etClock(Date.parse(lastTick))} ET` : "—"}</span>
       </div>
     </section>
   );

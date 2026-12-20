@@ -3,7 +3,8 @@ import { historyByTicker, useMarketHistory } from "@/features/election-monitor/m
 import { SENATE_RACES_2026 } from "@/features/simulator/midterms/races2026";
 import { Icon } from "../icons";
 import { Panel } from "../panels/Panel";
-import { partyColor, partyLetter } from "../party";
+import { PartyText } from "../PartyText";
+import { partyLetter } from "../party";
 import { WATCH_DAYS } from "../queries";
 import { raceLabel, raceState } from "../raceCodes";
 import { cents } from "../seatTally";
@@ -47,14 +48,14 @@ export function WatchlistPanel({ watch, board, onPick }: { watch: Watchlist; boa
             ? `House · ${race?.holder ? `${race.holder.vacant ? "vacant, " : ""}${partyLetter(race.holder.party)}-held` : "holder loading"}`
             : `${senate?.special ? "Special" : senate?.open ? "Open" : "Incumbent"} · ${senate?.holder}-held`;
           const move = leader ? changeOver(byTicker.get(leader.market.ticker)?.points ?? [], 24) : null;
-          const price = leader ? `${partyLetter(leader.party)} ${cents(leader.price)}` : board.marketCount === null ? "…" : race?.markets.length ? "NO PRICE" : "NO MKT";
+          const price = leader ? <PartyText party={leader.party ?? "O"}>{partyLetter(leader.party)} {cents(leader.price)}</PartyText> : board.marketCount === null ? "…" : race?.markets.length ? "No price" : "No market";
           return (
             <li key={code}>
               <button type="button" className="wr-watch-row" onClick={() => onPick(code)}
                 aria-label={`${raceLabel(code)}, ${desc}, ${leader ? `${leader.market.outcome} leads at ${cents(leader.price)}` : "no price"}. Show on the map`}>
                 <strong>{raceLabel(code)}</strong>
                 <span className="wr-watch-desc">{desc}</span>
-                <span style={{ color: leader ? partyColor(leader.party) : undefined }}>{price}</span>
+                <span>{price}</span>
                 <span className="wr-watch-move">{move === null ? "—" : signedPoints(move)}</span>
               </button>
               <button type="button" className="wr-watch-remove" aria-label={`Remove ${raceLabel(code)} from the watchlist`} onClick={() => watch.toggle(code)}>

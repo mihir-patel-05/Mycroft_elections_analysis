@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { PATHS } from "@/features/whitehall/paths";
 import { liveResultsEnabled } from "@/lib/featureFlags";
 import { ChamberControl } from "../command/ChamberControl";
 import { useWarRoomFlags } from "../flags";
@@ -37,7 +38,7 @@ function useFullscreen(target: RefObject<HTMLElement | null>) {
 
 /**
  * Wall mode: the night's panels as a grid of tiles for a TV or a second screen. The viewer picks the tiles, their
- * order and the number of columns; the layout is kept in this browser. Full screen hides the War Room's chrome.
+ * order and the number of columns; the layout is kept in this browser. Full screen hides the app bar and tabs.
  */
 export function WallScreen() {
   const { search } = useLocation();
@@ -87,8 +88,7 @@ export function WallScreen() {
     <div ref={wall} className="wr-wall" data-fullscreen={fullscreen.on || undefined}>
       <div className="wr-head wr-wall-head">
         <div>
-          <div className="wr-eyebrow">OPS // Wall // Nov 3</div>
-          <h1 className="wr-page-title">Wall</h1>
+          <h1 className="wr-page-title">Election night wall</h1>
         </div>
         <div className="wr-head-actions">
           {liveBoard && <Badge tone={liveBoard.isTestData ? "mock" : "live"}>{liveBoard.isTestData ? "Test data · not results" : `Results · ${liveBoard.source.name}`}</Badge>}
@@ -100,7 +100,7 @@ export function WallScreen() {
           </div>
           <button type="button" className="wr-btn" aria-pressed={editing} onClick={() => setEditing(!editing)}>{editing ? "Done" : "Edit tiles"}</button>
           {fullscreen.supported && <button type="button" className="wr-btn" onClick={fullscreen.toggle}>{fullscreen.on ? "Exit full screen" : "Full screen"}</button>}
-          {!fullscreen.on && <Link className="wr-btn" to={{ pathname: "/war-room/night", search }}>Night screen</Link>}
+          {!fullscreen.on && <Link className="wr-btn" to={{ pathname: PATHS.night, search }}>Election night</Link>}
         </div>
       </div>
 

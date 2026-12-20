@@ -6,6 +6,7 @@ import type { MonitorCandidate } from "@/features/election-monitor/types";
 import type { KalshiMarket } from "@/features/election-monitor/useKalshiLive";
 import { Panel, StatusLine } from "../panels/Panel";
 import { partyColor } from "../party";
+import { PartyText } from "../PartyText";
 import { cents } from "../seatTally";
 import { changeOver, moveArrow, signedPoints } from "../trace";
 import { money, type pickCandidates } from "./dossier";
@@ -31,7 +32,7 @@ function Card({ candidate, side, market, byTicker, spending }: {
   if (!candidate) {
     return (
       <div className="wr-cand" style={{ borderTopColor: color }}>
-        <div className="wr-cand-party" style={{ color }}>{label}</div>
+        <div className="wr-cand-party"><PartyText party={side}>{label}</PartyText></div>
         <p className="wr-off-copy">No {label.toLowerCase()} on file for this race.</p>
       </div>
     );
@@ -43,15 +44,15 @@ function Card({ candidate, side, market, byTicker, spending }: {
   return (
     <div className="wr-cand" style={{ borderTopColor: color }}>
       <div className="wr-cand-top">
-        <span className="wr-cand-mono" style={{ color, borderColor: color, background: side === "D" ? "var(--wr-dem-soft)" : "var(--wr-rep-soft)" }} aria-hidden="true">{initials(candidate.name)}</span>
+        <span className="wr-cand-mono" style={{ borderColor: color, background: side === "D" ? "var(--wr-dem-soft)" : "var(--wr-rep-soft)" }} aria-hidden="true">{initials(candidate.name)}</span>
         <div className="wr-cand-who">
-          <div className="wr-cand-party" style={{ color }}>{label} · {candidate.ballotStatus === "UNCONFIRMED" ? "Ballot unconfirmed" : "On ballot"}</div>
+          <div className="wr-cand-party"><PartyText party={side}>{label} · {candidate.ballotStatus === "UNCONFIRMED" ? "Ballot unconfirmed" : "On ballot"}</PartyText></div>
           <h3 className="wr-cand-name">{candidate.name}</h3>
           <div className="wr-cand-note">{[candidate.isIncumbent ? "Incumbent" : null, candidate.fundingThrough ? `FEC through ${formatShortDate(candidate.fundingThrough)}` : "No FEC report on file"].filter(Boolean).join(" · ")}</div>
         </div>
         <div className="wr-cand-price">
-          <strong style={{ color }}>{market?.pricePercent != null ? cents(market.pricePercent) : "—"}</strong>
-          <span>{move === null ? "Kalshi" : `${moveArrow(move)} ${signedPoints(move)} / 24H`.trim()}</span>
+          <strong>{market?.pricePercent != null ? cents(market.pricePercent) : "—"}</strong>
+          <span>{move === null ? "Kalshi market price" : `${moveArrow(move)} ${signedPoints(move)} in 24 hours`.trim()}</span>
         </div>
       </div>
       <dl className="wr-cand-figs">

@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { buildOddsView, houseHolders, type SeatHoldersFile } from "@/features/election-monitor/oddsMap";
 import type { KalshiMarket } from "@/features/election-monitor/useKalshiLive";
-import { FLIP_COLORS, flipBin, flipCounts, flipOverlay, HOLDER_COLORS, holderOverlay, houseHolderBins, senateHolderBins } from "./holderOverlay";
+import { flipBin, flipCounts, flipOverlay, holderOverlay, houseHolderBins, senateHolderBins } from "./holderOverlay";
+
+/** The bins only need naming here; their colours are tested in mapColors.test.ts. */
+const colors = { holder: Object.fromEntries(["D", "D-open", "R", "R-open", "O", "O-open", "unknown", "no_race"].map((bin) => [bin, "#000000"])), flip: Object.fromEntries(["flip", "close", "safe", "unpriced", "no_race"].map((bin) => [bin, "#000000"])) };
 
 const market = (race: string, party: KalshiMarket["party"], pricePercent: number | null): KalshiMarket => ({
   ticker: `${race}-${party ?? "I"}`,
@@ -66,12 +69,12 @@ describe("seat holder overlay", () => {
   it("marks a seat missing from the holders file as unknown, and waits for the file", () => {
     expect(houseHolderBins(holders)!.get("OH-09")).toBe("unknown");
     expect(houseHolderBins(null)).toBe(null);
-    expect(holderOverlay("house", null).bins).toBe(null);
+    expect(holderOverlay("house", null, colors.holder).bins).toBe(null);
   });
 
   it("has a colour for every bin and keeps the 2026 redistricting outline", () => {
-    const overlay = holderOverlay("senate", null);
-    for (const bin of overlay.bins!.values()) expect(HOLDER_COLORS[bin]).toBeDefined();
+    const overlay = holderOverlay("senate", null, colors.holder);
+    for (const bin of overlay.bins!.values()) expect(colors.holder[bin]).toBeDefined();
     expect(overlay.redistricting).toBe(true);
   });
 });
@@ -83,7 +86,7 @@ describe("flip watch overlay", () => {
     expect(flipBin(senate.races.get("NC")!)).toBe("flip");
     expect(flipBin(senate.races.get("GA")!)).toBe("close");
     expect(flipBin(senate.races.get("TX")!)).toBe("safe");
-    const overlay = flipOverlay(senate);
+    const overlay = flipOverlay(senate, colors.flip);
     expect(overlay.hatch).toEqual(new Set(["NC"]));
     expect(overlay.bins!.get("NC")).toBe("flip");
   });
@@ -109,8 +112,8 @@ describe("flip watch overlay", () => {
   });
 
   it("shows outlines only while the view loads, and has a colour for every bin", () => {
-    expect(flipOverlay(null).bins).toBe(null);
-    for (const bin of flipOverlay(senate).bins!.values()) expect(FLIP_COLORS[bin]).toBeDefined();
+    expect(flipOverlay(null, colors.flip).bins).toBe(null);
+    for (const bin of flipOverlay(senate, colors.flip).bins!.values()) expect(colors.flip[bin]).toBeDefined();
     expect(flipCounts(senate)).toEqual({ flips: 1, close: 1 });
   });
 });

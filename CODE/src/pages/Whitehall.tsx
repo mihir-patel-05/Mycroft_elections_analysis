@@ -1,43 +1,27 @@
-import { lazy, Suspense, useLayoutEffect } from "react";
-import { Route, Routes } from "react-router-dom";
-import { useTheme } from "@/features/whitehall/theme";
-import "@/features/whitehall/whitehall.css";
+import { useEffect } from "react";
+import { matchPath, Outlet, useLocation } from "react-router-dom";
+import { WHITEHALL_ROUTES } from "@/features/whitehall/shell/routes";
+import { Shell } from "@/features/whitehall/shell/Shell";
 
-const ReplayScreen = lazy(() => import("@/features/whitehall/screens/ReplayScreen"));
-const CompareScreen = lazy(() => import("@/features/whitehall/screens/CompareScreen"));
-const PlaceScreen = lazy(() => import("@/features/whitehall/screens/PlaceScreen"));
-const ScorecardScreen = lazy(() => import("@/features/whitehall/screens/ScorecardScreen"));
-const RaceScreen = lazy(() => import("@/features/whitehall/screens/RaceScreen"));
-const MapScreen = lazy(() => import("@/features/whitehall/screens/MapScreen"));
+/** "Replay · Whitehall", from the route list. The site's own title comes back when someone leaves for an older page. */
+function usePageTitle() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    const before = document.title;
+    return () => { document.title = before; };
+  }, []);
+  useEffect(() => {
+    for (const { path, title } of WHITEHALL_ROUTES) {
+      const match = matchPath(path, pathname);
+      if (!match) continue;
+      document.title = `${typeof title === "string" ? title : title(match.params)} · Whitehall`;
+      return;
+    }
+  }, [pathname]);
+}
 
-/** Whitehall's screens. Lazy-loaded and only routed when VITE_FEATURE_WAR_ROOM is "true". */
+/** Whitehall: one frame around every screen (shell/routes.tsx). Only routed when VITE_FEATURE_WAR_ROOM is "true". */
 export default function Whitehall() {
-  const theme = useTheme();
-  useLayoutEffect(() => {
-    const root = document.documentElement;
-    root.dataset.skin = "whitehall";
-    root.dataset.theme = theme;
-    return () => {
-      delete root.dataset.skin;
-      delete root.dataset.theme;
-    };
-  }, [theme]);
-  return (
-    <div className="wh" style={{ minHeight: "100vh" }}>
-      <main className="wrap">
-        <Suspense fallback={<p className="nodata" role="status">Loading screen…</p>}>
-          <Routes>
-            <Route path="/map" element={<MapScreen />} />
-            <Route path="/replay" element={<ReplayScreen />} />
-            <Route path="/compare" element={<CompareScreen />} />
-            <Route path="/places" element={<PlaceScreen />} />
-            <Route path="/places/:id" element={<PlaceScreen />} />
-            <Route path="/scorecard" element={<ScorecardScreen />} />
-            <Route path="/races" element={<RaceScreen />} />
-            <Route path="/races/:code" element={<RaceScreen />} />
-          </Routes>
-        </Suspense>
-      </main>
-    </div>
-  );
+  usePageTitle();
+  return <Shell><Outlet /></Shell>;
 }

@@ -11,7 +11,7 @@ function pngSize(path: string) {
   return `${bytes.readUInt32BE(16)}x${bytes.readUInt32BE(20)}`;
 }
 
-describe("the War Room app manifest", () => {
+describe("the Whitehall app manifest", () => {
   it("has what browsers need to offer an install", () => {
     expect(manifest.name).toBeTruthy();
     expect(manifest.short_name.length).toBeLessThanOrEqual(12);
@@ -20,8 +20,10 @@ describe("the War Room app manifest", () => {
     expect(sizes).toEqual(expect.arrayContaining(["192x192", "512x512"]));
   });
 
-  it("opens on the War Room, and keeps its own pages and shortcuts in its scope", () => {
-    expect(manifest.start_url).toBe("/war-room");
+  it("opens on Whitehall's home, with its shortcuts in its scope, and is still the app people installed", () => {
+    expect(manifest.start_url).toBe("/");
+    // The id is how a browser matches an installed app; a new one would leave the old install behind.
+    expect(manifest.id).toBe("/war-room");
     for (const url of [manifest.start_url, ...manifest.shortcuts.map((shortcut) => shortcut.url)]) {
       expect(url.startsWith(manifest.scope)).toBe(true);
     }

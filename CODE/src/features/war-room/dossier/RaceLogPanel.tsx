@@ -1,4 +1,4 @@
-import { etDate, etHourMinute } from "../countdown";
+import { etDate, etHourMinute } from "../clock";
 import { Panel, StatusLine } from "../panels/Panel";
 import type { LogEntry } from "./dossier";
 

@@ -1,6 +1,8 @@
-import { formatEtTime, numberFormat } from "@/features/election-monitor/constants";
+import { dateTimeEt } from "@/features/whitehall/format";
+import { numberFormat } from "@/features/election-monitor/constants";
 import { liveResultsEnabled } from "@/lib/featureFlags";
 import { Badge, Panel, StatusLine } from "../panels/Panel";
+import { PartyText } from "../PartyText";
 import { partyColor, partyLetter } from "../party";
 import { raceState } from "../raceCodes";
 import { FINAL_STATUS_SHORT, isUncountedUnopposed, leaderOf, progressLabel, type LiveRace } from "./liveResults";
@@ -20,7 +22,7 @@ function CallLine({ race }: { race: LiveRace }) {
   if (call && winner) {
     return (
       <p className="wr-results-call">
-        <Badge tone="live">Called</Badge> <strong style={{ color: partyColor(winner.party) }}>{winner.name}</strong> ({winner.partyName ?? "no party"}) · {call.calledBy}, {formatEtTime(call.calledAt)} ET{call.calledAtIsSourceTime ? "" : " (first seen)"}
+        <Badge tone="live">Called</Badge> <strong><PartyText party={winner.party}>{winner.name}</PartyText></strong> ({winner.partyName ?? "no party"}) · {call.calledBy}, {dateTimeEt(call.calledAt)}{call.calledAtIsSourceTime ? "" : " (first seen)"}
       </p>
     );
   }
@@ -36,11 +38,11 @@ function CallLine({ race }: { race: LiveRace }) {
     return (
       <p className="wr-results-call">
         <Badge>Not called</Badge> {leader.name} leads with {pct.format(leader.pct)}%, under 50% so far.
-        {retracted && <> <Badge tone="accent">Call retracted</Badge> {retracted.calledBy} withdrew its call for {retracted.name} ({formatEtTime(new Date(retracted.noticedAt).toISOString())} ET, first seen).</>}
+        {retracted && <> <Badge tone="accent">Call retracted</Badge> {retracted.calledBy} withdrew its call for {retracted.name} ({dateTimeEt(retracted.noticedAt)}, first seen).</>}
       </p>
     );
   }
-  return <p className="wr-results-call">{retracted && <><Badge tone="accent">Call retracted</Badge> {retracted.calledBy} withdrew its call for {retracted.name} ({formatEtTime(new Date(retracted.noticedAt).toISOString())} ET, first seen). </>}{leader ? <><Badge>Not called</Badge> {leader.name} leads in the count so far</> : <><Badge tone="off">No votes yet</Badge> No votes counted</>}</p>;
+  return <p className="wr-results-call">{retracted && <><Badge tone="accent">Call retracted</Badge> {retracted.calledBy} withdrew its call for {retracted.name} ({dateTimeEt(retracted.noticedAt)}, first seen). </>}{leader ? <><Badge>Not called</Badge> {leader.name} leads in the count so far</> : <><Badge tone="off">No votes yet</Badge> No votes counted</>}</p>;
 }
 
 const dateFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
@@ -75,7 +77,7 @@ function FinalStatusLine({ race }: { race: LiveRace }) {
               const candidate = names.get(result.candidateId);
               return (
                 <li key={result.candidacyId}>
-                  <span><strong style={{ color: partyColor(candidate?.party ?? null) }}>{candidate?.name ?? "Candidate"}</strong>{result.isWinner ? <> <Badge tone="live">Winner</Badge></> : null}</span>
+                  <span><strong><PartyText party={candidate?.party}>{candidate?.name ?? "Candidate"}</PartyText></strong>{result.isWinner ? <> <Badge tone="live">Winner</Badge></> : null}</span>
                   <span className="wr-num">{numberFormat.format(result.votes)}</span>
                 </li>
               );
@@ -148,7 +150,7 @@ export function RaceResultsPanel({ code, id }: { code: string; id?: string }) {
       <ul className="wr-results-cands">
         {race.candidates.map((candidate) => (
           <li key={candidate.id}>
-            <span><strong style={{ color: partyColor(candidate.party) }}>{candidate.name}</strong> <span className="wr-dim">{candidate.partyName ?? "No party"}{candidate.isIncumbent ? " · incumbent" : ""}</span></span>
+            <span><strong><PartyText party={candidate.party}>{candidate.name}</PartyText></strong> <span className="wr-dim">{candidate.partyName ?? "No party"}{candidate.isIncumbent ? " · incumbent" : ""}</span></span>
             <span className="wr-num">{isUncountedUnopposed(race) ? "Unopposed · no votes printed" : `${numberFormat.format(candidate.votes)} · ${pct.format(candidate.pct)}%`}</span>
             <span className="wr-votebar" aria-hidden="true"><span style={{ width: `${(candidate.pct / max) * 100}%`, background: partyColor(candidate.party) }} /></span>
           </li>
@@ -158,7 +160,7 @@ export function RaceResultsPanel({ code, id }: { code: string; id?: string }) {
         {!race.finalStatus && <span>{progressLabel(race)}</span>}
         {!isUncountedUnopposed(race) && <span>{numberFormat.format(race.totalVotes)} votes</span>}
         {race.marginPts !== null && <span>Margin {pct.format(race.marginPts)} pts</span>}
-        <span>As of {formatEtTime(race.updatedAt)} ET</span>
+        <span>As of {dateTimeEt(race.updatedAt)}</span>
       </p>
       {counties.length > 0 && (
         <details className="wr-results-counties-wrap" open={counties.length <= 12}>
@@ -173,7 +175,7 @@ export function RaceResultsPanel({ code, id }: { code: string; id?: string }) {
                   return (
                     <tr key={county.fips ?? county.name}>
                       <td>{county.name}</td>
-                      <td style={{ color: leader ? partyColor(leader.party) : undefined }}>{leader ? `${partyLetter(leader.party)} ${leader.name.split(/\s+/).pop()} ${pct.format(top.pct)}%` : "—"}</td>
+                      <td>{leader ? <PartyText party={leader.party}>{partyLetter(leader.party)} {leader.name.split(/\s+/).pop()} {pct.format(top.pct)}%</PartyText> : "—"}</td>
                       <td className="wr-num">{county.pctCounted === null ? "—" : `~${Math.round(county.pctCounted)}%`}</td>
                       <td className="wr-num">{numberFormat.format(county.totalVotes)}</td>
                     </tr>

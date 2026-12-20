@@ -4,35 +4,14 @@ import type { OddsOffice, OddsRace, OddsView, SeatHolder } from "@/features/elec
 import { HOUSE_DISTRICT_CODES, SENATE_RACES_2026 } from "@/features/simulator/midterms/races2026";
 
 /**
- * The War Room's two extra map modes, as overlays in the same shape the odds and past-results modes use:
+ * The map's two extra modes, as overlays in the same shape the odds and past-results modes use:
  *
  * - Seat holder: who holds each seat on the 2026 ballot today. An open Senate seat (the incumbent is not running)
  *   or a vacant House seat is drawn dimmer, in its last holder's colour.
  * - Flip watch: races whose Kalshi leader is from a different party than the holder (hatched), and races whose
  *   leader is under 75¢. A redistricted House seat is never a flip, because its holder represents different lines;
  *   that is the odds map's rule too.
- *
- * Colours are solid, for MapLibre, and differ in lightness as well as hue.
  */
-
-export const HOLDER_COLORS: Record<string, string> = {
-  D: "#3a6ba1",
-  "D-open": "#254364",
-  R: "#953935",
-  "R-open": "#592626",
-  O: "#5b4d99",
-  "O-open": "#3a3263",
-  unknown: "#2b333d",
-  no_race: "#11161d",
-};
-
-export const FLIP_COLORS: Record<string, string> = {
-  flip: "#ffb020",
-  close: "#6b5220",
-  safe: "#1f2a36",
-  unpriced: "#161c24",
-  no_race: "#0f1318",
-};
 
 /** Under this price (in cents, the same as percent) a leader counts as close on the flip-watch map. */
 export const CLOSE_BELOW = 75;
@@ -59,11 +38,11 @@ export function houseHolderBins(holders: Map<string, SeatHolder> | null): Map<st
   }));
 }
 
-export function holderOverlay(office: OddsOffice, holders: Map<string, SeatHolder> | null): MapOverlay {
+export function holderOverlay(office: OddsOffice, holders: Map<string, SeatHolder> | null, colors: Record<string, string>): MapOverlay {
   return {
     bins: office === "senate" ? senateHolderBins() : houseHolderBins(holders),
-    colors: HOLDER_COLORS,
-    fallback: HOLDER_COLORS.no_race,
+    colors,
+    fallback: colors.no_race,
     redistricting: true,
   };
 }
@@ -77,11 +56,11 @@ export function flipBin(race: OddsRace): string {
 }
 
 /** The flip-watch map for one chamber's odds view; null while the view is loading. */
-export function flipOverlay(view: OddsView | null): MapOverlay {
+export function flipOverlay(view: OddsView | null, colors: Record<string, string>): MapOverlay {
   return {
     bins: view ? new Map([...view.races.values()].map((race) => [race.code, flipBin(race)])) : null,
-    colors: FLIP_COLORS,
-    fallback: FLIP_COLORS.no_race,
+    colors,
+    fallback: colors.no_race,
     redistricting: true,
     hatch: view?.flips,
   };

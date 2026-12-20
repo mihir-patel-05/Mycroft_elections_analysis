@@ -1,6 +1,7 @@
 import { decisiveRace, presidentResult, raceResult, usePastYear, type AreaResult, type HouseYear, type PresidentYear, type SenateYear } from "@/features/election-monitor/pastResults";
 import { isRedistricted } from "@/features/election-monitor/map/redistricting";
 import { pastResultsEnabled } from "@/lib/featureFlags";
+import { PartyText } from "../PartyText";
 import { Panel, StatusLine } from "../panels/Panel";
 import { partyColor } from "../party";
 import { raceDistrict, raceState } from "../raceCodes";
@@ -38,7 +39,7 @@ export function TerrainPanel({ id, code }: { id: string; code: string }) {
   const s20 = usePastYear<SenateYear>("senate", house ? null : 2020);
   const s18 = usePastYear<SenateYear>("senate", house ? null : 2018);
   const h24 = usePastYear<HouseYear>("house", house ? 2024 : null);
-  if (!pastResultsEnabled) return <Panel id={id} title="Terrain · past margins"><StatusLine>Past results are switched off</StatusLine></Panel>;
+  if (!pastResultsEnabled) return <Panel id={id} title="Past margins"><StatusLine>Past results are switched off</StatusLine></Panel>;
 
   const president = (query: typeof p24, year: number) => ({
     label: `${year} Pres${house ? " · state" : ""}`,
@@ -59,7 +60,7 @@ export function TerrainPanel({ id, code }: { id: string; code: string }) {
   const failed = [p24, p20, s24, s22, s20, s18, h24].some((query) => query.isError);
 
   return (
-    <Panel id={id} title="Terrain · past margins" meta="MIT Election Lab" footnote={`Scale ±${SCALE} pts · shares of all votes cast${failed ? " · some years failed to load" : ""}`}>
+    <Panel id={id} title="Past margins" meta="MIT Election Lab" footnote={`Scale ±${SCALE} pts · shares of all votes cast${failed ? " · some years failed to load" : ""}`}>
       <div className="wr-margin-axis" aria-hidden="true"><span>◀ D</span><span>Even</span><span>R ▶</span></div>
       <dl className="wr-margins">
         {rows.map((row) => {
@@ -69,7 +70,7 @@ export function TerrainPanel({ id, code }: { id: string; code: string }) {
             <div key={row.label}>
               <dt>{row.label}</dt>
               <dd>{row.result ? <Bar result={row.result} /> : <span className="wr-margin-bar" aria-hidden="true"><span className="wr-margin-mid" /></span>}</dd>
-              <dd style={{ color: margin === null ? undefined : partyColor(margin > 0 ? "D" : "R") }}>{text}</dd>
+              <dd>{margin === null || margin === 0 ? text : <PartyText party={margin > 0 ? "D" : "R"}>{text}</PartyText>}</dd>
             </div>
           );
         })}

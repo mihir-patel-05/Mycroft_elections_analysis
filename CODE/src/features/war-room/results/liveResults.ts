@@ -1,4 +1,3 @@
-import { ODDS_COLORS, ODDS_STATUS_COLORS } from "@/features/election-monitor/oddsMap";
 import { HOUSE_DISTRICT_CODES, SENATE_RACE_CODES } from "@/features/simulator/midterms/races2026";
 import { raceState, STATE_NAMES } from "../raceCodes";
 import type {
@@ -288,15 +287,6 @@ export function resultsFlips(board: LiveBoard | null, office: "senate" | "house"
   }
   return flips;
 }
-
-/** The odds map's ramps, deepest for a call, so the two maps read alike. */
-export const RESULTS_COLORS: Record<ResultsBin, string> = {
-  ...(Object.fromEntries((["D", "R", "O"] as const).flatMap((party) => [
-    [`${party}-call`, ODDS_COLORS[`${party}3`]], [`${party}2`, ODDS_COLORS[`${party}2`]], [`${party}1`, ODDS_COLORS[`${party}1`]], [`${party}0`, ODDS_COLORS[`${party}0`]],
-  ])) as Record<Exclude<ResultsBin, "no_votes" | "no_result">, string>),
-  no_votes: ODDS_STATUS_COLORS.no_price,
-  no_result: ODDS_STATUS_COLORS.no_market,
-};
 
 /** Every 2026 race code, by chamber. */
 export const SENATE_CODES = SENATE_RACE_CODES.map((state) => `${state}-SEN`);

@@ -98,7 +98,8 @@
   -webkit-font-smoothing: antialiased;
 }
 .wh *, .wh *::before, .wh *::after { box-sizing: border-box; }
-.wh button, .wh input, .wh select, .wh textarea { font: inherit; color: inherit; }
+/* :where() keeps these as weak as element styles, so any class can restyle a control or a link. */
+:where(.wh) :is(button, input, select, textarea) { font: inherit; color: inherit; }
 .wh :focus-visible { outline: 2px solid var(--mark); outline-offset: 1px; box-shadow: 0 0 0 1px var(--ink); }
 
 /* layout */
@@ -132,8 +133,8 @@
 .wh .hairtop { border-top: 1px solid var(--hair); padding-top: 10px; }
 
 /* links and buttons */
-.wh a, .wh .lnk { color: var(--ink); text-decoration: underline; text-decoration-color: var(--ink-3); text-decoration-thickness: 1px; text-underline-offset: 2px; background: none; border: 0; padding: 0; cursor: pointer; font-weight: 600; text-align: left; }
-.wh a:hover, .wh .lnk:hover { background: var(--mark); color: var(--mark-ink); }
+.wh .lnk, :where(.wh) a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--ink-3); text-decoration-thickness: 1px; text-underline-offset: 2px; background: none; border: 0; padding: 0; cursor: pointer; font-weight: 600; text-align: left; }
+.wh .lnk:hover, :where(.wh) a:hover { background: var(--mark); color: var(--mark-ink); }
 .wh .btn { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 10px; border: 1px solid var(--ink-3); border-radius: 3px; background: var(--paper); color: var(--ink); font-weight: 600; font-size: 12.5px; cursor: pointer; text-decoration: none; white-space: nowrap; }
 .wh .btn:hover { background: var(--paper-2); border-color: var(--ink); }
 .wh .btn.solid { background: var(--ink); color: var(--paper); border-color: var(--ink); }
@@ -295,7 +296,7 @@
 .wh .band > div { display: flex; flex-wrap: wrap; gap: 2px 12px; justify-content: space-between; align-items: center; min-height: 22px; padding-block: 2px; font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .wh .band span.t { background: var(--paper); padding: 0 6px; border: 1px solid var(--ink); border-radius: 2px; }
 .wh .appbar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding-block: 8px; border-bottom: 1px solid var(--hair); }
-.wh .brand { display: flex; align-items: center; gap: 8px; background: none; border: 0; padding: 0; cursor: pointer; color: var(--ink); font-weight: 700; font-size: 14px; letter-spacing: -.01em; }
+.wh .brand, .wh .brand:hover { display: flex; align-items: center; gap: 8px; background: none; color: var(--ink); text-decoration: none; font-weight: 700; font-size: 14px; letter-spacing: -.01em; }
 .wh .brand .glyph { width: 20px; height: 20px; background: var(--ink); display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 4px; border-radius: 3px; }
 .wh .brand .glyph i { background: var(--paper); }
 .wh .brand .glyph i:nth-child(2) { background: var(--mark); }
@@ -305,19 +306,44 @@
 .wh .search input::placeholder { color: var(--ink-3); }
 .wh .search svg { position: absolute; left: 9px; top: 8px; color: var(--ink-3); }
 .wh .results { position: absolute; left: 0; right: 0; top: 34px; z-index: 20; background: var(--paper); border: 1px solid var(--ink); border-radius: 3px; box-shadow: 0 6px 18px rgba(0, 0, 0, .18); list-style: none; margin: 0; padding: 4px; }
-.wh .results button { display: flex; justify-content: space-between; gap: 12px; width: 100%; min-height: 30px; align-items: center; padding: 0 8px; background: none; border: 0; border-radius: 2px; cursor: pointer; font-size: 12.5px; text-align: left; }
-.wh .results button:hover { background: var(--mark); color: var(--mark-ink); }
+.wh .results[hidden] { display: none; }
+.wh p.results { padding: 8px 10px; }
+.wh .results li { display: flex; justify-content: space-between; gap: 12px; min-height: 30px; align-items: center; padding: 0 8px; border-radius: 2px; font-size: 12.5px; }
+.wh .results [role="option"] { cursor: pointer; }
+.wh .results [aria-selected="true"], .wh .results [aria-selected="true"] .small { background: var(--mark); color: var(--mark-ink); }
 .wh .ctx { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin-left: auto; font-size: 11.5px; }
 .wh .ctx .k { color: var(--ink-3); font-weight: 600; letter-spacing: .05em; text-transform: uppercase; font-size: 10px; display: block; }
 .wh .nav { display: flex; gap: 0; overflow-x: auto; border-bottom: 1px solid var(--ink-3); scrollbar-width: none; background: var(--paper-2); }
 .wh .nav::-webkit-scrollbar { display: none; }
-.wh .nav button { flex: none; min-height: 34px; padding: 0 14px; background: none; border: 0; border-right: 1px solid var(--hair); font-weight: 600; font-size: 12.5px; cursor: pointer; white-space: nowrap; color: var(--ink-2); }
-.wh .nav button:hover { color: var(--ink); background: var(--paper); }
-.wh .nav button[aria-current="page"] { background: var(--paper); color: var(--ink); box-shadow: inset 0 -3px 0 var(--mark), inset 0 1px 0 var(--ink); }
+.wh .nav a { flex: none; min-height: 34px; display: flex; align-items: center; padding: 0 14px; border-right: 1px solid var(--hair); font-weight: 600; font-size: 12.5px; white-space: nowrap; text-decoration: none; color: var(--ink-2); }
+.wh .nav a:hover { color: var(--ink); background: var(--paper); }
+.wh .nav a[aria-current="page"] { background: var(--paper); color: var(--ink); box-shadow: inset 0 -3px 0 var(--mark), inset 0 1px 0 var(--ink); }
 .wh .foot { margin-top: 24px; border-top: 1px solid var(--ink-3); background: var(--paper-2); padding: 0; }
-.wh .statusbar { display: flex; flex-wrap: wrap; gap: 2px 18px; align-items: center; min-height: 28px; padding-block: 4px; font-size: 11px; color: var(--ink-2); }
+.wh .statusbar { list-style: none; margin-block: 0; display: flex; flex-wrap: wrap; gap: 2px 18px; align-items: center; min-height: 28px; padding-block: 4px; font-size: 11px; color: var(--ink-2); }
 .wh .statusbar .dotk { display: inline-block; width: 7px; height: 7px; margin-right: 5px; background: var(--ink); }
 .wh .statusbar .dotk.stale { background: transparent; border: 1px dashed var(--ink-3); }
+
+/* The status line sits at the bottom of the window even under a short screen. */
+.wh.shell { min-height: 100vh; display: flex; flex-direction: column; }
+.wh.shell > * { width: 100%; }
+.wh.shell > main { flex: 1; }
+
+/* Hidden until a keyboard reaches it. */
+.wh .skip { position: absolute; left: 12px; top: -60px; z-index: 60; padding: 8px 12px; background: var(--mark); color: var(--mark-ink); }
+.wh .skip:focus { top: 8px; }
+.wh main:focus { outline: none; box-shadow: none; }
+
+/* A phone: the frame's own targets fit a thumb, and the theme button sits beside the name. */
+@media (max-width: 640px) {
+  .wh .brand, .wh .search input, .wh .nav a { min-height: 40px; }
+  .wh .search { order: 1; flex-basis: 100%; }
+  .wh .appbar .ctx > div { order: 1; }
+  .wh .search svg { top: 13px; }
+  .wh .results { top: 44px; }
+  .wh .results li { min-height: 40px; }
+  .wh .appbar .ctx { display: contents; }
+  .wh .appbar .ctx > button { margin-left: auto; }
+}
 
 /* misc */
 .wh .rule-list { list-style: none; margin: 0; padding: 0; font-size: 12.5px !important; }
@@ -337,10 +363,10 @@
 
 /* touch widths: restore comfortable targets */
 @container (max-width: 640px) {
-  .wh { font-size: 14px; }
-  .wh .btn, .wh .sel, .wh .field input, .wh .field select, .wh .search input { min-height: 40px; }
-  .wh .btn.sm { min-height: 36px; }
-  .wh .nav button { min-height: 44px; }
+  /* A container cannot match itself, so its children take the size. */
+  .wh > * { font-size: 14px; }
+  .wh .btn, .wh .btn.sm, .wh .sel, .wh .field input, .wh .field select, .wh .search input { min-height: 40px; }
+  .wh .nav a { min-height: 44px; }
   .wh .sort { min-height: 36px; }
   .wh .tbl th { height: 36px; }
   .wh .tbl td { padding-block: 8px; }

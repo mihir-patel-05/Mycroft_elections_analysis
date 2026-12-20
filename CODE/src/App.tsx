@@ -19,16 +19,16 @@ import Simulator from "./pages/research/Simulator";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { RequireResearcher } from "./components/research/RequireResearcher";
 import { newFrontendEnabled, newsEnabled, simulatorEnabled, warRoomEnabled } from "./lib/featureFlags";
+import { MONITOR_PATH } from "./features/whitehall/shell/paths";
+import { warRoomRedirect } from "./features/whitehall/shell/redirects";
+import { WHITEHALL_ROUTES } from "./features/whitehall/shell/routes";
 
 const ElectionDashboard = lazy(() => import("./pages/ElectionDashboard"));
 const ElectionSimulator = lazy(() => import("./pages/ElectionSimulator"));
 const MidtermSimulator = lazy(() => import("./pages/MidtermSimulator"));
 const News = lazy(() => import("./pages/News"));
-// Null with the flag off, so the War Room chunk is never requested.
-const WarRoom = warRoomEnabled ? lazy(() => import("./pages/WarRoom")) : null;
-// Whitehall's new screens, behind the same flag. They take over from the War Room one by one.
-const Whitehall = warRoomEnabled ? lazy(() => import("./pages/Whitehall")) : null;
-const WHITEHALL_ROUTES = ["/map", "/replay", "/compare", "/places/*", "/scorecard", "/races/*"];
+// Only rendered with its flag on; until then its chunk is never requested.
+const Whitehall = lazy(() => import("./pages/Whitehall"));
 
 const queryClient = new QueryClient();
 
@@ -38,11 +38,30 @@ const dashboard = (
   </Suspense>
 );
 
-/** Old dashboard links keep working once the dashboard becomes the home page. */
+/** Old dashboard links keep working wherever the dashboard moved: the home page, or /monitor once Whitehall is home. */
 function DashboardRedirect() {
   const { search, hash } = useLocation();
-  return <Navigate to={{ pathname: "/", search, hash }} replace />;
+  return <Navigate to={{ pathname: warRoomEnabled ? MONITOR_PATH : "/", search, hash }} replace />;
 }
+
+/** Old /war-room links keep working too, query string and hash included. */
+function WarRoomRedirect() {
+  const { pathname, search, hash } = useLocation();
+  return <Navigate to={{ pathname: warRoomRedirect(pathname), search, hash }} replace />;
+}
+
+/** With Whitehall on: one frame that stays mounted while its screens change, and the old dashboard at its own address. */
+const whitehallRoutes = (
+  <>
+    <Route element={<Suspense fallback={<main style={{ minHeight: "100vh", padding: "2rem" }}>Loading Whitehall…</main>}><Whitehall /></Suspense>}>
+      {WHITEHALL_ROUTES.map(({ path, element }) => <Route key={path} path={path} element={element} />)}
+    </Route>
+    <Route path="/war-room/*" element={<WarRoomRedirect />} />
+    <Route path={MONITOR_PATH} element={dashboard} />
+    <Route path="/election-dashboard" element={<DashboardRedirect />} />
+    {newFrontendEnabled && <Route path="/classic" element={<Index />} />}
+  </>
+);
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
@@ -52,7 +71,7 @@ const App = () => (
       <BrowserRouter>
         <ErrorBoundary>
           <Routes>
-            {newFrontendEnabled ? (
+            {warRoomEnabled ? whitehallRoutes : newFrontendEnabled ? (
               <>
                 <Route path="/" element={dashboard} />
                 {/* Legacy landing page, kept reachable for one release. */}
@@ -95,19 +114,6 @@ const App = () => (
                 <Route path="/election-dashboard" element={dashboard} />
               </>
             )}
-            {WarRoom && (
-              <Route
-                path="/war-room/*"
-                element={
-                  <Suspense fallback={<main style={{ minHeight: "100vh", padding: "2rem", background: "#06080b", color: "#8593a3", fontFamily: "ui-monospace, monospace" }}>Loading War Room…</main>}>
-                    <WarRoom />
-                  </Suspense>
-                }
-              />
-            )}
-            {Whitehall && WHITEHALL_ROUTES.map((path) => (
-              <Route key={path} path={path} element={<Suspense fallback={<main style={{ minHeight: "100vh", padding: "2rem" }}>Loading Whitehall…</main>}><Whitehall /></Suspense>} />
-            ))}
             <Route path="/elections" element={<Elections />} />
             <Route path="/elections/:state" element={<Elections />} />
             <Route path="/elections/:state/:electionId" element={<RaceDetail />} />

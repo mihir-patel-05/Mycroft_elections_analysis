@@ -7,8 +7,9 @@ import { PollSummary } from "@/features/polls/PollSummary";
 import { pollsEnabled } from "@/lib/featureFlags";
 import { HOUSE_APPORTIONMENT, SENATE_RACES_2026 } from "@/features/simulator/midterms/races2026";
 import { PriceTrace } from "../charts";
-import { etClock, etDate } from "../countdown";
+import { etClock, etDate } from "../clock";
 import { Panel } from "../panels/Panel";
+import { PartyText } from "../PartyText";
 import { heldBy, partyColor, partyLetter } from "../party";
 import { STATE_NAMES, raceDistrict, raceLabel, raceState } from "../raceCodes";
 import { cents } from "../seatTally";
@@ -34,8 +35,8 @@ function raceKind(code: string) {
   return `U.S. Senate · ${race?.special ? "Special election" : race?.open ? "Open seat" : "Incumbent running"}`;
 }
 
-function Row({ label, children, color }: { label: string; children: ReactNode; color?: string }) {
-  return <><dt>{label}</dt><dd style={{ color }}>{children}</dd></>;
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return <><dt>{label}</dt><dd>{children}</dd></>;
 }
 
 /** The selected race: prices, a 14-day trace, who holds it, and whether the leader would flip it. */
@@ -63,8 +64,8 @@ function RaceTarget({ code, race, board, actions }: { code: string; race: OddsRa
       {pair ? (
         <div className="wr-target-odds">
           <div className="wr-target-prices">
-            <span style={{ color: partyColor(pair[0].party) }}>{partyLetter(pair[0].party)} {cents(pair[0].pricePercent!)}</span>
-            <span style={{ color: partyColor(pair[1].party) }}>{partyLetter(pair[1].party)} {cents(pair[1].pricePercent!)}</span>
+            <PartyText party={pair[0].party ?? "O"}>{partyLetter(pair[0].party)} {cents(pair[0].pricePercent!)}</PartyText>
+            <PartyText party={pair[1].party ?? "O"}>{partyLetter(pair[1].party)} {cents(pair[1].pricePercent!)}</PartyText>
           </div>
           <div className="wr-target-bar" aria-hidden="true">
             <span style={{ width: `${leftShare}%`, background: partyColor(pair[0].party) }} />
@@ -78,17 +79,17 @@ function RaceTarget({ code, race, board, actions }: { code: string; race: OddsRa
         <div>
           <PriceTrace series={[{ key: leader.market.ticker, label: partyLetter(leader.party), color: partyColor(leader.party), points }]} domain={domain} height={64}
             label={points.length ? `Leader's hourly price over ${TARGET_DAYS} days, ending at ${cents(points[points.length - 1][1])}` : "No stored price history yet"} />
-          <div className="wr-axis"><span>{etDate(domain[0])}</span><span>Leader price · {TARGET_DAYS}D</span><span>Now</span></div>
+          <div className="wr-axis"><span>{etDate(domain[0])}</span><span>Leader's market price, {TARGET_DAYS} days</span><span>Now</span></div>
         </div>
       )}
       <dl className="wr-target-dl">
         <Row label="Seat held by">{holderText(race, code)}</Row>
-        <Row label="Market leader" color={leader ? partyColor(leader.party) : undefined}>{leader ? `${leader.market.outcome} · ${cents(leader.price)}` : "None"}</Row>
-        <Row label="24H move">{move === null ? "—" : `${signedPoints(move)} pts`}</Row>
-        <Row label="Flip watch" color={race?.flip ? "var(--wr-accent)" : undefined}>{flip}</Row>
+        <Row label="Market leader">{leader ? <PartyText party={leader.party ?? "O"}>{leader.market.outcome} · {cents(leader.price)}</PartyText> : "None"}</Row>
+        <Row label="24-hour move">{move === null ? "—" : `${signedPoints(move)} pts`}</Row>
+        <Row label="Would it flip?">{flip}</Row>
         {house
           ? <Row label={isRedistricted(raceState(code)) ? "2024 result · old lines" : "2024 result"}>{past.isError ? "Unavailable" : past.data ? marginText(raceResult(pastRace)) : "…"}</Row>
-          : <Row label="Last tick">{leader ? `${etClock(Date.parse(leader.market.updatedAt))} ET` : "—"}</Row>}
+          : <Row label="Last price change">{leader ? `${etClock(Date.parse(leader.market.updatedAt))} ET` : "—"}</Row>}
       </dl>
       {pollsEnabled && <PollSummary race={code} />}
       {actions}
@@ -115,7 +116,7 @@ export function TargetCard({ code, state, board, watching, onToggleWatch, onShow
     </div>
   );
   return (
-    <Panel strong brackets="top" className="wr-target" title={code ? `Target // ${house ? "House" : "Senate"}` : "Target // none"} meta={code ? raceLabel(code) : undefined}>
+    <Panel className="wr-target" title={code ? `Selected ${house ? "House" : "Senate"} race` : "Selected race"} meta={code ? raceLabel(code) : undefined}>
       {code ? (
         <>
           <div>
