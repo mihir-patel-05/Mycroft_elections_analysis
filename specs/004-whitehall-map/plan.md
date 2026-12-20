@@ -19,7 +19,7 @@ Keep the MapLibre set-up the app already has, share it, and put Whitehall's pane
 | Address | `whitehall/map/useMapParams.ts` | Layer, geography and selection in the query string |
 | Beside the map | `whitehall/map/PlaceIntel.tsx`, `screens/MapScreen.tsx` | The old intel panel's tabs; the screen |
 
-**Fast repaints.** Shapes load once. A place's fill, pattern and outline are MapLibre feature state, and only places whose style changed are touched. Nothing in a scrub changes a source, a filter or a paint rule, which would send shapes back through the worker. Hatching is one layer per geography: stripes in the paper colour over the party's fill.
+**Fast repaints.** Shapes load once. A place's fill, pattern and outline are MapLibre feature state, and only places whose style changed are touched. Apart from the small price labels under the state codes, nothing in a scrub changes a source, a filter or a paint rule, which would send shapes back through the worker. Hatching is one layer per geography: stripes in the paper colour over the party's fill.
 
 **Types.** `map/types.ts` only gains optional fields: `outline` on a style, `and` on a legend entry, `tag` on a place's words, `redrawn` and `tags` on a view; and `mark`, `alsoSelected`, `view`, `onView`, `pastYear`, `censusMetric` (with their callbacks) on the map. `onSelect` gets a second, optional argument for Shift-click.
 
