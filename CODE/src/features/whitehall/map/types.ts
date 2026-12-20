@@ -16,7 +16,7 @@ export const MAP_LAYER_LABELS: Record<MapLayerId, string> = {
  * solid = called or certified, party hatching = leading but not called, "waiting" = polls closed and nothing
  * counted (grey hatching), "open" = polls open, "none" = no race here, "missing" = unknown (dashed outline).
  */
-export type FillToken = "dem" | "rep" | "oth" | "d1" | "d2" | "d3" | "r1" | "r2" | "r3" | "zero" | "q1" | "q2" | "q3" | "q4" | "q5" | "ink" | "paper";
+export type FillToken = "dem" | "rep" | "oth" | "d1" | "d2" | "d3" | "r1" | "r2" | "r3" | "zero" | "q1" | "q2" | "q3" | "q4" | "q5" | "g1" | "g2" | "g3" | "g4" | "g5" | "ink" | "paper";
 export type FillPattern = "solid" | "hatch" | "waiting" | "open" | "none" | "missing";
 export interface PlaceStyle {
   fill: FillToken;
