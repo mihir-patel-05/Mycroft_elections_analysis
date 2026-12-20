@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { NotThere, usePlace } from "../api/client";
 import type { Geography, PlaceId } from "../api/types";
+import { PlaceIntel } from "../map/PlaceIntel";
 import { WhitehallMap } from "../map/WhitehallMap";
 import { PATHS, placeKind, placePath } from "../paths";
 import { NoData, Pane, ReadState, ScreenHead, SourceLine } from "../ui/parts";
@@ -92,7 +93,13 @@ function Profile({ id }: { id: PlaceId }) {
           <PlaceCompare data={data} from={from} to={to}
             onChange={(pair) => setQuery((current) => { const next = new URLSearchParams(current); next.set("from", pair.from); next.set("to", pair.to); return next; }, { replace: true, preventScrollReset: true })} />
           <PlaceHistory data={data} sources={sources} elections={picked} />
-          {/* The map piece's PlaceIntel (demographics, economy, cost of living, news) goes here: <PlaceIntel place={id} />. */}
+          <PlaceIntel state={data.place.state} districts={kind === "district" ? [id.slice(3)] : undefined} counties={kind === "county" ? [id] : undefined}
+            tab={query.get("intel")} onTab={(tab) => setQuery((current) => {
+              const next = new URLSearchParams(current);
+              if (tab === "brief") next.delete("intel");
+              else next.set("intel", tab);
+              return next;
+            }, { replace: true, preventScrollReset: true })} />
         </>
       ) : null}
     </div>
