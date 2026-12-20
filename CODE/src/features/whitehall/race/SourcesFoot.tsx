@@ -10,7 +10,7 @@ export function SourcesFoot({ race, house }: { race: LiveRace | undefined; house
   const [feed, state] = race ? resultSources(race) : [];
   const rows: Row[] = [
     { part: "result", label: "Result", source: feed?.name ?? "The results feed", url: feed?.url ?? null, asOf: feed?.asOf ?? null },
-    { part: "certification", label: "Certification", source: state?.name ?? "No certification recorded yet", url: state?.url ?? null, asOf: state?.asOf ?? null },
+    { part: "certification", label: "Certification", source: state?.name ?? (race ? "No certification recorded yet" : "The results feed's certification record"), url: state?.url ?? null, asOf: state?.asOf ?? null },
     { part: "night", label: "The night", source: `${feed?.name ?? "The results feed"}'s counts as we read them, and Kalshi's hourly market prices`, url: null },
     { part: "swing", label: "Swing by county", source: `MIT Election Data and Science Lab (2024 President) and ${feed?.name ?? "the results feed"} (${house ? "2026 House" : "2026 Senate"})`, url: "https://electionlab.mit.edu/data" },
     { part: "signals", label: "Signals at the cut-off", source: "Kalshi market prices; public polls collected by VoteHub, averaged by us", url: null },

@@ -75,7 +75,7 @@ export function CandidatesPane({ code }: { code: string }) {
 
 /** Candidate money and outside money, side by side on one scale. Support and opposition are never netted. */
 export function MoneyPane({ code }: { code: string }) {
-  const { picked, spending } = useCandidates(code);
+  const { contests, picked, spending } = useCandidates(code);
   const { d, r } = picked;
   const data = spending.data;
   const synced = data && data.coverage.status !== "not_synced";
@@ -92,7 +92,8 @@ export function MoneyPane({ code }: { code: string }) {
   return (
     <Pane id="money" title="Money">
       <div className="stack">
-        {!d && !r ? <NoData>No candidates are on file with the FEC for this race.</NoData> : (
+        <ReadState loading={contests.isPending} error={contests.error} what="the candidates" retry={() => void contests.refetch()} />
+        {!contests.data ? null : !d && !r ? <NoData>No candidates are on file with the FEC for this race.</NoData> : (
           <div className="tbl-box">
             <table className="tbl rc-money">
               <thead><tr><th scope="col"><span className="wh-sr">What</span></th><th scope="col" className="r"><PartyMark party="D" />{d?.name ?? "No Democrat on file"}</th><th scope="col"><PartyMark party="R" />{r?.name ?? "No Republican on file"}</th></tr></thead>

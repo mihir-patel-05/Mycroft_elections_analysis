@@ -42,7 +42,7 @@ export function RacePage({ code }: { code: string }) {
     <div className="rc">
       <header className="rc-head">
         <p className="eyebrow">{raceWords(code)}</p>
-        <h1 className="h1 rc-title"><span className="num">{raceLabel(code)}</span> · {ready || race ? headline(race, holder) : "Loading the result…"}</h1>
+        <h1 className="h1 rc-title"><span className="num">{raceLabel(code)}</span> · {ready || race ? headline(race, holder) : live.state.kind === "loading" ? "Loading the result…" : "No result shown"}</h1>
         <div className="row rc-chips">{(ready ? chipsOf(race, about) : []).map((chip) => <Chip key={chip.text} kind={chip.kind}>{chip.text}</Chip>)}</div>
         <div className="row rc-actions">
           <Link className="btn sm" to={{ pathname: PATHS.map, search: targetSearch("", about.state, code) }}>Show on the map</Link>
