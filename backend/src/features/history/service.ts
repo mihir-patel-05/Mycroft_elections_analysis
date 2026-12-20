@@ -35,7 +35,7 @@ const label = (year: number, office: PastOffice) => `${year} ${OFFICE_WORDS[offi
 
 function current2026(results: Results2026): ElectionInfo[] {
   return (['senate', 'house'] as const).flatMap((office): ElectionInfo[] => {
-    const { races, withCounties } = results[office];
+    const { races, contests, withCounties } = results[office];
     if (!races.length) return [];
     return [{
       id: electionId(CURRENT_YEAR, office),
@@ -48,7 +48,7 @@ function current2026(results: Results2026): ElectionInfo[] {
       ...(office === 'house' ? { lines: linesOf(CURRENT_YEAR) } : {}),
       hasReplay: true,
       hasScorecard: true,
-      ...(withCounties ? { note: `${withCounties} of ${races.length} races have county results.` } : {}),
+      ...(withCounties ? { note: `${withCounties} of ${contests} races have county results.` } : {}),
     }];
   });
 }
@@ -186,18 +186,22 @@ function placesToCompare(from: Side, to: Side, geography: Geography, state: stri
   }).sort((a, b) => a.id.localeCompare(b.id));
 }
 
-function limitationsOf({ from, to, geography }: CompareRequest, sides: Side[], rows: CompareRow[], counts: Record<CompareStatus, number>, results: Results2026 | null): string[] {
+function limitationsOf({ from, to, geography, state }: CompareRequest, sides: Side[], rows: CompareRow[], counts: Record<CompareStatus, number>, results: Results2026 | null): string[] {
   const notes: string[] = [];
+  const here = (codes: string[]) => (state ? codes.filter((code) => code.startsWith(`${state}-`)) : codes);
   for (const { election, races, used } of sides) {
     const { year, office } = election;
     if (year === CURRENT_YEAR && results && office !== 'president') {
       if (election.status === 'provisional') notes.push(`${election.label} results are provisional until every state certifies.`);
       const info = results[office];
       if (geography === 'county') {
-        notes.push(`${info.withCounties} of ${info.races.length} ${election.label} races have county results.`);
-        if (info.missingCounties.length) notes.push(`These ${election.label} races are missing some counties or some of their votes: ${list.format(info.missingCounties)}.`);
+        const [missing, inRunoff] = [here(info.missingCounties), here(info.inRunoff)];
+        notes.push(`${info.withCounties} of ${info.contests} ${election.label} races have county results.`);
+        if (missing.length) notes.push(`These ${election.label} races are missing some counties or some of their votes: ${list.format(missing)}.`);
+        if (inRunoff.length) notes.push(`${election.label}: a runoff decided ${list.format(inRunoff)}, but the county numbers here are the first round's.`);
       }
-      if (info.toRunoff.length) notes.push(`${list.format(info.toRunoff)} ${info.toRunoff.length === 1 ? 'goes' : 'go'} to a runoff. The numbers here are the first round's.`);
+      const toRunoff = here(info.toRunoff);
+      if (toRunoff.length) notes.push(`${list.format(toRunoff)} ${toRunoff.length === 1 ? 'goes' : 'go'} to a runoff. The numbers here are the first round's.`);
     }
     const unusable = races.filter((race) => race.unusable).map((race) => race.code ?? race.placeId);
     if (unusable.length) notes.push(`${election.label}: our source mixed up two rounds of voting in ${list.format(unusable)}, so we show no result there.`);
@@ -321,6 +325,7 @@ function sumEntry(election: ElectionInfo, races: RaceResult[], wholeState: boole
     ...sentence([
       wholeState ? `All ${races.length} House races added up` : `Votes here in ${list.format(codes)}, added up`,
       ...(oneSided.length ? [`One of the two major parties had no candidate in ${list.format(oneSided)}`] : []),
+      ...races.flatMap((race) => race.notes.map((note) => `${race.code}: ${note}`)),
     ]),
   };
 }
@@ -359,9 +364,12 @@ export async function placeAnswer(deps: HistoryDeps, place: Place, { elections, 
     const [senate, districts] = kind === 'county'
       ? [results.senate.counties.filter((race) => race.placeId === id), countyRaces(results.house.counties.filter((race) => race.placeId === id))]
       : [results.senate.races.filter((race) => race.placeId === id), results.house.races.filter((race) => (kind === 'state' ? race.state === state : race.placeId === id))];
-    if (senate.length) add('senate', CURRENT_YEAR, (election) => senate.map((race) => raceEntry(election, race)));
+    const each = (races: RaceResult[]) => (election: ElectionInfo) => [...races].sort(raceOrder).map((race) => raceEntry(election, race));
+    if (senate.length) add('senate', CURRENT_YEAR, each(senate));
     if (districts.length) {
-      add('house', CURRENT_YEAR, (election) => [kind !== 'state' && districts.length === 1 ? raceEntry(election, districts[0]) : sumEntry(election, districts, kind === 'state')]);
+      // A district lists each round. A state adds up the rounds that decided its seats, and a split county its parts.
+      const single = kind === 'district' || (kind === 'county' && districts.length === 1);
+      add('house', CURRENT_YEAR, single ? each(districts) : (election) => [sumEntry(election, kind === 'state' ? deciding(districts) : districts, kind === 'state')]);
     }
   }
   if (!entries.length) return null;

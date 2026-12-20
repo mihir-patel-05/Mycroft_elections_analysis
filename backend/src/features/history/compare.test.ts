@@ -201,3 +201,29 @@ test('2026 comes through with its counties, runoffs and unopposed races told apa
   assert.deepEqual([certified.races[0].provisional, certified.counties[0].provisional], [false, true]);
   assert.equal(results2026([]), null);
 });
+
+test('a 2026 runoff an editor records decides the race, and its counties keep the first round', () => {
+  const louisiana = () => savedResults2026().filter((item) => item.data!.contest.districtCode === '05' && item.data!.contest.jurisdiction.stateCode === 'LA');
+  // The first round certified, with no runoff recorded yet.
+  const waiting = louisiana();
+  waiting[0].data!.finalStatus!.status = 'CERTIFIED';
+  waiting[0].data!.certificationState = 'CERTIFIED';
+  assert.deepEqual([results2026(waiting)!.house.toRunoff, results2026(waiting)!.house.inRunoff], [['LA-05'], []]);
+
+  const decided = louisiana();
+  const data = decided[0].data!;
+  const pair = [...data.candidateResults].sort((a, b) => b.votes - a.votes).slice(0, 2);
+  data.certificationState = 'CERTIFIED';
+  data.finalStatus = {
+    ...data.finalStatus!, status: 'CERTIFIED',
+    runoff: { sourceUrl: 'https://example.test/runoff', results: pair.map((item, i) => ({ candidateId: item.candidateId, candidacyId: item.candidacyId, votes: i ? 70_000 : 60_000, isWinner: i === 1 })) },
+  };
+  const { races, counties, contests, toRunoff, inRunoff } = results2026(decided)!.house;
+  assert.deepEqual([contests, toRunoff, inRunoff], [1, [], ['LA-05']]);
+  assert.deepEqual(races.map((item) => item.stage).sort(), ['general', 'runoff']);
+  const chosen = decidingRace(races)!;
+  assert.deepEqual([chosen.stage, chosen.total, chosen.provisional, chosen.candidates.map((item) => item.votes)], ['runoff', 130_000, false, [70_000, 60_000]]);
+  assert.equal(races.find((item) => item.stage === 'general')!.total, data.totalVotes, 'the first round is untouched');
+  assert.match(races.find((item) => item.stage === 'general')!.notes[0], /first round/);
+  assert.ok(counties.length > 0 && counties.every((item) => item.stage === 'general' && /first round/.test(item.notes[0])));
+});

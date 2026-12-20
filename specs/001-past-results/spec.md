@@ -64,6 +64,7 @@ The first rule that fits decides the status.
 ## Decisions
 
 - **The race that decided the seat counts.** When Georgia's Senate race went to a runoff, we compare the runoff. The place page lists both rounds, the deciding one first: regular runoff, regular election, special runoff, special election.
+- **2026 runoffs.** Once an editor records a runoff's result, it decides the race. Its counties still have only the first round, and the answer says so. Until then we show the first round and say a runoff is coming, even if that round is already certified.
 - **Two Senate races in one state in one year:** we compare the regular election, not the special one, and the answer names the states this happened in. The place page lists both.
 - **Louisiana runoffs the source mixed up.** For nine Louisiana races the source adds the November and runoff votes together, or the totals are wrong by a round number. We store them as filed and show no result: Senate 2002, 2014 and 2016; House LA-02 2006, LA-05 and LA-06 2014, LA-03 and LA-04 2016, LA-05 2020.
 - **Party labels the source got wrong.** In a few races the source files a major-party candidate under "other" or gives no party at all (Illinois, Maryland and Alaska's Senate races in 2022, Wyoming's in 2020, Minnesota's "Independent-Republican" House candidates). Left alone, Illinois 2022 would read as a Republican win by 41 points. We set the party and keep the source's own label beside it.

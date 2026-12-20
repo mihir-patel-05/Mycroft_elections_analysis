@@ -14,15 +14,18 @@ const SENATE_SPECIALS = new Set(['FL', 'OH']);
 const COUNTIES_COMPLETE = 0.995;
 
 export interface Office2026 {
-  /** Each race as a whole. */
+  /** Each race as a whole. A race decided in a runoff is here twice, once for each round. */
   races: RaceResult[];
+  contests: number;
   /** Each race's votes in each county it reports. A county split between districts appears once for each. */
   counties: RaceResult[];
   withCounties: number;
   /** Races that list counties, but not all of them. */
   missingCounties: string[];
-  /** Races that go to a runoff, whose numbers are still the first round's. */
+  /** Races that go to a runoff we don't have yet, so their numbers are the first round's. */
   toRunoff: string[];
+  /** Races decided in a runoff. Only the race as a whole has the runoff's votes; its counties have the first round's. */
+  inRunoff: string[];
 }
 export interface Results2026 {
   senate: Office2026;
@@ -32,9 +35,9 @@ export interface Results2026 {
 }
 
 type Contest = NonNullable<ElectionResultsResponse['data']>;
-const empty = (): Office2026 => ({ races: [], counties: [], withCounties: 0, missingCounties: [], toRunoff: [] });
+const empty = (): Office2026 => ({ races: [], contests: 0, counties: [], withCounties: 0, missingCounties: [], toRunoff: [], inRunoff: [] });
 
-function candidatesOf(contest: Contest, results: Contest['candidateResults'], counted: boolean): RaceCandidate[] {
+function candidatesOf(contest: Pick<Contest, 'candidates'>, results: Array<{ candidacyId: string; votes: number }>, counted: boolean): RaceCandidate[] {
   const votes = new Map(results.map((result) => [result.candidacyId, result.votes]));
   return contest.candidates.map((candidate): RaceCandidate => {
     const short = candidate.party?.abbreviation;
@@ -66,19 +69,37 @@ export function results2026(responses: ElectionResultsResponse[]): Results2026 |
 
     // 0 votes in a whole race is a count that hasn't come, not a result.
     const counted = data.totalVotes > 0;
-    const runoff = data.finalStatus?.status === 'RUNOFF';
+    const { calls = [], finalStatus } = data;
+    const runoff = finalStatus?.runoff;
+    // The first round can be certified before the runoff is held, so the status alone doesn't say.
+    const awaitingRunoff = !runoff && (finalStatus?.status === 'RUNOFF'
+      || (calls.some((call) => call.kind === 'ADVANCED') && !calls.some((call) => call.kind === 'WINNER')));
     const race = {
       state,
       code,
       special: senate && SENATE_SPECIALS.has(state),
-      stage: 'general' as const,
+      stage: 'general' as 'general' | 'runoff',
       provisional: data.certificationState !== 'CERTIFIED',
       notes: [
-        ...(runoff ? ['Goes to a runoff. These are the first round\'s votes'] : []),
+        ...(awaitingRunoff ? ['Goes to a runoff. These are the first round\'s votes'] : []),
+        ...(runoff ? ['The first round. A runoff decided the seat'] : []),
         ...(state === 'ME' || state === 'AK' ? ['First-choice votes, before the ranked-choice count'] : []),
       ],
     };
-    if (runoff) office.toRunoff.push(code);
+    office.contests++;
+    if (awaitingRunoff) office.toRunoff.push(code);
+    if (runoff) {
+      office.inRunoff.push(code);
+      const finalists = new Set(runoff.results.map((result) => result.candidacyId));
+      office.races.push({
+        ...race,
+        placeId: senate ? state : code,
+        stage: 'runoff',
+        candidates: candidatesOf({ candidates: data.candidates.filter((candidate) => finalists.has(candidate.candidacyId)) }, runoff.results, true),
+        total: runoff.results.reduce((sum, result) => sum + result.votes, 0),
+        notes: [],
+      });
+    }
     office.races.push({ ...race, placeId: senate ? state : code, candidates: candidatesOf(data, data.candidateResults, counted), total: counted ? data.totalVotes : null });
 
     const units = data.reportingUnitResults.filter((unit) => unit.reportingUnit.type === 'COUNTY' && unit.reportingUnit.countyFips);

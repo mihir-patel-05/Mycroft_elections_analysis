@@ -147,6 +147,24 @@ test('a place lists every election it has a result for', { skip }, async () => {
   assert.equal(pa07.factsSource, null);
 });
 
+test('a 2026 runoff is compared, listed first, and counted once in the state', { skip }, async () => {
+  const saved = savedResults2026().filter((item) => item.data!.contest.districtCode === '05');
+  const data = saved[0].data!;
+  const both = (['D', 'R'] as const).map((party) => data.candidates.find((item) => item.party?.abbreviation === party)!);
+  data.finalStatus = { ...data.finalStatus!, status: 'CERTIFIED', runoff: { sourceUrl: 'https://example.test/runoff', results: both.map((item, i) => ({ candidateId: item.id, candidacyId: item.candidacyId, votes: [40_000, 60_000][i], isWinner: i === 1 })) } };
+  const read: HistoryDeps = { ...deps, current: async () => results2026(saved) };
+  const elections = await loadElections(read);
+  const place = async (id: string) => envelopeSchema(PlaceDataSchema).parse(JSON.parse(JSON.stringify(await placeAnswer(read, parsePlace(id)!, elections)))).data.elections.filter((entry) => entry.election.id === '2026-house');
+  const runoff = { d: 40_000, r: 60_000, o: 0, total: 100_000 };
+  assert.deepEqual((await place('LA-05')).map((entry) => [entry.stage, entry.tally!.total]), [['runoff', 100_000], ['general', data.totalVotes]]);
+  assert.deepEqual((await place('LA')).map((entry) => entry.tally), [runoff], 'one round, not both');
+  const answer = async (geography: string) => compareAnswer(read, parseCompare({ from: '1910-house', to: '2026-house', geography }, elections.elections));
+  assert.deepEqual((await answer('district')).data.rows.find((row) => row.place === 'LA-05')!.to, runoff);
+  assert.equal(elections.elections.find((election) => election.id === '2026-house')!.note, '1 of 1 races have county results.');
+  const county = await compareAnswer(read, parseCompare({ from: '1908-president', to: '2026-house', geography: 'county', state: 'LA' }, elections.elections));
+  assert.ok(county.meta.limitations.some((note) => note.includes('a runoff decided LA-05, but the county numbers here are the first round')));
+});
+
 test('Census facts come with the place, and are null when there are none', { skip }, async () => {
   const before = await compare('1904-president', '1908-president', 'state', 'PA');
   assert.deepEqual([before.row('PA').facts, before.data.factsSource], [null, null]);
