@@ -13,7 +13,7 @@ import { outcomeWords, pickLabel, sourceLabels, STATE_NAMES, swingLabel } from "
 import { formatMargin, marginOf, nextPick, type Outcome, type Pick } from "@/features/simulator/model";
 import { HousePanel } from "@/features/simulator/midterms/HousePanel";
 import { MidtermBars } from "@/features/simulator/midterms/MidtermBars";
-import { NationalBaseline } from "@/features/simulator/midterms/NationalBaseline";
+import { NationalBaseline } from "@/features/simulator/midterms/NationalBaselineCard";
 import { houseBins, nextSeatPick, senateBins, simulateHouse, simulateSenate } from "@/features/simulator/midterms/model";
 import { districtName, isHouseDistrict, SENATE_RACES_2026, type SenateRace } from "@/features/simulator/midterms/races2026";
 import { SenateTable } from "@/features/simulator/midterms/SenateTable";
