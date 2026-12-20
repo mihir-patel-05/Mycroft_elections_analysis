@@ -266,7 +266,7 @@ export function NightOps() {
       </div>
 
       <footer className="wr-footer">
-        <span>Source: poll closings from published state schedules · Kalshi live{liveBoard ? ` · ${liveBoard.attribution}` : mockResultsProviderEnabled ? " · mock results fixtures" : ""}</span>
+        <span>Source: poll closings from published state schedules · Kalshi{liveBoard ? ` · ${liveBoard.attribution}` : mockResultsProviderEnabled ? " · mock results fixtures" : ""}</span>
         <span>Market prices are not forecasts or results</span>
       </footer>
     </>

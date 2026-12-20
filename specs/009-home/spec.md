@@ -58,4 +58,18 @@ CSV and the data page (F-03, F-15), entering certifications (the admin screen, F
 
 ## Post-election wording changed
 
-Filled in as the work is done; see `tasks.md` T008.
+Every string in `CODE/src/features/war-room/`, `CODE/src/features/whitehall/`, the page metadata and the app manifest was checked for countdowns, "coming soon" and the election spoken of as ahead. None of the first two were left. Changed:
+
+| Where | Before | Now |
+|---|---|---|
+| `/` | The War Room command screen: market odds, watchlist, "Selected race" | The result (this spec) |
+| `/night` | Opened on the live feed's status, as on the night | Opens with "The night is over": results as they stand now, with their time, and links to the replay of Nov 3 and the home |
+| `/night` figures | "Markets open –" | "Kalshi markets: Closed" |
+| Control panels (night, wall) | "Kalshi has no open Senate control market"; "Seat count appears when race prices load" | "Kalshi's 2026 markets have closed"; "No seat count by market leader: the race markets have closed. The result is on the home screen." |
+| Watchlist | "…" while waiting for prices; "Star a race on its target card"; "Show on the map" | "Closed"; "Add a race below"; "Open the race page" |
+| Wall | Tile "Chamber control odds"; no word that the night ended | "Control markets"; "The night is over: these are the results as they stand now. Replay Nov 3" |
+| Race page and Signals, no prices | "Waiting for Kalshi prices…", "Waiting for Kalshi" | "Kalshi's 2026 markets have closed" |
+| Night and Signals sources | "Kalshi live" | "Kalshi" |
+| `index.html` | VoteInformed: "Know Your Candidates. Vote Informed.", candidates and voter registration | Whitehall: the 2026 midterm results, certification and the replay |
+
+Early vote is in neither the tab strip nor the find box; `/early-vote` still opens. Left for their owners (see the report): the results panels' "The results source is delayed; the numbers below may be behind" (the source is stale because counting stopped), "Market vs count: Nothing yet…", the social image and the canonical address, which still say VoteInformed.
