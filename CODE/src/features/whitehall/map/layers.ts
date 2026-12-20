@@ -1,4 +1,5 @@
 import { censusMetricOption, formatCensusValue, quantileBreaks, type CensusMapData } from "@/features/election-monitor/censusMap";
+import { stateFipsToPostal } from "@/features/election-monitor/map/fips";
 import { isRedistricted } from "@/features/election-monitor/map/redistricting";
 import { describeHolder, type SeatHolder } from "@/features/election-monitor/oddsMap";
 import { decisiveRace, personName, presidentResult, raceResult, type AreaResult, type HouseYear, type PastMeta, type PresidentYear } from "@/features/election-monitor/pastResults";
@@ -247,7 +248,7 @@ export function flipStyle(state: FlipState, reading: RaceReading): PlaceStyle {
     case "undecided": return resultStyle(reading);
     case "flipped": return solid(FULL[reading.party!]);
     case "flipping": return hatched(FULL[reading.party!]);
-    default: return { ...(state === "held" ? solid("zero") : hatched("q3")), ...(isClose(reading) ? { outline: "ink" as const } : {}) };
+    default: return { ...(state === "held" ? solid("zero") : hatched("q4")), ...(isClose(reading) ? { outline: "ink" as const } : {}) };
   }
 }
 
@@ -274,8 +275,8 @@ export function flipView({ geography, readings, source, name, moment, holders }:
       item(`Flipped, called (${counts.flipped})`, solid("dem"), solid("rep")),
       item(`Other party leads, not called (${counts.flipping})`, hatched("dem"), hatched("rep")),
       item(`Held (${counts.held})`, solid("zero")),
-      ...ifAny("Holder's party leads, not called", hatched("q3"), counts.holding),
-      ...ifAny(`Held or leading by under ${CLOSE_POINTS} points`, { ...solid("zero"), outline: "ink" }, count(styles, (style) => style.outline === "ink")),
+      ...ifAny("Holder's party leads, not called", hatched("q4"), counts.holding),
+      ...ifAny(`Of those, by under ${CLOSE_POINTS} points`, { ...solid("zero"), outline: "ink" }, count(styles, (style) => style.outline === "ink")),
       ...ifAny("Redrawn district, not compared", DOTTED, counts["not-compared"]),
       ...ifAny("Independent or other", solid("oth"), count(styles, (style) => style.fill === "oth")),
       ...ifAny("Holder not known", MISSING, unknown),
@@ -368,12 +369,15 @@ export function pastView({ geography, data, meta, name, stateOf }: {
 
 /* ---------------------------------- Census ---------------------------------- */
 
+const POSTAL = new Set(Object.values(stateFipsToPostal));
 const SCALE: FillToken[] = ["q1", "q2", "q3", "q4", "q5"];
 
 export function censusView({ geography, data, name }: { geography: Geography; data: CensusMapData; name: Name }): LayerView {
   const { kind, key } = data.metric;
   const label = censusMetricOption(key).label;
-  const known = Object.entries(data.values).filter((entry): entry is [string, number] => entry[1] !== null);
+  // Puerto Rico has figures but no shape here, so it must not stretch the scale.
+  const onMap = (place: PlaceId) => (geography === "county" ? place.slice(0, 2) in stateFipsToPostal : POSTAL.has(place.slice(0, 2)));
+  const known = Object.entries(data.values).filter((entry): entry is [string, number] => entry[1] !== null && onMap(entry[0]));
   const breaks = quantileBreaks(known.map(([, value]) => value), SCALE.length);
   const show = (value: number) => formatCensusValue(kind, value, true);
   const values = known.map(([, value]) => value);

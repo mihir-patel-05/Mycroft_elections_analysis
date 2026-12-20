@@ -4,7 +4,7 @@ import { CENSUS_METRICS, DEFAULT_CENSUS_METRIC } from "@/features/election-monit
 import { REDISTRICTED_STATES } from "@/features/election-monitor/map/redistricting";
 import { costOfLivingEnabled, demographicsEnabled, liveResultsEnabled, pastResultsEnabled } from "@/lib/featureFlags";
 import type { Geography, PlaceId } from "../api/types";
-import { placePath, racePath } from "../paths";
+import { placeKind, placePath, racePath } from "../paths";
 import { useTheme } from "../theme";
 import { Chip, SourceLine } from "../ui/parts";
 import { layerGap } from "./layers";
@@ -61,7 +61,12 @@ export function WhitehallMap(props: WhitehallMapProps) {
   const counties = useCountyShapes(onCounties).data;
   const { view, problem, retry, years, testData, feeds } = useLayer({ layer: drawn?.id ?? "", geography, moment, extra, pastYear, censusMetric, counties });
 
-  const describe = useCallback((place: PlaceId): PlaceText => view?.describe(place) ?? { title: placeName(place, counties?.names), lines: [] }, [view, counties]);
+  // A selection outlives a change of geography. A layer by state says nothing about a district, so it is not asked.
+  const describe = useCallback((place: PlaceId): PlaceText => {
+    const kind = placeKind(place);
+    if (view && kind === geography) return view.describe(place);
+    return { title: placeName(place, counties?.names), lines: view && kind ? [`This map is by ${geography}. Switch to ${GEOGRAPHY_LABELS[kind]} for its figures.`] : [] };
+  }, [view, geography, counties]);
 
   /* ---- the canvas ---- */
   const [shapes, setShapes] = useState<{ shapes: ShapeState; basemap: boolean }>({ shapes: "loading", basemap: true });

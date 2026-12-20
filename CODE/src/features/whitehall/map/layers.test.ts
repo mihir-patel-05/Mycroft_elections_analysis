@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CensusMapData } from "@/features/election-monitor/censusMap";
+import { stateFipsToPostal } from "@/features/election-monitor/map/fips";
 import type { SeatHolder } from "@/features/election-monitor/oddsMap";
 import type { PastMeta, PresidentYear } from "@/features/election-monitor/pastResults";
 import type { TariffExposure } from "@/features/war-room/costOfLiving/costOfLiving";
@@ -140,12 +141,14 @@ describe("past results", () => {
 
 describe("the neutral layers", () => {
   it("puts about the same number of places in each Census shade", () => {
-    const values = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`S${i}`, i * 1000]));
-    const data = { level: "state", acsYear: 2024, congress: null, metric: { key: "median_household_income", label: "", kind: "median" }, values: { ...values, XX: null }, lowReliability: [], nation: 1, source: { dataset: "ACS", fetchedAt: null } } as CensusMapData;
+    const values = Object.fromEntries(Object.values(stateFipsToPostal).slice(0, 50).map((state, i) => [state, 10_000 + i * 1000]));
+    const data = { level: "state", acsYear: 2024, congress: null, metric: { key: "median_household_income", label: "", kind: "median" }, values: { ...values, XX: null, PR: 1 }, lowReliability: [], nation: 1, source: { dataset: "ACS", fetchedAt: null } } as CensusMapData;
     const view = censusView({ geography: "state", data, name });
     const sizes = ["q1", "q2", "q3", "q4", "q5"].map((fill) => [...view.styles.values()].filter((style) => style.fill === fill).length);
     expect(sizes).toEqual([10, 10, 10, 10, 10]);
     expect(view.styles.has("XX")).toBe(false);
+    // Puerto Rico is not drawn, so it is not in the scale.
+    expect(view.legend[0].label).toMatch(/^\$10K to/);
     expect(view.describe("XX").lines[0]).toMatch(/no figure/);
   });
   it("bands the tariff score in fives and says what it is not", () => {

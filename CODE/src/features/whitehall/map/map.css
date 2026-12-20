@@ -21,8 +21,9 @@
 .wh .legend i.mp-sw.hatch { background: repeating-linear-gradient(135deg, var(--fill) 0 3px, var(--paper) 3px 5px); box-shadow: inset 0 0 0 1px var(--fill); }
 .wh .legend i.mp-sw.waiting { background: repeating-linear-gradient(135deg, transparent 0 4px, var(--hatch) 4px 5px) var(--zero); }
 .wh .legend i.mp-sw.open, .wh .legend i.mp-sw.missing { background: var(--paper); box-shadow: none; border: 1px dashed var(--ink-2); }
+.wh .legend i.mp-sw.missing { background: var(--paper-2); }
 .wh .legend i.mp-sw.none { background: var(--paper); box-shadow: inset 0 0 0 1px var(--hair); }
-.wh .legend i.mp-sw.dotted { background: var(--paper); box-shadow: none; border: 1.5px dotted var(--ink-2); }
+.wh .legend i.mp-sw.dotted { background: var(--paper); box-shadow: none; border: 2px dotted var(--ink-2); }
 .wh .legend i.mp-sw.ink { box-shadow: inset 0 0 0 2px var(--ink); }
 
 .wh .mp-note { margin: 0; max-width: 110ch; line-height: 1.45; }
@@ -35,7 +36,9 @@
 @container (max-width: 640px) {
   .wh .mp-pick .field { flex-basis: 100%; }
   .wh .mp-sel .lnk, .wh .mp-sel a { min-height: 40px; display: inline-flex; align-items: center; }
+  .wh .mp-jump .btn, .wh .mp-sel .lnk { min-width: 40px; }
   .wh .mp-base { font-size: 10px; }
+  .wh .intel .em-brief-more { min-height: 40px; }
 }
 
 /* The Map screen: the map at full height, and the place beside it. */
@@ -57,4 +60,9 @@
   --wr-mono: var(--mono); --wr-sans: var(--sans); --wr-cond: var(--sans);
 }
 .wh .intel .intel-body { padding: 12px; }
+.wh .intel .mp-tabs button { padding-inline: 10px; }
+.wh .intel .em-brief-figures { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
 .wh .intel .mp-tabs button[aria-selected="true"] { background: var(--paper); color: var(--ink); box-shadow: inset 0 -3px 0 var(--mark), inset 0 1px 0 var(--ink); }
+/* Blue is a party's colour here, so shares of people are grey. */
+.wh .intel .em-demo-bar span, .wh .intel .em-demo-legend i[data-swatch="bar"] { background: var(--q4); }
+.wh .intel .em-demo-chips li { border-color: var(--ink-3); background: var(--paper-2); }

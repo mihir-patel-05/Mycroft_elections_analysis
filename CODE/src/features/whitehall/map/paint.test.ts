@@ -5,7 +5,8 @@ describe("painting a layer", () => {
   it("keeps hatching, waiting, dashes and outlines apart", () => {
     expect(toState({ fill: "dem", pattern: "hatch" })).toMatchObject({ fill: "dem", hatch: true, wait: false, dash: false });
     expect(toState({ fill: "zero", pattern: "waiting" })).toMatchObject({ hatch: false, wait: true });
-    expect(toState({ fill: "paper", pattern: "missing" }).dash).toBe(true);
+    expect(toState({ fill: "paper", pattern: "missing" })).toMatchObject({ dash: true, fill: "paper-2" });
+    expect(toState({ fill: "paper", pattern: "open" })).toMatchObject({ dash: true, fill: "paper" });
     expect(toState({ fill: "zero", pattern: "solid", outline: "ink" })).toMatchObject({ edge: true, dot: false });
   });
 

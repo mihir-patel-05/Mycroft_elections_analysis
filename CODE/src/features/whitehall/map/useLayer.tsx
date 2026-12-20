@@ -8,7 +8,7 @@ import { SENATE_RACES_2026 } from "@/features/simulator/midterms/races2026";
 import { FIRST_POLLS_CLOSE } from "@/features/war-room/countdown";
 import { useLiveResults } from "@/features/war-room/results/useLiveResults";
 import type { Geography, PlaceId, SourceNote } from "../api/types";
-import { dateTimeEt } from "../format";
+import { dateEt, dateTimeEt } from "../format";
 import { MarketFeed, StoredPriceFeed, TariffFeed, type MarketData, type StoredPriceData, type TariffData } from "./feeds";
 import { censusView, flipView, holderView, leaderView, pastView, racePlaces, resultsView, tariffView } from "./layers";
 import { placeName, placeState, type CountyName } from "./places";
@@ -148,7 +148,7 @@ export function useLayer({ layer, geography, moment, extra, pastYear, censusMetr
       });
     }
     if (id === "holder" && races && holders) {
-      const source = races === "state" ? SENATE_HOLDERS_SOURCE : { name: houseFile.data!.source, url: "https://github.com/unitedstates/congress-legislators", asOf: houseFile.data!.generatedAt };
+      const source = races === "state" ? SENATE_HOLDERS_SOURCE : { name: houseFile.data!.source, url: "https://github.com/unitedstates/congress-legislators", asOf: null, note: `seats as of ${dateEt(`${houseFile.data!.generatedAt.slice(0, 10)}T17:00:00Z`)}` };
       return holderView({ geography: races, holders, source, name });
     }
     if (past && pastData.data && pastMeta.data && pastData.data.year === year && pastData.data.office === pastOffice) {

@@ -43,7 +43,8 @@ export interface MapCanvasProps {
 }
 
 const FILLS: FillToken[] = ["dem", "rep", "oth", "d1", "d2", "d3", "r1", "r2", "r3", "zero", "q1", "q2", "q3", "q4", "q5", "ink", "paper"];
-const TOKENS = [...FILLS, "ink-2", "ink-3", "hair", "mark", "hatch"] as const;
+const PAINTED = [...FILLS, "paper-2"] as const;
+const TOKENS = [...PAINTED, "ink-2", "ink-3", "hair", "mark", "hatch"] as const;
 /** While a layer loads, no colours: the last layer's would be read as this one's. */
 const BLANK: Pick<LayerView, "styles" | "fallback"> = { styles: new Map(), fallback: { fill: "paper", pattern: "none" } };
 const GEOGRAPHIES: Geography[] = ["county", "district", "state"];
@@ -77,7 +78,7 @@ function addLayers({ map, colors }: Drawn) {
   const stripes = { hatch: hatchImage(colors.paper, 2.5, 7), wait: hatchImage(colors.hatch, 1.5, 7) };
   for (const [id, picture] of Object.entries(stripes)) if (picture) map.addImage(id, picture.image, { pixelRatio: picture.ratio });
   const cities = map.getStyle().layers.find((layer) => layer.type === "symbol")?.id;
-  const fillColor = ["match", ["to-string", ["feature-state", "fill"]], ...FILLS.flatMap((token) => [token, colors[token]]), colors.paper] as never;
+  const fillColor = ["match", ["to-string", ["feature-state", "fill"]], ...PAINTED.flatMap((token) => [token, colors[token]]), colors.paper] as never;
 
   for (const geography of GEOGRAPHIES) {
     const source = geography;
@@ -87,9 +88,9 @@ function addLayers({ map, colors }: Drawn) {
     for (const key of ["hatch", "wait"] as const) {
       map.addLayer({ id: `${source}-${key}`, type: "fill", source, layout, paint: { "fill-pattern": key, "fill-opacity": on(key, 1) as never } }, cities);
     }
-    map.addLayer({ id: `${source}-line`, type: "line", source, layout, paint: { "line-color": geography === "state" ? colors["ink-3"] : colors.hair, "line-width": geography === "county" ? byZoom(3, 0.2, 8, 1) : byZoom(3, 0.5, 8, 1.5) } }, cities);
-    map.addLayer({ id: `${source}-dash`, type: "line", source, layout, paint: { "line-color": colors["ink-2"], "line-width": byZoom(3, 0.9, 8, 1.8), "line-dasharray": [3, 2], "line-opacity": on("dash", 1) as never } }, cities);
-    map.addLayer({ id: `${source}-dot`, type: "line", source, layout: { ...layout, "line-cap": "round" }, paint: { "line-color": colors["ink-2"], "line-width": byZoom(3, 1, 8, 2), "line-dasharray": [0, 2.2], "line-opacity": on("dot", 1) as never } }, cities);
+    map.addLayer({ id: `${source}-line`, type: "line", source, layout, paint: { "line-color": colors.hair, "line-width": geography === "county" ? byZoom(3, 0.2, 8, 1) : byZoom(3, 0.5, 8, 1.5) } }, cities);
+    map.addLayer({ id: `${source}-dash`, type: "line", source, layout, paint: { "line-color": colors["ink-2"], "line-width": byZoom(3, 1.2, 8, 2), "line-dasharray": [3, 2], "line-opacity": on("dash", 1) as never } }, cities);
+    map.addLayer({ id: `${source}-dot`, type: "line", source, layout: { ...layout, "line-cap": "round" }, paint: { "line-color": colors["ink-2"], "line-width": byZoom(3, 1.2, 8, 2.2), "line-dasharray": [0, 3], "line-opacity": on("dot", 1) as never } }, cities);
   }
   // Over districts and counties: which state they are in, and which states redrew their districts.
   map.addLayer({ id: "state-edges", type: "line", source: "state", layout: { visibility: "none" }, paint: { "line-color": colors["ink-3"], "line-width": byZoom(3, 0.7, 8, 1.6) } }, cities);
@@ -98,8 +99,8 @@ function addLayers({ map, colors }: Drawn) {
     map.addLayer({ id: `${geography}-edge`, type: "line", source: geography, layout: { visibility: "none" }, paint: { "line-color": colors.ink, "line-width": byZoom(3, 1.6, 8, 2.6), "line-opacity": ["max", on("edge", 1), on("hover", 1)] as never } }, cities);
   }
   map.addSource("rings", { type: "geojson", data: EMPTY_SHAPES });
-  map.addLayer({ id: "ring-ink", type: "line", source: "rings", layout: { "line-join": "round" }, paint: { "line-color": colors.ink, "line-width": 5.5 } }, cities);
-  map.addLayer({ id: "ring-mark", type: "line", source: "rings", layout: { "line-join": "round" }, paint: { "line-color": colors.mark, "line-width": 3 } }, cities);
+  map.addLayer({ id: "ring-ink", type: "line", source: "rings", layout: { "line-join": "round" }, paint: { "line-color": colors.ink, "line-width": byZoom(3, 3.5, 6, 5.5) } }, cities);
+  map.addLayer({ id: "ring-mark", type: "line", source: "rings", layout: { "line-join": "round" }, paint: { "line-color": colors.mark, "line-width": byZoom(3, 1.8, 6, 3) } }, cities);
 
   const font = labelFont(map);
   if (!font) return false;

@@ -3,7 +3,8 @@ import type { PlaceId } from "../api/types";
 
 /** What the canvas keeps for each place: MapLibre feature state. Changing it repaints without rebuilding a source. */
 export interface PlaceState {
-  fill: FillToken;
+  /** `paper-2` sets a place we know nothing about apart from one whose polls are open: both have a dashed outline. */
+  fill: FillToken | "paper-2";
   /** Paper-coloured stripes over the fill: leading, not called. */
   hatch: boolean;
   /** Grey stripes: nothing counted. */
@@ -15,7 +16,7 @@ export interface PlaceState {
 }
 
 export const toState = ({ fill, pattern, outline }: PlaceStyle): PlaceState => ({
-  fill,
+  fill: pattern === "missing" ? "paper-2" : fill,
   hatch: pattern === "hatch",
   wait: pattern === "waiting",
   dash: pattern === "open" || pattern === "missing",
