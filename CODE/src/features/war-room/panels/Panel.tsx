@@ -28,9 +28,6 @@ export function Panel({ title, meta, flush = false, footnote, id, className, chi
   );
 }
 
-/** No longer drawn. map/IntelPanel.tsx still imports it; delete this when that file goes. */
-export const Brackets = (_: { top?: boolean }) => null;
-
 /** Loading or unavailable, in words. Never a zero standing in for missing data. */
 export function StatusLine({ children, tone }: { children: ReactNode; tone?: "warn" }) {
   return <p className="wr-status" role="status" data-tone={tone}>{children}</p>;
