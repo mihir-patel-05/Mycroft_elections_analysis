@@ -32,7 +32,7 @@ export function RaceSignals({ code }: { code: RaceCode }) {
                     {said ? (
                       <p className="row"><span className="mid"><PartyMark party={said.favours} label={signal.type === "market price"} />{signalValue(signal.type, said.value, said.favours)}</span><Verdict said={said} /></p>
                     ) : <p className="row"><Chip kind="dash">{reason ?? "Not scored"}</Chip></p>}
-                    <p className="small rc-said"><SignalSaid race={race} signal={signal} /></p>
+                    {said ? <p className="small rc-said"><SignalSaid race={race} signal={signal} /></p> : null}
                     <p className="small">{SIGNAL_ABOUT[signal.id]}</p>
                     <SourceLine sources={[signal.source]} />
                   </div>
