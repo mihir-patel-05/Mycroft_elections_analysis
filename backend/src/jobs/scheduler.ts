@@ -395,9 +395,9 @@ export function initializeScheduler(): void {
   if (env.EIA_API_KEY && env.COST_OF_LIVING_ENABLED) {
     const runFuel = async (why: string) => {
       try {
-        const { runFuelSync } = await import('../services/fuel/run-fuel-sync.js');
+        const { fuelSyncLine, runFuelSync } = await import('../services/fuel/run-fuel-sync.js');
         const stats = await runFuelSync();
-        console.log(`⛽ Fuel sync (${why}) ${stats.status}: ${stats.inserted} new weeks, ${stats.failures.length} series failed`);
+        console.log(fuelSyncLine(why, stats));
       } catch (error) {
         if (error instanceof SyncAlreadyRunningError) console.log('⛽ Fuel sync skipped: another run holds the lease');
         else console.error('❌ Fuel sync failed:', error instanceof Error ? error.message : error);

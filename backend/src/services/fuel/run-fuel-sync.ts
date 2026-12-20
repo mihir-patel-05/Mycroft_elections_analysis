@@ -19,3 +19,9 @@ export async function runFuelSync(): Promise<FuelSyncStats> {
     await releaseSyncLease(FUEL_LEASE, token);
   }
 }
+
+/** The log line for one run. It quotes the first failure, so a refusal by EIA and a bad key don't look the same. */
+export function fuelSyncLine(why: string, stats: FuelSyncStats): string {
+  const [first] = stats.failures;
+  return `⛽ Fuel sync (${why}) ${stats.status}: ${stats.inserted} new weeks, ${stats.failures.length} series failed${first ? ` (first ${first.eiaId}: ${first.error})` : ''}`;
+}

@@ -6,6 +6,7 @@ import { EiaClient, EiaError, parseSeries } from './eia-client.js';
 import { AREAS, areaForState, FUEL_SERIES, STATE_REGION } from './fuel-catalog.js';
 import { changeOver, costOfLiving, fuelView } from './fuel-read.js';
 import { syncFuel } from './fuel-sync.js';
+import { fuelSyncLine } from './run-fuel-sync.js';
 
 /** Weekly Mondays back from `last`, oldest first, priced by `price(weeksAgo)`. */
 function weeks(last: string, count: number, price: (weeksAgo: number) => number) {
@@ -49,6 +50,12 @@ test('changes use the same fixed windows for every area, and a missing week is n
   assert.equal(view.regional, true);
   assert.equal(view.stale, false);
   assert.equal(fuelView('diesel', AREAS.R20, points, points, new Date('2026-11-20T00:00:00Z')).stale, true);
+});
+
+test('the log line says why the first series failed', () => {
+  assert.equal(fuelSyncLine('scheduled', { status: 'SUCCEEDED', inserted: 26, updated: 0, failures: [] }), '⛽ Fuel sync (scheduled) SUCCEEDED: 26 new weeks, 0 series failed');
+  const failures = [{ eiaId: 'EMM_EPMR_PTE_NUS_DPG', error: 'EIA answered 403' }, { eiaId: 'EMD_EPD2D_PTE_NUS_DPG', error: 'EIA answered 403' }];
+  assert.equal(fuelSyncLine('after boot', { status: 'FAILED', inserted: 0, updated: 0, failures }), '⛽ Fuel sync (after boot) FAILED: 0 new weeks, 2 series failed (first EMM_EPMR_PTE_NUS_DPG: EIA answered 403)');
 });
 
 test('the sync stores weeks once, updates revisions, and the read serves a state with its region', { skip: !process.env.TEST_DATABASE_URL }, async () => {
