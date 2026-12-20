@@ -1,7 +1,7 @@
 # Tasks: The Whitehall map (F-17)
 
 - [x] T001 Spec, plan and tasks
-- [ ] T002 Share the MapLibre set-up (`mapEngine.ts`) and add the light basemap, with the old map unchanged
+- [x] T002 Share the MapLibre set-up (`mapEngine.ts`) and add the light basemap, with the old map unchanged
 - [ ] T003 One reading per race, from the live feed or a moment (`races.ts`), with tests
 - [ ] T004 The seven layers as pure functions (`layers.ts`), with tests, including a party-swap test
 - [ ] T005 Paint them (`MapCanvas.tsx`)
