@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { stateMapItems } from "@/features/election-dashboard/map";
-import { etHourMinute, FIRST_POLLS_CLOSE } from "../countdown";
-import { closedCount, closingFor, closingSlots, et, nextClose, nextCloseReadout, POLL_CLOSINGS } from "./pollClosings";
+import { etHourMinute } from "../clock";
+import { closedCount, closingFor, closingSlots, et, POLL_CLOSINGS } from "./pollClosings";
 
 describe("poll closings", () => {
   it("lists every state and DC once", () => {
@@ -9,9 +9,8 @@ describe("poll closings", () => {
     expect(states).toEqual([...stateMapItems.map((item) => item.code), "DC"].sort());
   });
 
-  it("starts at the countdown's first close, 18:00 ET", () => {
-    expect(et(18)).toBe(FIRST_POLLS_CLOSE);
-    expect(Math.min(...POLL_CLOSINGS.map((item) => item.close))).toBe(FIRST_POLLS_CLOSE);
+  it("starts at 18:00 ET", () => {
+    expect(Math.min(...POLL_CLOSINGS.map((item) => item.close))).toBe(et(18));
   });
 
   it("runs on Eastern standard time, midnight into Nov 4", () => {
@@ -31,23 +30,8 @@ describe("poll closings", () => {
     expect(closingFor("IA")?.close).toBe(et(21));
   });
 
-  it("counts states closed and finds the next close", () => {
+  it("counts the states where polls have closed", () => {
     expect(closedCount(et(17))).toBe(0);
     expect(closedCount(et(19))).toBe(8);
-    expect(nextClose(et(17))).toBe(et(18));
-    // Most of Indiana and Kentucky have closed at 18:00; their Central-time counties close at 19:00.
-    expect(nextClose(et(18))).toBe(et(19));
-    expect(nextClose(et(24, 30))).toBe(et(25));
-    expect(nextClose(et(25))).toBe(null);
-  });
-});
-
-describe("next close readout", () => {
-  it("counts down to the next close, then says when the last one was", () => {
-    expect(nextCloseReadout(et(12))).toEqual({ label: "NEXT POLLS CLOSE · NOV 3 18:00 ET", target: et(18) });
-    expect(nextCloseReadout(et(18))).toEqual({ label: "NEXT POLLS CLOSE · NOV 3 19:00 ET", target: et(19) });
-    expect(nextCloseReadout(et(19, 15)).target).toBe(et(19, 30));
-    expect(nextCloseReadout(et(24, 30))).toEqual({ label: "NEXT POLLS CLOSE · NOV 4 01:00 ET", target: et(25) });
-    expect(nextCloseReadout(et(26))).toEqual({ label: "ALL POLLS CLOSED · NOV 4 01:00 ET", target: et(25) });
   });
 });

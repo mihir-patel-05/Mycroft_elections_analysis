@@ -53,8 +53,25 @@ const NOT_CANDIDATES = new Set(["TOTAL VOTES CAST", "OVERVOTES", "UNDERVOTES", "
 
 const D_LABELS = new Set(["DEMOCRAT", "DEMOCRATIC", "DEMOCRATIC-FARMER-LABOR", "DEMOCRATIC-FARM-LABOR", "DEMOCRATIC-NONPARTISAN LEAGUE", "DEMOCRATIC-NPL"]);
 const R_LABELS = new Set(["REPUBLICAN"]);
-/** D, R, or O. Independents are O even when they caucus with a party (King, Sanders). */
-const simplify = (label) => (D_LABELS.has(label) ? "D" : R_LABELS.has(label) ? "R" : "O");
+/**
+ * D, R, or O. Independents are O even when they caucus with a party (King, Sanders). One label can hold a fusion ticket's
+ * parties ("REPUBLICAN, LIBERTARIAN"), and Minnesota's Republicans ran as Independent-Republicans from 1975 to 1995.
+ */
+const simplify = (label, state = "") => {
+  for (const line of label.split(", ")) {
+    if (D_LABELS.has(line)) return "D";
+    if (R_LABELS.has(line.replace(/ \(NOT IDENTIFIED ON BALLOT\)$/, "")) || (line === "INDEPENDENT-REPUBLICAN" && state === "MN")) return "R";
+  }
+  return "O";
+};
+/** Senate races where the source left every party blank. FEC, Federal Elections 2020 and 2022. Kept in step with the API's past-file.ts. */
+const BLANK_PARTIES = {
+  "2020|WY|CYNTHIA M. LUMMIS": "R", "2020|WY|MERAV BEN DAVID": "D",
+  "2022|AK|MURKOWSKI, LISA": "R", "2022|AK|TSHIBAKA, KELLY C.": "R", "2022|AK|KELLEY, BUZZ A.": "R", "2022|AK|CHESBRO, PATRICIA R.": "D",
+};
+/** The Senate file's own D/R/other column is wrong in places: it files Illinois's and Maryland's 2022 Democrats as "other". A major-party label wins. */
+const senateParty = (row, label) => (row.party_simplified === "DEMOCRAT" ? "D" : row.party_simplified === "REPUBLICAN" ? "R"
+  : BLANK_PARTIES[`${row.year}|${row.state_po}|${row.candidate}`] ?? simplify(label, row.state_po));
 
 // ---------------------------------------------------------------------------
 // CSV
@@ -303,7 +320,7 @@ function raceCandidates(rows, partyField, simplifiedField) {
     const name = row.candidate || (writein ? "WRITE-IN" : "UNNAMED");
     const n = votes(row.candidatevotes) ?? 0;
     const label = row[partyField] && row[partyField] !== "NA" ? row[partyField] : writein ? "WRITE-IN" : "";
-    const party = simplifiedField ? (row[simplifiedField] === "DEMOCRAT" ? "D" : row[simplifiedField] === "REPUBLICAN" ? "R" : "O") : simplify(label);
+    const party = simplifiedField ? senateParty(row, label) : simplify(label, row.state_po);
     const entry = byName.get(name) ?? { name, votes: 0, lines: [], writein };
     entry.votes += n;
     entry.lines.push({ label, party, votes: n });

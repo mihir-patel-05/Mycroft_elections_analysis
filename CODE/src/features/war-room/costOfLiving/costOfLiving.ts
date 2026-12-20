@@ -104,9 +104,7 @@ export function useTariffExposure() {
   });
 }
 
-/** Five equal score bands for the map, low to high exposure. */
-export const EXPOSURE_COLORS = ["#1d3b4a", "#24606a", "#3a8f86", "#c9a33a", "#e0672e"] as const;
-export const EXPOSURE_NO_DATA = "#2b333d";
+/** Five equal score bands, low to high exposure, shaded with Whitehall's --q1 to --q5. */
 export const exposureBand = (score: number) => Math.min(4, Math.floor(score / 20));
 
 /** "1st", "2nd", "23rd". */

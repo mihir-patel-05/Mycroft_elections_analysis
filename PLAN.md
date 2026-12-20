@@ -56,6 +56,7 @@ This is the single planning document for the repo. It replaces all earlier plans
   - the three Docker images, built and started; the backup's dump-and-restore check; a secret scan of the new commits; new high or critical dependency advisories
   - A PR runs only the jobs its files can affect. One check, **CI passed**, reports the result. It still has to be made a required check in the branch's protection rule on GitHub.
 - **Security:** the anonymous Gemini chat is still an open LLM proxy (M4), and the researcher login has no lockout (M5).
+- **Phase 2 is built on the `phase-two` branch** (Dec 20; `Phase_dev.md` section 7.5): specs 001 to 010, from past results to the home and race pages, with every check passing. It isn't merged into `Mycroft_post_election_branch` or live yet; the merge, the past-results import, `CIVICAPI_FINALS_UNTIL` and the `admin` deploy wait for the owner.
 
 ### 0.4 Whitehall features, in order
 
@@ -134,7 +135,7 @@ Rules between TypeScript and Python are in the tech stack review, section 8.3:
 
 ### 0.6 How specs work now (Spec Kit)
 
-- **The constitution** comes from `mycroft-spec-inputs/01-constitution.md`. Once `/speckit-constitution` runs, it lives at `.specify/memory/constitution.md`. Section 1's principles are in it, plus engineering rules from section 7.
+- **The constitution** is `.specify/memory/constitution.md` (version 1.0.0, Dec 20), filled in from `mycroft-spec-inputs/01-constitution.md`. Its rules marked "(proposed)" still need the product owner's yes. Section 1's principles are in it, plus engineering rules from section 7.
 - **The spec inputs** are in `mycroft-spec-inputs/`, a local drafting folder that git ignores:
   - `01-constitution.md` to `07-open-questions.md`
   - the product overview, tech stack, database, data sources, features and open questions
@@ -1272,7 +1273,7 @@ Every open `war-room-2.0` issue, in the order to work on it, plus nine tasks the
 | Apify (Google News search actor, chosen by bake-off) | News headlines, outlets, and links per race; Agent 1 and 10 input (`docs/plans/news-agents.md`) | `APIFY_TOKEN`, `APIFY_NEWS_ACTOR_ID`, `APIFY_PRICE_PER_1000_USD`; spend caps `NEWS_DAILY_BUDGET_USD`, `NEWS_TOTAL_BUDGET_USD` |
 | New York Times APIs (Times Newswire, Article Search) | News on race pages; Agent 1, 3, and 5 input | `NYT_API_KEY`, to add (section 4.6) |
 | AP Media API | News on race pages; Agent 1, 3, and 5 input | **No access**; news runs on NYT alone (`docs/plans/polling-data.md`) |
-| VoteHub Polling API (`api.votehub.com/polls`) | Race polls and the polling average, stored in a separate polls database | No key; CC BY 4.0, attribution required; beta. `POLLS_DATABASE_URL`, `POLLS_ENABLED`, `VOTEHUB_API_BASE_URL` (`docs/plans/polling-data.md`) |
+| VoteHub Polling API (`polling.votehub.com/polls`; it moved from `api.votehub.com` in Dec 2026) | Race polls and the polling average, stored in a separate polls database | No key; CC BY 4.0, attribution required; beta. `POLLS_DATABASE_URL`, `POLLS_ENABLED`, `VOTEHUB_API_BASE_URL` (`docs/plans/polling-data.md`) |
 | YouTube IFrame player (`youtube-nocookie.com`) | Network election-night live streams (section 4.7) | No key; video IDs set by admins on election day |
 | civicAPI (`civicapi.org/api/v2`) | Election-night results for Senate and House races, county detail for close races (`docs/plans/civicapi-results.md`) | No key; attribution required; no SLA. `CIVICAPI_*`, `RESULTS_INGESTOR_ENABLED`, `RESULTS_PROVIDER_ENABLED_IDS=civicapi` |
 | AP Elections API or Decision Desk HQ | Election-night results | **not licensed yet**; AP has not answered (Oct 29); DDHQ is sales-only |

@@ -153,6 +153,34 @@ test('a poll we hold under another ID updates that row instead of being listed t
   }
 });
 
+test('a rounded copy of a poll we hold is the same poll; another matchup in the same survey is not', { skip: !testDatabaseUrl }, async () => {
+  const db = new PollsPrismaClient({ datasources: { db: { url: testDatabaseUrl } } });
+  const source = 'votehub-test-rounding';
+  const senate = (id: string, answers: Array<{ choice: string; pct: number }>) => votehubPoll({ id, answers });
+  const sync = (polls: unknown[], now: Date) => syncPolls(
+    db,
+    new VoteHubClient({ baseUrl: 'https://polling.votehub.com', retries: 0, minIntervalMs: 0, fetchImpl: fakeVoteHubFetch({ 'us-senator': polls, 'us-representative': [house('vh-h')] }) }),
+    CANDIDATES,
+    { source, now, log: () => {} },
+  );
+  try {
+    await db.poll.deleteMany({ where: { source } });
+    await sync([senate('old-1', [{ choice: 'Brown', pct: 45.2 }, { choice: 'Husted', pct: 44.8 }])], NOW);
+    // The same survey again, rounded, and a second pairing it asked about that happens to have the same shares.
+    const run = await sync([
+      senate('new-2', [{ choice: 'Brown', pct: 45.2 }, { choice: 'Ramaswamy', pct: 44.8 }]),
+      senate('new-1', [{ choice: 'Brown', pct: 45 }, { choice: 'Husted', pct: 45 }]),
+    ], new Date(NOW.getTime() + 60_000));
+    assert.deepEqual([run.inserted, run.updated], [1, 1]);
+    const ids = (await db.poll.findMany({ where: { source, pollType: 'us-senator' }, select: { externalId: true, status: true } })).sort((a, b) => a.externalId.localeCompare(b.externalId));
+    assert.deepEqual(ids, [{ externalId: 'new-1', status: 'PUBLISHED' }, { externalId: 'new-2', status: 'PUBLISHED' }]);
+  } finally {
+    await db.poll.deleteMany({ where: { source } });
+    await db.pollSyncRun.deleteMany({ where: { source } });
+    await db.$disconnect();
+  }
+});
+
 test('the polls lease admits one holder at a time', { skip: !testDatabaseUrl }, async () => {
   const db = new PollsPrismaClient({ datasources: { db: { url: testDatabaseUrl } } });
   const name = 'polls-lease-test';

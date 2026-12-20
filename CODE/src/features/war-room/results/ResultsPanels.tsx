@@ -1,12 +1,16 @@
 import { useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { formatEtTime, numberFormat } from "@/features/election-monitor/constants";
+import { dateTimeEt } from "@/features/whitehall/format";
+import { numberFormat } from "@/features/election-monitor/constants";
 import { HOUSE_SEATS, HOUSE_TO_CONTROL, SENATE_INDEPENDENTS_NOTE, SENATE_NOT_UP, SENATE_SEATS, SENATE_TO_CONTROL, VICE_PRESIDENT } from "@/features/simulator/midterms/races2026";
+import { racePath } from "@/features/whitehall/paths";
+import { nightOver } from "../night/afterNight";
 import { Badge, Panel, StatusLine } from "../panels/Panel";
 import { NotConnectedPanel } from "../panels/NotConnectedPanel";
+import { PartyText } from "../PartyText";
 import { partyColor, partyLetter } from "../party";
 import { raceLabel } from "../raceCodes";
-import { etHourMinute } from "../countdown";
+import { etHourMinute } from "../clock";
 import { callFeed, chamberCount, HOUSE_CODES, isUncountedUnopposed, leaderOf, progressLabel, SENATE_CODES, type ChamberCount, type LiveBoard, type LiveRace } from "./liveResults";
 import { useOfficialLinks } from "./officialLinks";
 import type { LiveResultsState } from "./useLiveResults";
@@ -43,7 +47,7 @@ export function ResultsStatus({ state }: { state: LiveResultsState }) {
   if (state.kind === "not-connected") {
     return (
       <NotConnectedPanel title="Results · not connected" source="civicAPI through the results API"
-        description="The API is not serving results yet. Vote counts and race calls appear here once civicAPI is switched on for election night. Until then, use each state's official results.">
+        description="The API is not serving results yet. Until it does, use each state's official results.">
         <OfficialLinks />
       </NotConnectedPanel>
     );
@@ -60,7 +64,11 @@ export function ResultsStatus({ state }: { state: LiveResultsState }) {
   }
   const { board, delayed } = state;
   const health = board.source.health;
-  const late = delayed || board.freshness === "STALE" || health === "STALE" || health === "UNAVAILABLE";
+  const failing = delayed || health === "UNAVAILABLE";
+  const stale = board.freshness === "STALE" || health === "STALE";
+  // After the night a count that has stopped changing is expected, not a delay.
+  const settled = stale && !failing && nightOver();
+  const late = failing || (stale && !settled);
   return (
     <>
       {board.isTestData && (
@@ -73,10 +81,11 @@ export function ResultsStatus({ state }: { state: LiveResultsState }) {
       )}
       {late && (
         <div className="wr-results-late" role="status">
-          <span>Results last updated {formatEtTime(board.source.lastSuccessfulAt ?? board.updatedAt)} ET. The results source is delayed{health === "UNAVAILABLE" ? " and not answering" : ""}; the numbers below may be behind.</span>
+          <span>Results last updated {dateTimeEt(board.source.lastSuccessfulAt ?? board.updatedAt)}. The results source is delayed{health === "UNAVAILABLE" ? " and not answering" : ""}; the numbers below may be behind.</span>
           <OfficialLinks />
         </div>
       )}
+      {settled && <StatusLine>The results last changed {dateTimeEt(board.updatedAt)} and have not moved since.</StatusLine>}
       {health === "DEGRADED" && !late && <StatusLine tone="warn">Some races failed validation at {board.source.name} and keep their last good numbers.</StatusLine>}
     </>
   );
@@ -106,7 +115,7 @@ export function SeatCount({ board, attribution }: { board: LiveBoard | null; att
   const house = chamberCount(board, HOUSE_CODES);
   const desk = board ? `${board.source.name} decision desk` : "the decision desk";
   return (
-    <Panel title="Seats · called and leading" meta={board ? <Badge tone={board.isTestData ? "mock" : "live"}>{board.isTestData ? "Test data" : "Live count"}</Badge> : undefined}
+    <Panel title="Seats · called and leading" meta={board ? <Badge tone={board.isTestData ? "mock" : "live"}>{board.isTestData ? "Test data" : "Unofficial count"}</Badge> : undefined}
       footnote={`Calls are ${desk} projections, not certified results · Leading means ahead in the count so far · ${attribution ?? ""}`}>
       <div className="wr-seats">
         {([["U.S. Senate", senate, SENATE_SEATS, SENATE_TO_CONTROL], ["U.S. House", house, HOUSE_SEATS, HOUSE_TO_CONTROL]] as const).map(([label, count, seats, toControl]) => (
@@ -117,9 +126,9 @@ export function SeatCount({ board, attribution }: { board: LiveBoard | null; att
             </div>
             <SeatBar count={count} seats={seats} toControl={toControl} />
             <dl className="wr-seats-figures">
-              <div><dt>D called</dt><dd style={{ color: "var(--wr-dem)" }}>{count.called.D}</dd></div>
-              <div><dt>R called</dt><dd style={{ color: "var(--wr-rep)" }}>{count.called.R}</dd></div>
-              {count.called.other > 0 && <div><dt>Other called</dt><dd style={{ color: "var(--wr-ind)" }}>{count.called.other}</dd></div>}
+              <div><dt><PartyText party="D">D called</PartyText></dt><dd>{count.called.D}</dd></div>
+              <div><dt><PartyText party="R">R called</PartyText></dt><dd>{count.called.R}</dd></div>
+              {count.called.other > 0 && <div><dt><PartyText party="O">Other called</PartyText></dt><dd>{count.called.other}</dd></div>}
               <div><dt>Uncalled</dt><dd>{count.uncalled}<span> · D lead {count.leading.D} · R lead {count.leading.R}{count.leading.other ? ` · other ${count.leading.other}` : ""}</span></dd></div>
             </dl>
             {label === "U.S. Senate" && <p className="wr-seats-note">Called includes the {SENATE_NOT_UP.D + SENATE_NOT_UP.R} seats not up this year (D {SENATE_NOT_UP.D} · R {SENATE_NOT_UP.R}). {SENATE_INDEPENDENTS_NOTE}{flags.caucus_note ? ` ${INDEPENDENT_CAUCUS["NE-SEN"].note}` : ""}</p>}
@@ -144,7 +153,7 @@ export function ControlBanner({ board }: { board: LiveBoard }) {
         <p key={call.chamber}>
           {board.isTestData && <Badge tone="mock">Test data · not a result</Badge>}{" "}
           <strong>{call.chamber} control decided:</strong>{" "}
-          <span style={{ color: partyColor(call.party) }}>{PARTY_NAME[call.party]}</span> have {call.seats} called seats
+          <PartyText party={call.party}>{PARTY_NAME[call.party]}</PartyText> have {call.seats} called seats
           {call.tiebreak ? `, a majority with ${VICE_PRESIDENT.name}'s tiebreak` : ` of ${call.chamber === "Senate" ? SENATE_SEATS : HOUSE_SEATS}`}.
         </p>
       ))}
@@ -161,10 +170,10 @@ export function LeaderCell({ race }: { race: LiveRace | undefined }) {
   if (!race) return <span className="wr-dim">No result yet</span>;
   if (!leader) return <span className="wr-dim">No votes counted</span>;
   const surname = leader.name.trim().split(/\s+/).pop();
-  if (isUncountedUnopposed(race)) return <span className="wr-leader" style={{ color: partyColor(leader.party) }}>{partyLetter(leader.party)} {surname} <Badge>Unopposed</Badge></span>;
+  if (isUncountedUnopposed(race)) return <span className="wr-leader"><PartyText party={leader.party}>{partyLetter(leader.party)} {surname}</PartyText> <Badge>Unopposed</Badge></span>;
   return (
-    <span className="wr-leader" style={{ color: partyColor(leader.party) }}>
-      {race.winner ? <Badge tone="live">Called</Badge> : null} {partyLetter(leader.party)} {surname} {pctFormat.format(leader.pct)}%
+    <span className="wr-leader">
+      <PartyText party={leader.party}>{partyLetter(leader.party)} {surname} {pctFormat.format(leader.pct)}%</PartyText>{race.winner ? <> <Badge tone="live">Called</Badge></> : null}
       {majority && (
         <span className="wr-majority" title={majority.kind === "runoff-called" ? "The source has called a runoff" : majority.rule.text}>
           {" "}<Badge tone="accent">{majority.kind === "runoff-called" ? "Runoff" : majority.rule.short}</Badge>
@@ -215,16 +224,16 @@ export function RaceBoard({ board }: { board: LiveBoard | null }) {
       {!board ? <StatusLine>No results yet</StatusLine> : (
         <div className="wr-table-wrap">
           <table className="wr-table">
-            <thead><tr><th scope="col">Race</th><th scope="col">Leading</th><th scope="col" className="wr-num">Margin</th><th scope="col" className="wr-num">Counted</th><th scope="col" className="wr-num">Votes</th><th scope="col">As of ET</th></tr></thead>
+            <thead><tr><th scope="col">Race</th><th scope="col">Leading</th><th scope="col" className="wr-num">Margin</th><th scope="col" className="wr-num">Counted</th><th scope="col" className="wr-num">Votes</th><th scope="col">As of</th></tr></thead>
             <tbody>
               {shown.map(({ code, race }) => (
                 <tr key={code} data-called={race?.winner ? "" : undefined}>
-                  <td><Link className="wr-cell-btn" to={{ pathname: `/war-room/race/${code}`, search, hash: "results" }}>{raceLabel(code)}</Link></td>
+                  <td><Link className="wr-cell-btn" to={{ pathname: racePath(code), search, hash: "results" }}>{raceLabel(code)}</Link></td>
                   <td><LeaderCell race={race} /></td>
                   <td className="wr-num">{race?.marginPts == null ? "—" : `${pctFormat.format(race.marginPts)} pts`}</td>
                   <td className="wr-num" title={race ? progressLabel(race) : undefined}>{race ? progressLabel(race, true) : "—"}</td>
                   <td className="wr-num">{race ? numberFormat.format(race.totalVotes) : "—"}</td>
-                  <td className="wr-dim">{race ? formatEtTime(race.updatedAt) : "—"}</td>
+                  <td className="wr-dim">{race ? dateTimeEt(race.updatedAt) : "—"}</td>
                 </tr>
               ))}
             </tbody>
@@ -251,12 +260,11 @@ export function CallLog({ board, closings, now }: { board: LiveBoard | null; clo
       key: `retracted-${call.key}-${call.noticedAt}`,
       node: (
         <>
-          <time dateTime={new Date(call.noticedAt).toISOString()} title="When this browser saw the call disappear from the source">{formatEtTime(new Date(call.noticedAt).toISOString())}*</time>
-          <span className="wr-log-dot" data-tone="accent" aria-hidden="true" />
+          <time dateTime={new Date(call.noticedAt).toISOString()} title="When this browser saw the call disappear from the source">{dateTimeEt(call.noticedAt)}*</time>
           <span>
-            <strong><Link className="wr-cell-btn" to={{ pathname: `/war-room/race/${call.code}`, search }}>{raceLabel(call.code)}</Link></strong>{" "}
-            <Badge tone="accent">Call retracted</Badge> {call.calledBy} no longer calls this race for <strong style={{ color: partyColor(call.party) }}>{call.name}</strong> ({call.partyName ?? "no party"})
-            <span className="wr-dim"> · was called {formatEtTime(call.calledAt)} ET{call.isTestData ? " · TEST DATA" : ""}</span>
+            <strong><Link className="wr-cell-btn" to={{ pathname: racePath(call.code), search }}>{raceLabel(call.code)}</Link></strong>{" "}
+            <Badge tone="accent">Call retracted</Badge> {call.calledBy} no longer calls this race for <strong><PartyText party={call.party}>{call.name}</PartyText></strong> ({call.partyName ?? "no party"})
+            <span className="wr-dim"> · was called {dateTimeEt(call.calledAt)}{call.isTestData ? " · Test data" : ""}</span>
           </span>
         </>
       ),
@@ -266,12 +274,11 @@ export function CallLog({ board, closings, now }: { board: LiveBoard | null; clo
       key: `${call.code}-${call.candidate.id}-${call.kind}`,
       node: (
         <>
-          <time dateTime={call.at} title={call.sourceTime ? "Time of the call" : "No call time from the source; when it was first seen"}>{formatEtTime(call.at)}{call.sourceTime ? "" : "*"}</time>
-          <span className="wr-log-dot" data-tone="live" aria-hidden="true" style={{ background: partyColor(call.candidate.party) }} />
+          <time dateTime={call.at} title={call.sourceTime ? "Time of the call" : "No call time from the source; when it was first seen"}>{dateTimeEt(call.at)}{call.sourceTime ? "" : "*"}</time>
           <span>
-            <strong><Link className="wr-cell-btn" to={{ pathname: `/war-room/race/${call.code}`, search }}>{raceLabel(call.code)}</Link></strong>{" "}
-            {call.kind === "WINNER" ? "called for" : "runoff:"} <strong style={{ color: partyColor(call.candidate.party) }}>{call.candidate.name}</strong> ({call.candidate.partyName ?? "no party"})
-            <span className="wr-dim"> · {call.calledBy}{call.isTestData ? " · TEST DATA" : ""}</span>
+            <strong><Link className="wr-cell-btn" to={{ pathname: racePath(call.code), search }}>{raceLabel(call.code)}</Link></strong>{" "}
+            {call.kind === "WINNER" ? "called for" : "runoff:"} <strong><PartyText party={call.candidate.party}>{call.candidate.name}</PartyText></strong> ({call.candidate.partyName ?? "no party"})
+            <span className="wr-dim"> · {call.calledBy}{call.isTestData ? " · Test data" : ""}</span>
           </span>
         </>
       ),
@@ -282,7 +289,6 @@ export function CallLog({ board, closings, now }: { board: LiveBoard | null; clo
       node: (
         <>
           <time dateTime={new Date(slot.close).toISOString()}>{etHourMinute(slot.close)}</time>
-          <span className="wr-log-dot" aria-hidden="true" />
           <span><strong>Polls closed</strong> in most of {slot.states.map((item) => item.state).join(", ")}.</span>
         </>
       ),
@@ -291,7 +297,7 @@ export function CallLog({ board, closings, now }: { board: LiveBoard | null; clo
   return (
     <Panel flush title="Call log" meta={<Badge tone={calls.length ? "live" : "off"}>{calls.length ? `${calls.length} calls` : "No calls yet"}</Badge>}
       footnote={`Calls are the source's decision desk projections, not certified results · * time first seen; the source gave none${retractions.length ? " · retractions are what this browser has seen since it opened" : ""} · never copied from broadcasts`}>
-      {items.length === 0 ? <StatusLine>No calls or poll closings yet · first close Nov 3, 18:00 ET</StatusLine> : (
+      {items.length === 0 ? <StatusLine>No calls yet</StatusLine> : (
         <ol className="wr-log" data-scroll tabIndex={0} aria-label="Calls and poll closings, newest first">{items.slice(0, 200).map((item) => <li key={item.key}>{item.node}</li>)}</ol>
       )}
     </Panel>

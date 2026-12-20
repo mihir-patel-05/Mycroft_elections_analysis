@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { AppShell } from "@/components/shell/AppShell";
 import type { MapTarget } from "@/features/election-monitor/map/ElectionMap";
 import { stateFipsToPostal } from "@/features/election-monitor/map/fips";
-import { BIN_COLORS, STATUS_COLORS, usePastYear, type PresidentYear } from "@/features/election-monitor/pastResults";
+import { usePastYear, type PresidentYear } from "@/features/election-monitor/pastResults";
 import { DistrictPicks } from "@/features/simulator/DistrictPicks";
 import { ELECTORAL_VOTES, SPLIT_DISTRICTS } from "@/features/simulator/electoralVotes";
 import { EvBar } from "@/features/simulator/EvBar";
@@ -12,6 +12,7 @@ import { CountyEditor } from "@/features/simulator/CountyEditor";
 import { ForecastBar } from "@/features/simulator/ForecastBar";
 import { formatMargin, marginOf, nextPick, simBins, simulate, type Outcome, type Pick } from "@/features/simulator/model";
 import { SimLegend } from "@/features/simulator/SimLegend";
+import { SITE_LOOK, type SimLook } from "@/features/simulator/look";
 import { SimulatorControls } from "@/features/simulator/SimulatorControls";
 import { SimulatorTabs, type SimulatorPaths } from "@/features/simulator/SimulatorTabs";
 import { StateCountyEdits } from "@/features/simulator/StateCountyEdits";
@@ -28,8 +29,8 @@ const noop = () => {};
 const NO_READINESS = {};
 const NONE: string[] = [];
 
-/** The simulator without site chrome; `paths` points its tabs at the page it is embedded in (the War Room). */
-export function ElectionSimulatorContent({ paths }: { paths?: SimulatorPaths }) {
+/** The simulator without site chrome; `paths` points its tabs at the page it is embedded in (Whitehall), and `look` gives the map that page's colours. */
+export function ElectionSimulatorContent({ paths, look = SITE_LOOK }: { paths?: SimulatorPaths; look?: SimLook }) {
   const [params, update] = useSimulatorParams();
   const { scenario } = params;
   // Counties need a baseline's returns to start from; a blank map is states only.
@@ -40,7 +41,7 @@ export function ElectionSimulatorContent({ paths }: { paths?: SimulatorPaths }) 
 
   const result = useMemo(() => simulate(scenario, data), [scenario, data]);
   const bins = useMemo(() => simBins(result, layer), [result, layer]);
-  const paint = useMemo(() => ({ bins: loading ? null : bins, colors: BIN_COLORS, fallback: STATUS_COLORS.not_reported }), [bins, loading]);
+  const paint = useMemo(() => ({ bins: loading ? null : bins, colors: look.colors, fallback: look.colors.not_reported }), [bins, loading, look]);
   const selected = params.state ? result.states[params.state] : null;
   const countyNames = useCountyNames(layer === "counties" || Object.keys(scenario.counties).length > 0);
   const countyName = (fips: string) => countyNames.data?.get(fips) ?? `County ${fips}`;
@@ -165,6 +166,8 @@ export function ElectionSimulatorContent({ paths }: { paths?: SimulatorPaths }) 
             <Suspense fallback={<div className="em-map-frame"><div className="em-map-loading" /></div>}>
               <ElectionMap
                 layer={layer}
+                theme={look.theme}
+                onMap={look.onMap}
                 overlay={paint}
                 readiness={NO_READINESS}
                 selectedState={layer === "counties" ? params.state : null}
@@ -179,7 +182,7 @@ export function ElectionSimulatorContent({ paths }: { paths?: SimulatorPaths }) 
                 onViewChange={noop}
               />
             </Suspense>
-            <SimLegend />
+            <SimLegend colors={look.colors} />
           </section>
         </section>
 

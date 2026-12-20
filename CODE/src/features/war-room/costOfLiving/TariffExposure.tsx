@@ -1,6 +1,6 @@
 import { STATE_NAMES } from "../raceCodes";
 import { StatusLine } from "../panels/Panel";
-import { EXPOSURE_COLORS, exposureBand, ordinal, useTariffExposure, type PartKey, type StateExposure, type TariffExposure as Data } from "./costOfLiving";
+import { exposureBand, ordinal, useTariffExposure, type PartKey, type StateExposure, type TariffExposure as Data } from "./costOfLiving";
 
 const UNIT: Record<PartKey, (value: number) => string> = {
   importsToGdp: (value) => `${value.toFixed(1)}% of GDP`,
@@ -69,7 +69,7 @@ export function TariffExposureCard({ stateCode }: { stateCode: string | null }) 
             <li key={row.state}>
               <span className="wr-tx-rank-n">{row.rank}</span>
               <span>{STATE_NAMES[row.state] ?? row.state}</span>
-              <span className="wr-tx-bar"><span style={{ width: `${row.score}%`, background: EXPOSURE_COLORS[exposureBand(row.score!)] }} /></span>
+              <span className="wr-tx-bar"><span style={{ width: `${row.score}%`, background: `var(--q${exposureBand(row.score!) + 1})` }} /></span>
               <span className="wr-tx-pct">{row.score!.toFixed(0)}</span>
             </li>
           ))}
@@ -87,7 +87,7 @@ export function TariffExposureCard({ stateCode }: { stateCode: string | null }) 
         <StatusLine>{name} has {row?.partsUsed ?? 0} of the 4 measures; the score needs at least 3.</StatusLine>
       ) : (
         <div className="wr-col-now">
-          <i className="wr-tx-swatch" style={{ background: EXPOSURE_COLORS[exposureBand(row.score)] }} aria-hidden="true" />
+          <i className="wr-tx-swatch" style={{ background: `var(--q${exposureBand(row.score) + 1})` }} aria-hidden="true" />
           <strong>{row.score.toFixed(0)}</strong><span>/ 100</span>
           <span className="wr-col-vs">{ordinal(row.rank!)} most exposed of {scored.length}{row.partsUsed < 4 ? ` · from ${row.partsUsed} of 4 measures` : ""}</span>
         </div>

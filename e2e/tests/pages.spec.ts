@@ -13,32 +13,54 @@ import { apiUrl, webUrl } from '../env';
  * the screens are checked with those sites down. Font stylesheets are answered empty; see `watch`.
  */
 const ROUTES: Array<{ path: string; text: RegExp }> = [
-  { path: '/', text: /\S/ },
   { path: '/classic', text: /\S/ },
   { path: '/elections', text: /\S/ },
   { path: '/elections/PA', text: /\S/ },
   { path: '/candidates', text: /\S/ },
   { path: '/voter-resources', text: /\S/ },
   { path: '/about', text: /\S/ },
-  { path: '/simulator', text: /\S/ },
-  { path: '/simulator/midterms', text: /\S/ },
-  { path: '/news', text: /\S/ },
   { path: '/research/login', text: /\S/ },
-  // Whitehall, still at /war-room in the code.
-  { path: '/war-room', text: /\S/ },
-  { path: '/war-room/map', text: /\S/ },
-  { path: '/war-room/night', text: /\S/ },
-  { path: '/war-room/signals', text: /\S/ },
-  { path: '/war-room/early-vote', text: /\S/ },
-  { path: '/war-room/news', text: /\S/ },
-  { path: '/war-room/sim', text: /\S/ },
-  { path: '/war-room/sim/ec', text: /\S/ },
-  { path: '/war-room/wall', text: /\S/ },
-  { path: '/war-room/race/PA-07', text: /\S/ },
-  { path: '/war-room/race/GA-SEN', text: /\S/ },
+  // The pre-election monitor, which was the home page before Whitehall.
+  { path: '/monitor', text: /\S/ },
 ];
 
-const SUSPENSE_FALLBACK = /^Loading (dashboard|simulator|top stories|War Room)…$/;
+/** Whitehall's screens and the title each sets. The title comes from the route list, so a screen that fails to mount is caught by its heading. */
+const SCREENS: Array<{ path: string; title: string }> = [
+  { path: '/', title: 'The result' },
+  { path: '/map', title: 'Map' },
+  { path: '/replay', title: 'Replay' },
+  { path: '/compare', title: 'Compare' },
+  { path: '/places', title: 'Places' },
+  { path: '/places/PA', title: 'Pennsylvania' },
+  { path: '/places/PA-07', title: 'PA-07' },
+  { path: '/scorecard', title: 'Scorecard' },
+  { path: '/races', title: 'Races' },
+  { path: '/races/PA-07', title: 'PA-07' },
+  { path: '/races/GA-SEN', title: 'GA-SEN' },
+  { path: '/races/nonsense', title: 'Race not found' },
+  { path: '/signals', title: 'Signals' },
+  { path: '/night', title: 'Election night' },
+  { path: '/night/wall', title: 'Election night wall' },
+  { path: '/news', title: 'News' },
+  { path: '/simulator', title: 'Electoral college simulator' },
+  { path: '/simulator/midterms', title: 'Midterm simulator' },
+  // Not in the tab strip, but still reachable by address.
+  { path: '/early-vote', title: 'Early vote' },
+];
+
+/** Old War Room addresses, and where each lands now. The query string and hash come along. */
+const MOVED: Array<{ from: string; to: string }> = [
+  { from: '/war-room', to: '/' },
+  { from: '/war-room/map?st=PA&lens=results', to: '/map?st=PA&lens=results' },
+  { from: '/war-room/race/PA-07?days=30#polls', to: '/races/PA-07?days=30#polls' },
+  { from: '/war-room/night', to: '/night' },
+  { from: '/war-room/wall?layout=2', to: '/night/wall?layout=2' },
+  { from: '/war-room/sim?chamber=house', to: '/simulator/midterms?chamber=house' },
+  { from: '/war-room/sim/ec', to: '/simulator' },
+  { from: '/election-dashboard?state=PA', to: '/monitor?state=PA' },
+];
+
+const SUSPENSE_FALLBACK = /^Loading (dashboard|Whitehall)…$|^Loading (screen|simulator)…$/m;
 
 interface Problems {
   pageErrors: string[];
@@ -57,7 +79,7 @@ async function watch(page: Page): Promise<Problems> {
     (route) => {
       // The app's stylesheets @import Google Fonts. Chrome fails a stylesheet whose @import fails, and
       // a lazy screen whose stylesheet fails lands on the error boundary, so answer those with an
-      // empty stylesheet. (In production that means the War Room needs fonts.googleapis.com.)
+      // empty stylesheet. (In production that means the site needs fonts.googleapis.com.)
       if (route.request().resourceType() === 'stylesheet') return route.fulfill({ status: 200, contentType: 'text/css', body: '' });
       return route.abort('blockedbyclient');
     },
@@ -82,28 +104,53 @@ async function settle(page: Page) {
   await page.waitForTimeout(2_000);
 }
 
+/** Opens an address and checks nothing broke on the way. */
+async function opensCleanly(page: Page, path: string) {
+  const problems = await watch(page);
+  const response = await page.goto(path, { waitUntil: 'load' });
+  expect(response?.status()).toBe(200);
+  await settle(page);
+  expect(problems.boundaryErrors, 'render errors caught by the error boundary').toEqual([]);
+  await expect(page.getByRole('heading', { name: 'This page needs a reload' }), 'the error boundary is showing its reload screen').toHaveCount(0);
+  expect(problems.pageErrors, 'uncaught errors in the page').toEqual([]);
+  expect(problems.missingFiles, 'scripts, styles or data files the web server could not serve').toEqual([]);
+  expect(problems.serverErrors, 'API requests that answered 500').toEqual([]);
+}
+
 for (const route of ROUTES) {
   test(`${route.path} draws without errors`, async ({ page }) => {
-    const problems = await watch(page);
-
-    const response = await page.goto(route.path, { waitUntil: 'load' });
-    expect(response?.status()).toBe(200);
-    await settle(page);
-
-    expect(problems.boundaryErrors, 'render errors caught by the error boundary').toEqual([]);
-    await expect(page.getByRole('heading', { name: 'This page needs a reload' }), 'the error boundary is showing its reload screen').toHaveCount(0);
+    await opensCleanly(page, route.path);
     await expect(page.locator('#root')).toHaveText(route.text);
-    expect(problems.pageErrors, 'uncaught errors in the page').toEqual([]);
-    expect(problems.missingFiles, 'scripts, styles or data files the web server could not serve').toEqual([]);
-    expect(problems.serverErrors, 'API requests that answered 500').toEqual([]);
+  });
+}
+
+for (const screen of SCREENS) {
+  test(`${screen.path} is the ${screen.title} screen in Whitehall's frame`, async ({ page }) => {
+    await opensCleanly(page, screen.path);
+    await expect(page).toHaveTitle(`${screen.title} · Whitehall`);
+    await expect(page.getByRole('navigation', { name: 'Screens' })).toBeVisible();
+    // Inside the frame's own <main>: an address whose screen does not mount leaves it empty.
+    await expect(page.locator('main').getByRole('heading').first()).toBeVisible();
+  });
+}
+
+for (const { from, to } of MOVED) {
+  test(`${from} now opens ${to}`, async ({ page }) => {
+    await opensCleanly(page, from);
+    const [now, expected] = [new URL(page.url()), new URL(to, webUrl)];
+    expect([now.pathname, now.hash]).toEqual([expected.pathname, expected.hash]);
+    // A map adds its own view to the query, so look for what the link carried.
+    expect(Object.fromEntries(now.searchParams)).toMatchObject(Object.fromEntries(expected.searchParams));
   });
 }
 
 test('an unknown address shows the not found page, not a blank screen', async ({ page }) => {
   const problems = await watch(page);
-  await page.goto('/no-such-page');
-  await settle(page);
-  await expect(page.locator('#root')).toContainText(/not found|404/i);
+  for (const path of ['/no-such-page', '/map/no-such-page', '/replay/no-such-page', '/compare/no-such-page', '/scorecard/no-such-page']) {
+    await page.goto(path);
+    await settle(page);
+    await expect(page.locator('#root'), path).toContainText(/not found|404/i);
+  }
   expect(problems.pageErrors).toEqual([]);
 });
 
@@ -118,12 +165,26 @@ test('the home page reaches the API it was built for', async ({ page }) => {
   expect(seen.length, 'the home page made no API request: was the web build given VITE_API_URL?').toBeGreaterThan(0);
 });
 
+test('the frame stays mounted while its screens change', async ({ page }) => {
+  await watch(page);
+  await page.goto('/');
+  await settle(page);
+  const tabs = page.getByRole('navigation', { name: 'Screens' });
+  await tabs.evaluate((node) => { (node as HTMLElement).dataset.kept = 'yes'; });
+  for (const name of ['Replay', 'Races', 'Signals']) {
+    await tabs.getByRole('link', { name, exact: true }).click();
+    await settle(page);
+    await expect(tabs.getByRole('link', { name, exact: true })).toHaveAttribute('aria-current', 'page');
+  }
+  await expect(tabs).toHaveAttribute('data-kept', 'yes');
+});
+
 test('moving between screens in one tab keeps working', async ({ page }) => {
   // A lazy screen that fails to import only shows up on client-side navigation.
   const problems = await watch(page);
   await page.goto('/');
   await settle(page);
-  for (const path of ['/war-room', '/simulator/midterms', '/about', '/war-room/map', '/']) {
+  for (const path of ['/replay', '/simulator/midterms', '/about', '/map', '/monitor', '/war-room/night', '/']) {
     await page.evaluate((to) => {
       window.history.pushState({}, '', to);
       window.dispatchEvent(new PopStateEvent('popstate'));

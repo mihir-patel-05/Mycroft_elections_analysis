@@ -119,13 +119,13 @@ gantt
 
 **Not done**
 
-- **Mycroft's live site is still the older VoteInformed dashboard.** The War Room and the 2026 results are switched off in its build, so `/war-room` gives a 404 and the home page says "No live results provider is connected". Past results for 2020 and 2024 do work on its map.
-- **Polls have stopped updating** (last good sync Dec 18). VoteHub moved its API to `polling.votehub.com`, and our code still calls the old address. National polls show an error.
-- **The fuel price sync fails** when `api` restarts (Dec 19 and 20). The cause isn't known yet.
+- **Mycroft's live site is still the older VoteInformed dashboard at `/`.** The War Room and the 2026 results were switched on in `web` on Dec 20, so `/war-room` works there, but Whitehall itself is only on `phase-two` until it is merged (section 7.5).
+- **Polls have stopped updating** (last good sync Dec 18). VoteHub moved its API to `polling.votehub.com`. The fix is on `phase-two` (section 7.5) and reaches the live site when that is merged.
+- **The fuel price sync failed** after `api` restarted on Dec 19 and 20. EIA was refusing requests that weekend: a check on Dec 20 got "403 Access Denied" from EIA's API and from www.eia.gov, while the Dec 15 run had worked. The sync now logs the reason, and a restart no longer refetches prices that were loaded in the past six days. Still to confirm: the scheduled run on Tuesday, Dec 22 at 9:20 AM ET.
 - **F-20 and F-50 aren't on the branch.** No `market_ticks` or `signal_archive` migration exists yet.
 - **F-20 would record nothing today.** All 929 Kalshi markets we track have settled, and the live feed finds 0 open markets. Someone has to choose which 2027 and 2028 markets to follow first (section 14, decision 3).
 - **No certification is recorded (F-13).** The certification, deadline and ranked-choice tables are empty in both databases, and `admin` isn't deployed to Mycroft. The job that re-reads final results stops on Jan 6, 2027 (`CIVICAPI_FINALS_UNTIL`).
-- **The Spec Kit constitution is still the blank template** (`.specify/memory/constitution.md`). Every feature's `/speckit-plan` checks against it, so it comes first. Its source, `mycroft-spec-inputs/01-constitution.md`, is in the git-ignored folder on your computer, not in the repo.
+- **The Spec Kit constitution is filled in** (version 1.0.0, Dec 20), but its rules marked (proposed) still need the owner's confirmation.
 - **CI passed may not be required yet.** It has to be made a required check in the branch protection rule on GitHub. This wasn't checked on Dec 20.
 - **No monitoring (F-04):** no error tracking, analytics or uptime check.
 - **Security fixes are waiting to merge:** pull request #210 patches dependency advisories.
@@ -525,7 +525,7 @@ Each row is one pull request, or two if it's large. Section 4.1 still applies, w
 
 | Day | Work | What it is | Builds on |
 |---|---|---|---|
-| **Dec 20 to 21** | **Switch on what's built** | Turn on the War Room and the 2026 results in Mycroft's `web` (`VITE_FEATURE_WAR_ROOM` and `VITE_FEATURE_ELECTION_DASHBOARD`), then rebuild it | Already in the code |
+| **Dec 20 to 21** | **Switch on what's built** | Turn on the War Room and the 2026 results in Mycroft's `web` (`VITE_FEATURE_WAR_ROOM` and `VITE_FEATURE_ELECTION_DASHBOARD`), then rebuild it. **Done Dec 20.** The results show in the War Room (`/war-room/night`, the map's Results layer and the race pages). The home page doesn't read them: `VITE_FEATURE_ELECTION_DASHBOARD` only adds a "Markets" link to the older pages. Whitehall's home fixes that | Already in the code |
 | | **Fix the broken feeds** | Point the polls code at VoteHub's new address, after checking it in VoteHub's own documentation. Find out why the fuel sync fails after a restart | Section 3 |
 | | **#137** Past results into the database | Load the MIT Election Lab results we already have into `historical_results`: President by state and county, Senate by state, House by district | Data that F-11, F-14 and F-17's Past results layer all read |
 | | **#138** Read APIs | Endpoints for results over time (replay), a two-election comparison (swing), and scorecard inputs (prices and poll averages at set times, against final results) | One read layer for F-10, F-11 and F-12, with tests |
@@ -561,14 +561,53 @@ flowchart LR
 
 ### 7.4 Done when
 
-- [ ] Whitehall opens at Mycroft's web address. Every tab opens a working screen, and no old `/war-room/...` link gives a 404.
-- [ ] The map shows the 2020 and 2024 presidential results by county, and 2026 Senate and House results, and the totals match the source files.
-- [ ] Swing compares 2020 with 2024 by county, and 2024 with 2026 by House district.
-- [ ] The replay plays Nov 3 from first close to last call and loads in **under 3 seconds** (#145). Its final frame matches the final results.
-- [ ] The scorecard shows a score, its coverage and its cut-off time for 2026. On 2020 and 2024 it says why there's none.
-- [ ] Polls, national polls, prices, the economy and fuel prices load without an error.
-- [ ] Every screen works in light and dark, and at phone width.
-- [ ] Each feature has a spec in `specs/NNN-name/`, merged code, and a line in `e2e/tests/pages.spec.ts`.
+Checked Dec 20 on the `phase-two` branch, against a local copy of the database (election night as rehearsed, plus every past result). A box is ticked only where the branch meets it; none of it is on the live site yet.
+
+- [ ] Whitehall opens at Mycroft's web address. Every tab opens a working screen, and no old `/war-room/...` link gives a 404. **On the branch: yes** (every tab, and every old address redirects with its query and hash, checked by the browser tests). **Live: not until `phase-two` is merged and deployed.**
+- [x] The map shows the 2020 and 2024 presidential results by county, and 2026 Senate and House results, and the totals match the source files. All 51 state and 3,142 county totals for both years equal MIT's files, vote for vote. **Live needs the past-results import run on Mycroft's database.**
+- [x] Swing compares 2020 with 2024 by county, and 2024 with 2026 by House district (235 compared; 181 left out as redrawn, 19 as not two-sided).
+- [ ] The replay plays Nov 3 from first close to last call and loads in **under 3 seconds** (#145). Its final frame matches the final results. **Plays and matches: yes. Under 3 s: only on a fast connection.** The night is 299 KB compressed; at 1.6 Mbps the controls show after about 5 s. Splitting `/api/v1/replay/2026` is a Phase 3 task (#145).
+- [x] The scorecard shows a score, its coverage and its cut-off time for 2026. On 2020 and 2024 it says why there's none.
+- [ ] Polls, national polls, prices, the economy and fuel prices load without an error. **Polls: fixed on the branch** (VoteHub's new service). **Fuel: EIA refused requests Dec 19 and 20;** the scheduled run on Tue Dec 22, 9:20 AM ET is the check. Prices and the economy read the stored data and show their date.
+- [x] Every screen works in light and dark, and at phone width. Every screen was opened at 1440 px light and 390 px dark: none scrolls sideways.
+- [x] Each feature has a spec in `specs/NNN-name/` (001 to 010), merged code, and a line in `e2e/tests/pages.spec.ts` (71 browser tests pass).
+
+### 7.5 Where Phase 2 stands (Dec 20)
+
+**Built on `phase-two`, not yet merged into `Mycroft_post_election_branch`:**
+
+| Spec | What |
+|---|---|
+| 001 | Past results in `historical_results`: President by state and county, Senate by state, House by district, 1976 to 2024 (#137) |
+| 002 | The read APIs: replay, compare, places, scorecard (#138) |
+| 003 | Whitehall's frame: tabs, find box, record and status line, light and dark, old addresses redirect |
+| 004 | F-17, one map with every layer and geography, used on every screen |
+| 005 | F-11, compare any two elections, and place profiles |
+| 006 | F-12, the signal scorecard |
+| 007 | F-13, certification entries in `admin` and on the result (contract 1.3.0) |
+| 008 | F-10 and F-16, the replay and how the count came in |
+| 009 | The result as the home, post-election mode (#191), election night |
+| 010 | The race page and the list of all 470 races |
+
+Also: polls read VoteHub's new service, the fuel sync says why it fails and no longer refetches on restart, 18 major-party candidates in the map's past files are no longer "other", and a race that went to a runoff says so everywhere.
+
+**Checks on the merged branch:** web lint, types, 543 tests and build; backend 360 tests on a fresh database with no schema drift; admin types and build; 71 browser tests.
+
+**Needs the owner (each changes the live site):**
+
+1. Merge `phase-two` into `Mycroft_post_election_branch`. Whitehall shows on the live site as soon as `web` deploys, because `VITE_FEATURE_WAR_ROOM` is already on.
+2. Run the past-results import on Mycroft's database, or the map, compare, places and race pages have no history there.
+3. Set `CIVICAPI_FINALS_UNTIL=2027-01-31T00:00:00Z` on `api`, so final results keep being re-read past Jan 6.
+4. Deploy `admin` to Mycroft (`docs/plans/deploy-admin.md`) and enter the states' certification deadlines. `admin` has no second factor; put Cloudflare Access in front of it.
+
+**Known gaps:**
+
+- Redistricting isn't confirmed for ME 2004, FL and VA 2016, PA 2018 and NC 2020. Nine Louisiana races show no result.
+- Population density is empty until the Census Gazetteer file is loaded.
+- Kalshi contract names are matched to candidates by a rule not yet checked on real rows.
+- The older prices and polls endpoints don't filter out test data.
+- Some phone touch targets are under 40 px (map credits, pollster and office links).
+- The scorecard's (proposed) choices: one cut-off at a time (default 6 PM ET Nov 3), prices at most 6 hours old, a one-sided price scored as 1 − p, ranked choice scored on first choices.
 
 ---
 

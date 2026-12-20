@@ -1,4 +1,3 @@
-import { ODDS_COLORS, ODDS_STATUS_COLORS } from "@/features/election-monitor/oddsMap";
 import { HOUSE_DISTRICT_CODES, SENATE_RACE_CODES } from "@/features/simulator/midterms/races2026";
 import { raceState, STATE_NAMES } from "../raceCodes";
 import type {
@@ -34,6 +33,24 @@ export interface LiveCandidate {
   call: RaceCallContract["kind"] | null;
 }
 
+/**
+ * 1.3.0, not yet in the shared contract types: what the state's certification changed. Only on a certified result.
+ * `STATE` means the race totals were entered from the state's certified results, and county rows stay unofficial.
+ */
+export interface CertificationChange {
+  certifiedAt: string;
+  sourceUrl: string;
+  countsFrom: "AS_COUNTED" | "STATE";
+  lastUnofficial: { snapshotId: string; asOf: string; totalVotes: number };
+  /** Certified total minus the last unofficial total. */
+  totalChange: number;
+  /** `lastUnofficialVotes` and `change` are null when the last unofficial count had no number for the candidate. */
+  candidates: Array<{ candidateId: string; candidacyId: string; votes: number; lastUnofficialVotes: number | null; change: number | null }>;
+}
+
+/** 1.3.0: the certified result of a runoff held after this contest (Louisiana). */
+export type RunoffResult = NonNullable<FinalStatusContract["runoff"]>;
+
 export interface LiveRace {
   code: string;
   contestId: string;
@@ -55,6 +72,12 @@ export interface LiveRace {
   isTestData: boolean;
   /** After election night: still counting, no change since a date, certified, and so on (#136). */
   finalStatus: FinalStatusContract | null;
+  /** The state has certified the result. Not `finalStatus.status`, which says UNOPPOSED for a certified race no one contested. */
+  certified: boolean;
+  /** Contract 1.3.0. Optional so fixtures written before it still type; read as null when absent. */
+  certification?: CertificationChange | null;
+  /** The runoff's certified result. Its winner holds the seat, whatever the first round said. */
+  runoff?: RunoffResult | null;
   meta: ResponseMetadataContract;
 }
 
@@ -120,6 +143,7 @@ export function toLiveRace(item: ElectionResultsResponseContract): LiveRace | nu
   const estimate = progress.estimatedPercentage ?? null;
   const counted = progress.precincts.percentage ?? progress.reportingUnits.percentage ?? null;
   const [first, second] = listed;
+  const newer = data as { certification?: CertificationChange };
   return {
     code,
     contestId: data.contest.id,
@@ -136,6 +160,9 @@ export function toLiveRace(item: ElectionResultsResponseContract): LiveRace | nu
     marginPts: first && first.votes > 0 ? first.pct - (second?.pct ?? 0) : null,
     isTestData: data.isTestData ?? false,
     finalStatus: data.finalStatus ?? null,
+    certified: data.certificationState === "CERTIFIED",
+    certification: newer.certification ?? null,
+    runoff: data.finalStatus?.runoff ?? null,
     meta: item.meta,
   };
 }
@@ -252,51 +279,6 @@ export function callFeed(board: LiveBoard | null): CallEntry[] {
   }
   return entries.sort((a, b) => b.at.localeCompare(a.at) || a.code.localeCompare(b.code));
 }
-
-/** Map bins for the Results lens: called (`D-call`), leading by margin (`D2` 10+ pts, `D1` 3–10, `D0` under 3), or no votes. */
-export type ResultsBin = `${"D" | "R" | "O"}${"-call" | "2" | "1" | "0"}` | "no_votes" | "no_result";
-
-export function resultsBin(race: LiveRace | undefined): ResultsBin {
-  if (!race) return "no_result";
-  const leader = leaderOf(race);
-  if (!leader) return "no_votes";
-  const letter = leader.party === "D" ? "D" : leader.party === "R" ? "R" : "O";
-  if (race.winner) return `${letter}-call`;
-  const margin = race.marginPts ?? 0;
-  return `${letter}${margin >= 10 ? "2" : margin >= 3 ? "1" : "0"}`;
-}
-
-/** Bins keyed by map feature: state codes for the Senate, `PA-07` for the House. */
-export function resultsBins(board: LiveBoard | null, office: "senate" | "house", codes: readonly string[]): Map<string, ResultsBin> {
-  const bins = new Map<string, ResultsBin>();
-  for (const code of codes) bins.set(office === "senate" ? code.slice(0, 2) : code, resultsBin(board?.races.get(code)));
-  return bins;
-}
-
-/**
- * Races whose leader (or winner) is of a different party than the seat's holder today, keyed like the bins.
- * `holderOf` returns the holder's party letter, or null when unknown (never hatched then).
- */
-export function resultsFlips(board: LiveBoard | null, office: "senate" | "house", codes: readonly string[], holderOf: (code: string) => string | null): Set<string> {
-  const flips = new Set<string>();
-  for (const code of codes) {
-    const leader = leaderOf(board?.races.get(code));
-    const holder = holderOf(code);
-    if (!leader || !holder) continue;
-    const letter = leader.party === "D" || leader.party === "R" ? leader.party : "I";
-    if (letter !== holder) flips.add(office === "senate" ? code.slice(0, 2) : code);
-  }
-  return flips;
-}
-
-/** The odds map's ramps, deepest for a call, so the two maps read alike. */
-export const RESULTS_COLORS: Record<ResultsBin, string> = {
-  ...(Object.fromEntries((["D", "R", "O"] as const).flatMap((party) => [
-    [`${party}-call`, ODDS_COLORS[`${party}3`]], [`${party}2`, ODDS_COLORS[`${party}2`]], [`${party}1`, ODDS_COLORS[`${party}1`]], [`${party}0`, ODDS_COLORS[`${party}0`]],
-  ])) as Record<Exclude<ResultsBin, "no_votes" | "no_result">, string>),
-  no_votes: ODDS_STATUS_COLORS.no_price,
-  no_result: ODDS_STATUS_COLORS.no_market,
-};
 
 /** Every 2026 race code, by chamber. */
 export const SENATE_CODES = SENATE_RACE_CODES.map((state) => `${state}-SEN`);

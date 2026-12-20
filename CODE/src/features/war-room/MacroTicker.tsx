@@ -23,7 +23,7 @@ export function MacroTicker() {
   const tiles = indicators.data ? buildTiles(indicators.data).filter((tile) => !tile.missing) : [];
   return (
     <section className="wr-ticker" aria-label="Economic indicators from FRED">
-      <div className="wr-ticker-key">FRED // Macro</div>
+      <div className="wr-ticker-key">Economy · FRED</div>
       {tiles.length === 0 ? (
         <p className="wr-status wr-ticker-status" role="status">{indicators.isLoading ? "Loading FRED indicators…" : "FRED indicators not loaded yet"}</p>
       ) : (

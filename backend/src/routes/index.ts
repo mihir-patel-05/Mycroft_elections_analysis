@@ -8,6 +8,8 @@ import chatRoutes from './chat.routes.js';
 import researcherAuthRoutes from './researcher-auth.routes.js';
 import researchRoutes from './research.routes.js';
 import resultsV1Routes from './results-v1.routes.js';
+import historyV1Routes from './history-v1.routes.js';
+import replayV1Routes from './replay-v1.routes.js';
 import predictionMarketsRoutes from './prediction-markets.routes.js';
 import districtsRoutes from './districts.routes.js';
 import demographicsRoutes from './demographics.routes.js';
@@ -23,6 +25,7 @@ import adminPollsRoutes from './admin-polls.routes.js';
 import newsRoutes from './news.routes.js';
 import { candidateController } from '../controllers/candidate.controller.js';
 import { prisma } from '../config/database.js';
+import { env } from '../config/env.js';
 
 const router = Router();
 
@@ -39,6 +42,11 @@ router.use('/deadlines', deadlinesRoutes);
 router.use('/chat', chatRoutes);
 router.use('/auth/researcher', researcherAuthRoutes);
 router.use('/research', researchRoutes);
+// Before the results routes, which answer 404 to everything under /v1 while no results source is on.
+if (env.WHITEHALL_API_ENABLED) {
+  router.use('/v1', historyV1Routes);
+  router.use('/v1', replayV1Routes);
+}
 router.use('/v1', resultsV1Routes);
 router.use('/prediction-markets', predictionMarketsRoutes);
 router.use('/districts', districtsRoutes);

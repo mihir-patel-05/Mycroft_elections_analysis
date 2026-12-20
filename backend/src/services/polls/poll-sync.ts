@@ -7,9 +7,9 @@
  * re-run is cheap.
  *
  * - A poll under a new ID that is otherwise one we hold (same race, end date,
- *   sample size and shares) updates that row and takes the new ID. VoteHub's
- *   move to polling.votehub.com changed its database, so this keeps the move
- *   from listing a poll twice or undoing an admin's decision.
+ *   sample size and shares, give or take rounding) updates that row and takes
+ *   the new ID. VoteHub's move to polling.votehub.com changed its database, so
+ *   this keeps the move from listing a poll twice or undoing an admin's decision.
  * - An admin's accept or reject (reviewed_at) is never overridden by a sync.
  * - A poll that disappears from VoteHub (retracted, or found to be fake) is
  *   rejected with review_reason "removed_from_source", but only when its type
@@ -75,24 +75,55 @@ function day(value: string): Date {
   return new Date(`${value}T00:00:00Z`);
 }
 
-/** What makes two records the same poll when their IDs differ. Null when there is too little to be sure. */
-function sameRecordKey(raceCode: string | null, endDate: string, sampleSize: number | null, shares: number[]): string | null {
-  if (!raceCode || sampleSize === null) return null;
-  return [raceCode, endDate, sampleSize, ...[...shares].sort((a, b) => b - a)].join('|');
+/** The most one candidate's share may differ between two copies of a poll: the new VoteHub rounds some to whole numbers. */
+const ROUNDING_POINTS = 0.5;
+
+interface Content {
+  shares: number[];
+  /** Share by FEC ID, for the answers matched to a candidate. */
+  candidates: Map<string, number>;
 }
 
-/** Stored polls that this run's response doesn't name by ID, keyed by `sameRecordKey`. */
-async function storedByContent(db: PollsPrismaClient, source: string, seenIds: Set<string>, endDates: string[]): Promise<Map<string, Existing>> {
-  const byContent = new Map<string, Existing>();
+function contentOf(answers: Array<{ pct: number; candidateFecId: string | null }>): Content {
+  return {
+    shares: answers.map((answer) => answer.pct).sort((a, b) => b - a),
+    candidates: new Map(answers.flatMap((answer) => (answer.candidateFecId ? [[answer.candidateFecId, answer.pct] as const] : []))),
+  };
+}
+
+/** Where to look for the same poll under another ID. Null when there is too little to be sure. */
+function contentKey(raceCode: string | null, endDate: string, sampleSize: number | null): string | null {
+  return raceCode && sampleSize !== null ? [raceCode, endDate, sampleSize].join('|') : null;
+}
+
+/**
+ * The same shares, or the same candidates with shares a rounding apart. One survey often asks about
+ * several pairs of candidates; those are different polls, so a different candidate never matches.
+ */
+function sameContent(a: Content, b: Content): boolean {
+  const sameCandidates = a.candidates.size === b.candidates.size && [...a.candidates.keys()].every((id) => b.candidates.has(id));
+  if (!sameCandidates && a.candidates.size > 0 && b.candidates.size > 0) return false;
+  if (a.shares.length === b.shares.length && a.shares.every((share, index) => share === b.shares[index])) return true;
+  return sameCandidates && a.candidates.size >= 2
+    && [...a.candidates].every(([id, share]) => Math.abs(share - b.candidates.get(id)!) <= ROUNDING_POINTS);
+}
+
+type StoredContent = { row: Existing; content: Content };
+
+/** Stored polls that this run's response doesn't name by ID, grouped by `contentKey`. */
+async function storedByContent(db: PollsPrismaClient, source: string, seenIds: Set<string>, endDates: string[]): Promise<Map<string, StoredContent[]>> {
+  const byContent = new Map<string, StoredContent[]>();
   if (endDates.length === 0) return byContent;
   const rows = await db.poll.findMany({
     where: { source, endDate: { in: [...new Set(endDates)].map(day) } },
-    select: { id: true, externalId: true, contentHash: true, reviewedAt: true, status: true, raceCode: true, endDate: true, sampleSize: true, answers: { select: { pct: true } } },
+    select: { id: true, externalId: true, contentHash: true, reviewedAt: true, status: true, raceCode: true, endDate: true, sampleSize: true, answers: { select: { pct: true, candidateFecId: true } } },
   });
   for (const row of rows) {
     if (seenIds.has(row.externalId)) continue;
-    const key = sameRecordKey(row.raceCode, row.endDate.toISOString().slice(0, 10), row.sampleSize, row.answers.map((answer) => answer.pct.toNumber()));
-    if (key) byContent.set(key, row);
+    const key = contentKey(row.raceCode, row.endDate.toISOString().slice(0, 10), row.sampleSize);
+    if (!key) continue;
+    const content = contentOf(row.answers.map((answer) => ({ pct: answer.pct.toNumber(), candidateFecId: answer.candidateFecId })));
+    byContent.set(key, [...(byContent.get(key) ?? []), { row, content }]);
   }
   return byContent;
 }
@@ -160,10 +191,12 @@ export async function syncPolls(
     const contentHash = hashOf(poll, match);
     let row = existing.get(poll.externalId);
     if (!row) {
-      const key = sameRecordKey(match.raceCode, poll.endDate, poll.sampleSize, poll.answers.map((answer) => answer.pct));
-      row = key ? byContent.get(key) : undefined;
+      const key = contentKey(match.raceCode, poll.endDate, poll.sampleSize);
+      const stored = (key && byContent.get(key)) || [];
+      const content = contentOf(match.answers);
+      const index = stored.findIndex((candidate) => sameContent(content, candidate.content));
       // One stored poll stands for one record.
-      if (key && row) byContent.delete(key);
+      if (index >= 0) [{ row }] = stored.splice(index, 1);
     }
     // A removed poll that comes back is rewritten even though its content is the same.
     if (row && row.contentHash === contentHash && !(row.status === 'REJECTED' && !row.reviewedAt)) {

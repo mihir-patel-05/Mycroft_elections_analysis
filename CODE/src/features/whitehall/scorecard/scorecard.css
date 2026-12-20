@@ -1,0 +1,88 @@
+/* The scorecard's own rules, under .sc so they never reach another screen. Everything else comes from whitehall.css. */
+.wh .sc .sc-gap { margin-bottom: 12px; }
+.wh .sc .sc-after { margin: 8px 0; }
+.wh .sc .sc-flush { margin: 0; }
+
+/* year, cut-off and the facts strip */
+.wh .sc .sc-facts { display: grid; gap: 0 32px; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); margin: 8px 0 0; }
+.wh .sc .sc-facts > div { padding: 8px 0; border-bottom: 1px solid var(--hair); }
+.wh .sc .sc-facts dd { margin: 0; }
+.wh .sc .sc-facts dd b { display: block; }
+
+/* one block per signal */
+.wh .sc .sc-signals { align-items: start; }
+.wh .sc .sc-signal { display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--hair); padding: 10px 12px; }
+.wh .sc .sc-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 16px; margin: 0; border-block: 1px solid var(--hair); padding: 8px 0; }
+.wh .sc .sc-stat dd { margin: 2px 0 0; display: flex; flex-direction: column; gap: 2px; }
+.wh .sc .sc-none { border: 1px dashed var(--ink-3); border-radius: 2px; padding: 3px 6px; font-size: 12px; color: var(--ink-2); }
+.wh .sc .sc-cover { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+.wh .sc .sc-bar { flex: 1 1 140px; height: 9px; border: 1px solid var(--ink); display: block; }
+.wh .sc .sc-bar i { display: block; height: 100%; background: var(--ink); }
+.wh .sc .sc-reasons { list-style: none; margin: 0; padding: 0; font-size: 12.5px; }
+.wh .sc .sc-reasons li { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; border-bottom: 1px solid var(--hair); }
+
+/* row headings look like cells, not like column headings */
+.wh .sc .tbl tbody th { position: static; background: none; font-size: 12.5px; font-weight: 600; letter-spacing: 0; text-transform: none; color: inherit; height: auto; padding: 5px 12px 5px 10px; border-bottom: 1px solid var(--hair); vertical-align: top; }
+.wh .sc .tbl tbody th .small { font-weight: 400; }
+.wh .sc .tbl tbody tr:hover th { background: var(--paper-2); }
+.wh .sc .tbl tbody tr:last-child th { border-bottom: 0; }
+.wh .sc .tbl tbody tr.sel th, .wh .sc .tbl tbody tr.sel:hover th { background: var(--mark); color: var(--mark-ink); }
+.wh .sc .tbl tbody tr.sel th .small, .wh .sc .tbl tbody tr.sel .sc-race { color: var(--mark-ink); }
+
+/* the calibration chart: room on the left and below for its labels */
+.wh .sc .sc-plot { padding: 10px 14px 48px 44px; }
+.wh .sc .sc-axis { margin: 0; font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.wh .sc .sc-right { text-align: right; }
+.wh .sc .split > .side { flex-basis: 360px; }
+.wh .sc .sc-legend { flex-direction: column; align-items: flex-start; }
+.wh .sc .sc-legend .sc-dot { border-radius: 50%; background: var(--ink); border: 1.5px solid var(--ink); }
+.wh .sc .sc-legend .sc-hollow { background: var(--paper); }
+.wh .sc .sc-legend .sc-dash { height: 0; border-top: 1.5px dashed var(--ink-3); vertical-align: 4px; }
+
+/* every race */
+.wh .sc .sc-filters { display: grid; gap: 8px 12px; grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); }
+.wh .sc .sc-filters select, .wh .sc .sc-filters input { width: 100%; }
+.wh .sc .sc-count { margin: 10px 0 8px; min-height: 36px; }
+.wh .sc .sc-races { container-type: inline-size; max-height: min(70vh, 720px); overflow-y: auto; }
+.wh .sc .sc-races .tbl { min-width: 960px; }
+.wh .sc .sc-misses { min-width: 720px; }
+.wh .sc .sc-race { font-family: var(--mono); min-height: 24px; }
+.wh .sc .sc-said { display: flex; gap: 10px; align-items: baseline; }
+.wh .sc .sc-verdict { display: inline-flex; gap: 4px; align-items: baseline; white-space: nowrap; }
+.wh .sc .sc-verdict i { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; font-style: normal; font-size: 10px; line-height: 1; border: 1px solid currentColor; border-radius: 50%; }
+.wh .sc .sc-verdict.sc-wrong { font-weight: 700; }
+.wh .sc .sc-verdict.sc-wrong i { border-radius: 0; background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.wh .sc .sc-races :is(th, td) { vertical-align: baseline; }
+.wh .sc .sc-races thead th { vertical-align: middle; }
+.wh .sc .tbl :is(th, td).sc-sig { padding-left: 12px; border-left: 1px solid var(--hair); }
+/* On the highlighter, marks take its ink in both themes. */
+.wh .sc .tbl tr.sel .sc-verdict.sc-wrong i { background: var(--mark-ink); border-color: var(--mark-ink); color: var(--mark); }
+.wh .sc .sc-verdict.sc-level i { border-radius: 0; border-style: dashed; }
+/* The open row keeps to the part of the table on screen when the table scrolls sideways. */
+.wh .sc .sc-detail { position: sticky; left: 10px; width: calc(100cqi - 24px); }
+.wh .sc .sc-detail p { margin: 0; white-space: normal; }
+
+.wh .sc .sc-method { margin-top: 16px; }
+.wh .sc .sc-method p { margin: 0; max-width: 80ch; font-size: 12.5px; line-height: 1.5; }
+.wh .sc .sc-method .formula { max-width: 100%; margin-bottom: 4px; }
+.wh .sc .sc-rules { max-width: 84ch; }
+.wh .sc .sc-rules p + p { margin-top: 6px; }
+
+@container (max-width: 640px) {
+  /* Long place names wrap, so who won is on screen without scrolling. The race stays put while its row scrolls. */
+  .wh .sc .tbl tbody th .small { white-space: normal; max-width: 84px; }
+  .wh .sc .sc-misses td { white-space: nowrap; }
+  .wh .sc .sc-same { table-layout: fixed; }
+  .wh .sc .sc-same th { white-space: normal; }
+  .wh .sc .sc-same .mid { font-size: 16px; letter-spacing: -.05em; }
+  .wh .sc .sc-races tbody th + td { padding-left: 10px; }
+  .wh .sc .sc-races thead th:nth-child(2) { padding-left: 10px; }
+  .wh .sc .sc-races thead th:first-child { left: 0; z-index: 3; }
+  .wh .sc .sc-races tbody th { position: sticky; left: 0; z-index: 1; background: var(--paper); border-right: 1px solid var(--hair); }
+  .wh .sc .sc-races thead th { z-index: 2; }
+  .wh .sc .sc-race { min-height: 40px; min-width: 64px; }
+  .wh .sc .sort { min-height: 40px; }
+  .wh .sc .sc-misses a { display: inline-flex; align-items: center; min-height: 40px; }
+  .wh .sc details.disc > summary { min-height: 44px; }
+  .wh .sc .btn.sm { min-height: 40px; }
+}
