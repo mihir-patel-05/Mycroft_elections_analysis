@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import { PrismaClient } from '@prisma/client';
-import { ElectionResultsResponseSchema } from '../election-results/contracts.js';
 import { CompareDataSchema, ElectionsDataSchema, PlaceDataSchema, envelopeSchema, type CompareRow } from './contracts.js';
+import { savedResults2026 } from './fixtures/saved-results.js';
 import { importPastResults, type PastDataset } from './import.js';
 import { checkPastFile, type PastOffice } from './past-file.js';
 import { parsePlace } from './places.js';
@@ -21,7 +21,7 @@ const meta = JSON.parse(readFileSync(new URL('meta.json', folder), 'utf8')) as {
 // The real files, moved to years no real file has, so the test never touches real rows.
 const FILES = { 'president-2020': 1904, 'president-2024': 1908, 'house-2022': 1906, 'house-2024': 1910, 'senate-2014': 1905, 'senate-2020': 1911 };
 const years = Object.values(FILES);
-const current = results2026((JSON.parse(readFileSync(new URL('./fixtures/results-2026.json', import.meta.url), 'utf8')) as unknown[]).map((item) => ElectionResultsResponseSchema.parse(item)));
+const current = results2026(savedResults2026());
 const deps: HistoryDeps = { db, current: async () => current, acsYear: 1899 };
 let loaded: Elections;
 

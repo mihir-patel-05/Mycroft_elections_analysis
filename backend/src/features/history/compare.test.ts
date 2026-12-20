@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { ElectionResultsResponseSchema } from '../election-results/contracts.js';
 import { comparePlace, decidingRace, marginOf, roundPoints, summarize, swingOf, type PlaceChecks, type RaceCandidate, type RaceResult, type Tally } from './compare.js';
 import { COUNTY_NAMES } from './county-names.js';
+import { savedResults2026 } from './fixtures/saved-results.js';
 import { candidateName, partyLabel } from './labels.js';
 import { countyChanged, parsePlace, placeName } from './places.js';
 import { REDREW_FOR_2026, linesOf, onEarlierLines, sameLines } from './redistricting.js';
@@ -171,9 +171,7 @@ test('names and parties read the way people write them', () => {
 });
 
 test('2026 comes through with its counties, runoffs and unopposed races told apart', () => {
-  // Nine races from the live API on Nov 28, 2026. Three of them were cut to a few counties.
-  const payload = JSON.parse(readFileSync(new URL('./fixtures/results-2026.json', import.meta.url), 'utf8')) as unknown[];
-  const results = results2026(payload.map((item) => ElectionResultsResponseSchema.parse(item)))!;
+  const results = results2026(savedResults2026())!;
   const find = (code: string) => results.house.races.find((item) => item.code === code)!;
   assert.equal(results.house.races.length, 6);
   assert.deepEqual(results.house.toRunoff, ['LA-05']);
@@ -197,7 +195,7 @@ test('2026 comes through with its counties, runoffs and unopposed races told apa
   assert.deepEqual(county('08059').map((item) => item.code), ['CO-07']);
 
   // Certified on the state's own totals, while its counties are still the feed's.
-  const delaware = structuredClone(payload.map((item) => ElectionResultsResponseSchema.parse(item)).filter((item) => item.data!.contest.officeType === 'US_SENATE' && item.data!.contest.jurisdiction.stateCode === 'DE'));
+  const delaware = savedResults2026().filter((item) => item.data!.contest.officeType === 'US_SENATE' && item.data!.contest.jurisdiction.stateCode === 'DE');
   delaware[0].data!.certificationState = 'CERTIFIED';
   const certified = results2026(delaware)!.senate;
   assert.deepEqual([certified.races[0].provisional, certified.counties[0].provisional], [false, true]);

@@ -30,6 +30,8 @@ The first load writes 102,309 rows and takes about 8 seconds against a local dat
 - **The totals are checked.** Before it commits, the database's votes and rows must equal the file's.
 - **Every row** links to its source (one for each office), its import run, and the file's path and SHA-256.
 
+The API keeps answers about past elections for up to an hour, so a reload shows after that or when the API restarts.
+
 It prints one line per file, then the rows read, inserted, updated, removed and unchanged for each office.
 
 ## What it reads

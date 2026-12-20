@@ -1,6 +1,6 @@
 # Feature specification: past results in the database, and the reads built on them
 
-**Branch:** `p2/data` | **Created:** Dec 20, 2026 | **Status:** In progress | **Issues:** #137, and `/elections`, `/compare`, `/places` from #138
+**Branch:** `p2/data` | **Created:** Dec 20, 2026 | **Status:** Built | **Issues:** #137, and `/elections`, `/compare`, `/places` from #138
 
 ## What and why
 
@@ -44,7 +44,7 @@ The first rule that fits decides the status.
 | `boundaries-changed` | The county, or its code, isn't the same place in both years: Broomfield, CO and its four parent counties (2001), Bedford city, VA (2013), Connecticut's counties against its planning regions |
 | `no-contest` | No race for the office there in one of the two years |
 | `no-result` | We have no usable number: Alaska by county for president, a 2026 county missing from the count, a race the source got wrong |
-| `unopposed` | A race there had one candidate, or a candidate from only one of the two major parties, so the margin says nothing about how voters moved |
+| `unopposed` | Any race there had one candidate, or a candidate from only one of the two major parties, so the margin says who ran and not how voters moved |
 | `compared` | Everything else |
 
 **District lines.** We vouch for lines from 2002 on, using a list of every state that redrew between two elections since. The list for 2026 is a copy of `redistricting-2026.json`, and a test checks the two agree. Before 2002 we haven't checked, so districts are marked `redrawn`. A state with one at-large seat in both years has no lines, so it always compares.
@@ -63,18 +63,22 @@ The first rule that fits decides the status.
 
 ## Decisions
 
-- **The race that decided the seat counts.** When Georgia's Senate race went to a runoff, we compare the runoff. The place page lists both rounds.
+- **The race that decided the seat counts.** When Georgia's Senate race went to a runoff, we compare the runoff. The place page lists both rounds, the deciding one first: regular runoff, regular election, special runoff, special election.
 - **Two Senate races in one state in one year:** we compare the regular election, not the special one, and the answer names the states this happened in. The place page lists both.
 - **Louisiana runoffs the source mixed up.** For nine Louisiana races the source adds the November and runoff votes together, or the totals are wrong by a round number. We store them as filed and show no result: Senate 2002, 2014 and 2016; House LA-02 2006, LA-05 and LA-06 2014, LA-03 and LA-04 2016, LA-05 2020.
 - **Party labels the source got wrong.** In a few races the source files a major-party candidate under "other" or gives no party at all (Illinois, Maryland and Alaska's Senate races in 2022, Wyoming's in 2020, Minnesota's "Independent-Republican" House candidates). Left alone, Illinois 2022 would read as a Republican win by 41 points. We set the party and keep the source's own label beside it.
 - **2026 counties** are the sum of every race's votes in that county. If one of those races was unopposed, the county isn't compared, because its total is missing voters.
-- **House by state** adds up the state's districts. A state where a race had no count at all isn't compared. One where a party skipped some districts is, and the answer names those states.
+- **House by state** adds up the state's districts. When a party skipped any of them, the state's status is `unopposed`: the totals are still there, but not a swing. Otherwise Alabama would "swing" 39 points from 2024 to 2026 only because of who ran. That rules out 16 states for 2024 to 2026, California, Texas and Pennsylvania among them.
+- **Names** are repaired when they're read (capitals, and accents the source garbled). The table keeps the source's spelling.
+- **Strong independents.** The margin is always Democrat against Republican, so it says less where someone else beat one of them (Alaska's House race in 2026). The answer names those places.
+- **Race codes** are given only for 2026, the only year with race pages.
 - **Density is null.** Nothing we hold has land area, and the map's county shapes are up to 92% off because they include water. The Census Gazetteer file has it; adding that is a small follow-up.
-- **Facts for a district** use the 119th Congress lines, so they're null where the state redrew for 2026.
+- **Facts for a district** use the 119th Congress lines (elected in 2024), so they're null for an election held on other lines.
 
 ## Edge cases
 
 - Florida 2000: the state total is the certified canvass, 2,450 votes more than its counties add up to.
+- Districts cross county lines by slivers where nobody votes. A part with 0 votes is left out of its county.
 - Alaska reports president by state house district, so it has a state result and no county results.
 - Maine and Alaska count ranked choice. Past results and 2026 both use first-choice votes.
 - A tie has a margin of 0 and goes to neither party.

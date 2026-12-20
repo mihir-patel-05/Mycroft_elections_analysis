@@ -14,6 +14,7 @@
 | Math | `backend/src/features/history/compare.ts` | Margins, swing, statuses. Pure functions |
 | Places | `places.ts`, `county-names.ts`, `redistricting.ts` | Names, IDs, and which places are the same in two years |
 | 2026 | `results-2026.ts` | Turns the read model's answer into the same shape as a past result |
+| Past | `past-results.ts`, `labels.ts`, `facts.ts` | Reads the table back as races, repairs names, and reads the Census facts |
 | Read | `service.ts`, `contracts.ts`, `history-v1.routes.ts` | The three answers, their Zod contracts and their routes |
 
 **Getting the files to production.** The API's image is built from `backend/` alone, so the files aren't in it. The command reads them from the repo on a laptop, or from the website's own address (`--dir https://.../data/past-results`) when it runs inside Railway. It's never run by the API.
