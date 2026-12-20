@@ -9,7 +9,7 @@ import { loadFacts } from './facts.js';
 import type { PastOffice } from './past-file.js';
 import { pastElections, pastHouseRacesIn, pastRaces, pastRacesAt, type Db, type PastRaceGroup } from './past-results.js';
 import { STATE_NAMES, countiesOf, countyChanged, countyState, parsePlace, placeName, type Geography, type Place } from './places.js';
-import { sameLines, linesOf } from './redistricting.js';
+import { linesOf, onEarlierLines, sameLines } from './redistricting.js';
 import { CURRENT_YEAR, countyRaces, type Results2026 } from './results-2026.js';
 
 export interface HistoryDeps {
@@ -274,7 +274,7 @@ const SUMMARY_STATUS = { counted: 'ok', unopposed: 'unopposed', 'no-result': 'no
 const sentence = (notes: string[]) => (notes.length ? { note: `${[...new Set(notes)].join('. ').replace(/\.+$/, '')}.` } : {});
 
 /** One race, with everyone who ran in it. */
-function raceEntry(election: ElectionInfo, race: RaceResult, notes: string[] = []): PlaceElection {
+function raceEntry(election: ElectionInfo, race: RaceResult, earlierLines = false): PlaceElection {
   const summary = summarize([race]);
   const missing = election.office !== 'president' && !isUnopposed(race) ? missingParty(race) : null;
   const margin = marginOf(summary.tally);
@@ -296,7 +296,8 @@ function raceEntry(election: ElectionInfo, race: RaceResult, notes: string[] = [
     })),
     status: SUMMARY_STATUS[summary.state],
     provisional: summary.provisional,
-    ...sentence([...race.notes, ...(missing ? [missing] : []), ...notes]),
+    earlierLines,
+    ...sentence([...race.notes, ...(missing ? [missing] : []), ...(earlierLines ? ['On earlier district lines'] : [])]),
   };
 }
 
@@ -316,6 +317,7 @@ function sumEntry(election: ElectionInfo, races: RaceResult[], wholeState: boole
     candidates: [],
     status: SUMMARY_STATUS[summary.state],
     provisional: summary.provisional,
+    earlierLines: false,
     ...sentence([
       wholeState ? `All ${races.length} House races added up` : `Votes here in ${list.format(codes)}, added up`,
       ...(oneSided.length ? [`One of the two major parties had no candidate in ${list.format(oneSided)}`] : []),
@@ -330,6 +332,7 @@ export function parsePlaceId(id: string): Place {
   return place;
 }
 
+/** The race that decided the seat first, in the order `decidingRace` picks it. */
 const raceOrder = (a: RaceResult, b: RaceResult) => Number(a.special) - Number(b.special) || Number(b.stage === 'runoff') - Number(a.stage === 'runoff');
 
 /** Null when we hold no result for the place. */
@@ -339,7 +342,7 @@ export async function placeAnswer(deps: HistoryDeps, place: Place, { elections, 
     pastRacesAt(deps.db, id),
     kind === 'state' ? pastHouseRacesIn(deps.db, state) : Promise.resolve<PastRaceGroup[]>([]),
     // Census districts are the ones elected in 2024, so a state that redrew since has no facts for today's.
-    kind === 'district' && !sameLines(state, FACTS_LINES_YEAR, CURRENT_YEAR, id.endsWith('-00')) ? null : loadFacts(deps.db, kind, deps.acsYear, { state, id }),
+    kind === 'district' && onEarlierLines(id, FACTS_LINES_YEAR, CURRENT_YEAR) ? null : loadFacts(deps.db, kind, deps.acsYear, { state, id }),
   ]);
   const info = new Map(elections.map((election) => [election.id, election]));
   const entries: PlaceElection[] = [];
@@ -347,10 +350,9 @@ export async function placeAnswer(deps: HistoryDeps, place: Place, { elections, 
     const election = info.get(electionId(year, office));
     if (election) entries.push(...build(election));
   };
-  const earlierLines = (year: number) => (kind === 'district' && !sameLines(state, year, CURRENT_YEAR, id.endsWith('-00')) ? ['On earlier district lines'] : []);
 
   for (const { office, year, races } of past) {
-    add(office, year, (election) => [...races].sort(raceOrder).map((race) => raceEntry(election, race, earlierLines(year))));
+    add(office, year, (election) => [...races].sort(raceOrder).map((race) => raceEntry(election, race, kind === 'district' && onEarlierLines(id, year, CURRENT_YEAR))));
   }
   for (const { year, races } of house) add('house', year, (election) => [sumEntry(election, deciding(races), true)]);
   if (results) {
@@ -365,8 +367,11 @@ export async function placeAnswer(deps: HistoryDeps, place: Place, { elections, 
   if (!entries.length) return null;
   entries.sort((a, b) => b.election.year - a.election.year || OFFICE_ORDER.indexOf(a.election.office) - OFFICE_ORDER.indexOf(b.election.office));
 
-  return envelope<PlaceData>({ place: { id, kind, name: placeName(place), state }, elections: entries, facts: facts?.byPlace.get(id) ?? null }, {
-    sources: uniqueSources([...entries.map((entry) => entry.election.source), facts?.source]),
+  const placeFacts = facts?.byPlace.get(id) ?? null;
+  const factsSource = placeFacts && facts ? facts.source : null;
+
+  return envelope<PlaceData>({ place: { id, kind, name: placeName(place), state }, elections: entries, facts: placeFacts, factsSource }, {
+    sources: uniqueSources([...entries.map((entry) => entry.election.source), factsSource]),
     limitations: entries.some((entry) => entry.provisional) ? ['2026 results are provisional until the state certifies.'] : [],
     isMockData: Boolean(results?.isMockData && entries.some((entry) => entry.election.year === CURRENT_YEAR)),
   });

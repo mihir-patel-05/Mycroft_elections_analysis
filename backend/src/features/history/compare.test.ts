@@ -6,7 +6,7 @@ import { comparePlace, decidingRace, marginOf, roundPoints, summarize, swingOf, 
 import { COUNTY_NAMES } from './county-names.js';
 import { candidateName, partyLabel } from './labels.js';
 import { countyChanged, parsePlace, placeName } from './places.js';
-import { REDREW_FOR_2026, linesOf, sameLines } from './redistricting.js';
+import { REDREW_FOR_2026, linesOf, onEarlierLines, sameLines } from './redistricting.js';
 import { countyRaces, results2026 } from './results-2026.js';
 
 const OK: PlaceChecks = { sameLines: true, countyChanged: false, fromContest: true, toContest: true };
@@ -110,6 +110,10 @@ test('a district is the same only when nobody redrew it', () => {
   assert.equal(sameLines('PA', 2022, 2016), sameLines('PA', 2016, 2022), 'either way round');
   assert.equal(sameLines('OH', 1992, 1994), false, 'we have not checked the lines before 2002');
   assert.equal(sameLines('WY', 1976, 2026, true), true, 'one seat is the whole state');
+  assert.equal(onEarlierLines('PA-07', 2022, 2026), false);
+  assert.equal(onEarlierLines('PA-07', 2020, 2026), true);
+  assert.equal(onEarlierLines('WY-00', 1976, 2026), false);
+  assert.equal(onEarlierLines('MT-00', 2020, 2026), true, 'one seat became two');
   assert.equal(linesOf(2022), linesOf(2026));
   assert.notEqual(linesOf(2020), linesOf(2022));
   assert.notEqual(linesOf(1992), linesOf(1994), 'nothing before 2002 matches');
@@ -191,5 +195,11 @@ test('2026 comes through with its counties, runoffs and unopposed races told apa
   // Nobody lives in the bit of Jefferson County, CO that CO-01 has.
   assert.equal(results.house.counties.filter((item) => item.placeId === '08059').length, 2);
   assert.deepEqual(county('08059').map((item) => item.code), ['CO-07']);
+
+  // Certified on the state's own totals, while its counties are still the feed's.
+  const delaware = structuredClone(payload.map((item) => ElectionResultsResponseSchema.parse(item)).filter((item) => item.data!.contest.officeType === 'US_SENATE' && item.data!.contest.jurisdiction.stateCode === 'DE'));
+  delaware[0].data!.certificationState = 'CERTIFIED';
+  const certified = results2026(delaware)!.senate;
+  assert.deepEqual([certified.races[0].provisional, certified.counties[0].provisional], [false, true]);
   assert.equal(results2026([]), null);
 });

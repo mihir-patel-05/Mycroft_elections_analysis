@@ -90,6 +90,8 @@ export const PlaceElectionSchema = z.strictObject({
   })),
   status: z.enum(['ok', 'unopposed', 'no-result']),
   provisional: z.boolean(),
+  /** House by district: held on lines that have changed since. */
+  earlierLines: z.boolean(),
   note: z.string().optional(),
 });
 
@@ -97,6 +99,7 @@ export const PlaceDataSchema = z.strictObject({
   place: z.strictObject({ id: PlaceIdSchema, kind: GeographySchema, name: z.string().min(1), state: StateSchema }),
   elections: z.array(PlaceElectionSchema),
   facts: PlaceFactsSchema.nullable(),
+  factsSource: SourceNoteSchema.nullable(),
 });
 
 export const envelopeSchema = <T extends z.ZodType>(data: T) => z.strictObject({

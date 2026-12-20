@@ -88,6 +88,8 @@ export function results2026(responses: ElectionResultsResponse[]): Results2026 |
       office.counties.push({
         ...race,
         placeId: unit.reportingUnit.countyFips!,
+        // A race can be certified on the state's own totals while its counties are still the feed's count.
+        provisional: unit.certificationState !== 'CERTIFIED',
         candidates: candidatesOf(data, unit.candidateResults, counted),
         total: counted ? unit.totalVotes : null,
       });

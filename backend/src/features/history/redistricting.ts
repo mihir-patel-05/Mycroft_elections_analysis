@@ -36,6 +36,15 @@ export function sameLines(state: string, from: number, to: number, atLarge = fal
   return !NEW_LINES.some((change) => change.year > first && change.year <= last && (change.states === 'all' || change.states.includes(state)));
 }
 
+/** States with one House seat today. */
+const ONE_SEAT = new Set(['AK', 'DE', 'ND', 'SD', 'VT', 'WY']);
+
+/** True when a district's result from `year` was held on lines that have changed since. Montana's one seat became two in 2022. */
+export function onEarlierLines(district: string, year: number, today: number): boolean {
+  const state = district.slice(0, 2);
+  return !sameLines(state, year, today, district.endsWith('-00') && ONE_SEAT.has(state));
+}
+
 /**
  * The name of a House election's lines. Two elections with the same name compare by district, apart from the states that
  * redrew in between. Elections before `LINES_CHECKED_FROM` each get their own name, because we can't vouch for any pair.

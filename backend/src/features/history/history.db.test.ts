@@ -139,6 +139,12 @@ test('a place lists every election it has a result for', { skip }, async () => {
   assert.deepEqual([orange.status, orange.tally, orange.candidates.length, orange.raceCode], ['unopposed', null, 0, null]);
   assert.match(orange.note!, /FL-09 and FL-10/);
   assert.equal(await place('42999'), null);
+
+  // Its earlier results were on other lines; 2026 is on today's.
+  const pa07 = (await place('PA-07'))!.data;
+  assert.deepEqual(pa07.elections.filter((entry) => years.includes(entry.election.year)).map((entry) => [entry.election.id, entry.earlierLines]), [['1910-house', true], ['1906-house', true]]);
+  assert.equal(colorado.earlierLines, false);
+  assert.equal(pa07.factsSource, null);
 });
 
 test('Census facts come with the place, and are null when there are none', { skip }, async () => {
@@ -150,6 +156,8 @@ test('Census facts come with the place, and are null when there are none', { ski
   const after = await compare('1904-president', '1908-president', 'state', 'PA');
   assert.deepEqual(after.row('PA').facts, { population: 13_000_000, density: null, medianIncome: 76_000, bachelors: 33.4 });
   assert.match(after.data.factsSource!.name, /American Community Survey/);
+  const { data } = envelopeSchema(PlaceDataSchema).parse(JSON.parse(JSON.stringify(await placeAnswer(deps, parsePlace('PA')!, loaded))));
+  assert.deepEqual([data.facts, data.factsSource], [after.row('PA').facts, after.data.factsSource]);
 });
 
 test('a request we cannot answer says why', { skip }, async () => {
