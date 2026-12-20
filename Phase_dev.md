@@ -525,7 +525,7 @@ Each row is one pull request, or two if it's large. Section 4.1 still applies, w
 
 | Day | Work | What it is | Builds on |
 |---|---|---|---|
-| **Dec 20 to 21** | **Switch on what's built** | Turn on the War Room and the 2026 results in Mycroft's `web` (`VITE_FEATURE_WAR_ROOM` and `VITE_FEATURE_ELECTION_DASHBOARD`), then rebuild it | Already in the code |
+| **Dec 20 to 21** | **Switch on what's built** | Turn on the War Room and the 2026 results in Mycroft's `web` (`VITE_FEATURE_WAR_ROOM` and `VITE_FEATURE_ELECTION_DASHBOARD`), then rebuild it. **Done Dec 20.** The results show in the War Room (`/war-room/night`, the map's Results layer and the race pages). The home page doesn't read them: `VITE_FEATURE_ELECTION_DASHBOARD` only adds a "Markets" link to the older pages. Whitehall's home fixes that | Already in the code |
 | | **Fix the broken feeds** | Point the polls code at VoteHub's new address, after checking it in VoteHub's own documentation. Find out why the fuel sync fails after a restart | Section 3 |
 | | **#137** Past results into the database | Load the MIT Election Lab results we already have into `historical_results`: President by state and county, Senate by state, House by district | Data that F-11, F-14 and F-17's Past results layer all read |
 | | **#138** Read APIs | Endpoints for results over time (replay), a two-election comparison (swing), and scorecard inputs (prices and poll averages at set times, against final results) | One read layer for F-10, F-11 and F-12, with tests |
