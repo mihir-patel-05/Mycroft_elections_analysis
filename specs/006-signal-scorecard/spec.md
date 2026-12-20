@@ -37,9 +37,12 @@ Before the 2026 election, market prices and poll averages each pointed to a winn
 
 - A signal with no value in a race: "Not scored", never 0.
 - An independent wins: the Democratic to Republican margin is labelled as that, because it leaves the winner out.
-- A poll average that is exactly tied: "Tie", given to neither party.
+- A signal whose two sides were exactly level: "Level". It favours neither party and doesn't count as right.
+- A race without both a Democrat and a Republican (the Nebraska, Idaho and South Dakota Senate races): "No margin".
+- A poll average dated by day, not time: shown as that day in full.
 - No race covered by every signal: the comparison says so.
 - A selected race that the filters hide: the screen says it is hidden and offers to clear them.
+- A cut-off outside what the API takes (Oct 1 to 6:00 PM ET on Nov 3): the default is used.
 - Test data: the screen says the figures are made up.
 
 ## Out of scope
@@ -52,5 +55,7 @@ Before the 2026 election, market prices and poll averages each pointed to a winn
 - **One cut-off at a time.** The cut-off choices ask the same question at an earlier moment. The screen never draws accuracy over time, so it stays inside the Nov 26 decision. The owner may want to confirm this.
 - **Cut-off times are 6:00 PM Eastern on each day.** Oct 20 and Oct 27 were daylight time, so those are 22:00 UTC, not 23:00.
 - **Misses are listed per signal.** A price in cents and a poll lead in points can't be put in one order.
+- **The scoring rules are the API's** (`specs/002-replay-api/spec.md`). "How this is calculated" repeats them in plain words and must change when they do.
+- **A level signal** arrives as "Other, not right", because the contract has no "nobody". The screen tells it apart from an independent by the list of misses. Letting `favours` be empty in the contract would remove that step.
 - **Table order starts alphabetical,** which favours no party and no signal.
 - **Few races** means under 30 for a comparison and under 20 for a price band (the prototype's figure).

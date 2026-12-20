@@ -12,6 +12,7 @@ A React screen that reads `GET /api/v1/scorecard/:year` (`useScorecard`) and `GE
 | `scorecard/params.ts` | Years, cut-offs, and the address to and from screen state |
 | `scorecard/scores.ts` | Wording, filtering and sorting. Pure functions |
 | `scorecard/Signals.tsx` | Scores by signal, and the same-races comparison |
+| `scorecard/Sources.tsx` | The source line, for sources dated by day instead of time |
 | `scorecard/Misses.tsx`, `Calibration.tsx`, `RaceTable.tsx`, `Method.tsx` | The other panes |
 | `scorecard/scorecard.css` | The few rules `whitehall.css` doesn't have, all under `.wh` |
 | `scorecard/fixture.ts` | 470 made-up races for tests only |

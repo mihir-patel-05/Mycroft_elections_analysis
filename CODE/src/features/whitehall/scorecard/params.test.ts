@@ -21,6 +21,11 @@ describe("scorecard address", () => {
     expect(read("cutoff=2026-11-03T23:00:00.000Z").cutoff).toBeNull();
     expect(read("cutoff=2026-11-03T18:00:00-05:00").cutoff).toBeNull();
   });
+  it("ignores a cut-off the API would refuse", () => {
+    expect(read("cutoff=2026-11-04T05:00:00Z").cutoff).toBeNull();
+    expect(read("cutoff=2026-09-30T00:00:00Z").cutoff).toBeNull();
+    expect(read("cutoff=2026-10-15T22:00:00Z").cutoff).toBe("2026-10-15T22:00:00Z");
+  });
   it("writes back what it read, and keeps the rest of the address", () => {
     const sort = { key: "kalshi-price.value", descending: true } as const;
     const next = patchParams(new URLSearchParams("keep=1&state=PA&q=x"), { ...NO_FILTERS, sort: writeSort(sort) });

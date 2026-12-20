@@ -2,6 +2,7 @@ import { useCallback, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 import { normaliseRaceCode, STATE_NAMES } from "@/features/war-room/raceCodes";
 import type { Office, RaceCode, SignalId } from "../api/types";
+import type { Outcome } from "./scores";
 
 /** The years the switch offers. Only 2026 is scored; the API says why the others are not. */
 export const YEARS = [2026, 2024, 2020] as const;
@@ -24,10 +25,9 @@ export interface Sort { key: SortKey; descending: boolean }
 export const DEFAULT_SORT: Sort = { key: "race", descending: false };
 const SORT_KEYS: readonly string[] = ["race", "margin", "kalshi-price.value", "kalshi-price.error", "poll-average.value", "poll-average.error"] satisfies SortKey[];
 
-export type Outcome = "right" | "wrong" | "none";
 export type ResultFilter = "certified" | "provisional" | `${SignalId}:${Outcome}`;
 const RESULTS: readonly string[] = ["certified", "provisional",
-  ...(["kalshi-price", "poll-average"] satisfies SignalId[]).flatMap((id) => [`${id}:right`, `${id}:wrong`, `${id}:none`])];
+  ...(["kalshi-price", "poll-average"] satisfies SignalId[]).flatMap((id) => [`${id}:right`, `${id}:wrong`, `${id}:level`, `${id}:none`])];
 
 export interface Filters {
   office: Exclude<Office, "president"> | null;
@@ -49,10 +49,12 @@ function readSort(text: string | null): Sort {
   const key = text?.slice(descending ? 1 : 0) ?? "";
   return SORT_KEYS.includes(key) ? { key: key as SortKey, descending } : DEFAULT_SORT;
 }
-/** A cut-off as the contract writes it, or null when it is not a time or is the default. */
+/** The earliest the API takes. The latest is the default: a later price would already have seen votes. */
+const EARLIEST = "2026-10-01T04:00:00Z";
+/** A cut-off as the contract writes it, or null when it is the default or not a time the API takes. */
 function readCutoff(text: string | null): string | null {
   const at = text ? Date.parse(text) : NaN;
-  if (Number.isNaN(at) || at === Date.parse(DEFAULT_CUTOFF.iso)) return null;
+  if (!(at >= Date.parse(EARLIEST) && at < Date.parse(DEFAULT_CUTOFF.iso))) return null;
   return new Date(at).toISOString().replace(".000Z", "Z");
 }
 

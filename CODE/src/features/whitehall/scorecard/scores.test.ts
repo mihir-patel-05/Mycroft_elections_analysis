@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { Party, RaceScore } from "../api/types";
 import { mockScorecard } from "./fixture";
-import { calibrationDots, errorText, favoured, finalMargin, matches, oneRaceMoves, shareText, signalOf, signalValue, sortRaces, unexplained } from "./scores";
+import { asOfText, brierText, calibrationDots, cents, errorText, favoured, finalMargin, markLevel, matches, oneRaceMoves, outcomeOf, shareText, signalOf, signalValue, sortRaces, sourceTime, ticksFrom, unexplained, type Race } from "./scores";
 
-const card = mockScorecard();
+const card = markLevel(mockScorecard());
 const all = { office: null, state: null, result: null, text: "" } as const;
 const count = (filters: Partial<Parameters<typeof matches>[1]>) => card.races.filter((race) => matches(race, { ...all, ...filters })).length;
 
@@ -25,12 +24,22 @@ describe("wording", () => {
   });
   it("gives an independent's lead its own words", () => expect(signalValue("poll average", 2.1, "O")).toBe("Other +2.1"));
   it("gives a tie to neither party", () => {
-    const tie = (["D", "R", "O"] as Party[]).map((party) => favoured("poll average", 0, party));
-    expect(tie).toEqual(["Tie", "Tie", "Tie"]);
+    expect(signalValue("poll average", 0, null)).toBe("Tie");
+    expect(signalValue("market price", 0.5, null)).toBe("50¢");
+  });
+  it("reads a day as that day, not as the evening before", () => {
+    expect(asOfText("2026-11-02")).toBe("Nov 2, 2026");
+    expect(sourceTime({ name: "x", url: null, asOf: "2026-11-02" })).toBe("newest poll ended Nov 2, 2026");
+    expect(sourceTime({ name: "x", url: null, asOf: "2026-11-03T23:00:00Z" })).toBe("as of Nov 3, 6:00 PM ET");
+    expect(sourceTime({ name: "x", url: null, asOf: null })).toBe("time not known");
   });
   it("gives each error its unit", () => {
     expect(errorText("market price", 0.6561)).toBe("0.656");
     expect(errorText("poll average", 6.3)).toBe("6.3 pts");
+  });
+  it("never rounds a price to certain, or an error to none", () => {
+    expect([cents(0.996), cents(0.994), cents(0.004), cents(0.5)]).toEqual([">99¢", "99¢", "<1¢", "50¢"]);
+    expect([brierText(0.0001), brierText(0), brierText(0.071)]).toEqual(["<0.001", "0.000", "0.071"]);
   });
   it("does not pass the two-party margin off as an independent's", () => {
     expect(finalMargin({ winner: "R", margin: -2.2 })).toBe("R+2.2");
@@ -48,10 +57,12 @@ describe("wording", () => {
 describe("filters", () => {
   it("keeps every race with no filter", () => expect(count({})).toBe(470));
   it("splits by office", () => expect([count({ office: "senate" }), count({ office: "house" })]).toEqual([35, 435]));
-  it("splits each signal into right, wrong and not scored", () => {
+  it("splits each signal into right, wrong, level and not scored", () => {
     for (const { id, scored, calledRight } of card.signals) {
+      const level = id === "kalshi-price" ? 1 : 0;
       expect(count({ result: `${id}:right` })).toBe(calledRight.right);
-      expect(count({ result: `${id}:wrong` })).toBe(scored - calledRight.right);
+      expect(count({ result: `${id}:level` })).toBe(level);
+      expect(count({ result: `${id}:wrong` })).toBe(scored - calledRight.right - level);
       expect(count({ result: `${id}:none` })).toBe(470 - scored);
     }
   });
@@ -65,7 +76,7 @@ describe("filters", () => {
 });
 
 describe("sorting", () => {
-  const codes = (races: RaceScore[]) => races.map((race) => race.code);
+  const codes = (races: Race[]) => races.map((race) => race.code);
   it("starts in alphabetical order", () => expect(codes(sortRaces(card.races, { key: "race", descending: false }))).toEqual([...codes(card.races)].sort()));
   it.each([false, true])("keeps races with no value at the end (descending %s)", (descending) => {
     const sorted = sortRaces(card.races, { key: "poll-average.error", descending });
@@ -82,15 +93,33 @@ describe("sorting", () => {
 
 describe("calibration", () => {
   const bin = (from: number, meanPrice: number, wonShare: number, races: number) => ({ from, to: from + 0.1, meanPrice, wonShare, races });
-  it("puts a perfect match on the line from corner to corner", () => {
-    const { low, dots } = calibrationDots([bin(0.7, 0.75, 0.75, 40)]);
-    expect(low).toBe(0.5);
+  it("puts a perfect match on the line", () => {
+    const { lowPrice, lowShare, dots } = calibrationDots([bin(0.7, 0.75, 0.75, 40)]);
+    expect([lowPrice, lowShare]).toEqual([0.5, 0.5]);
     expect(dots[0].x).toBeCloseTo(0.5);
-    expect(dots[0].y).toBeCloseTo(dots[0].x);
+    expect(dots[0].y).toBeCloseTo(dots[0].match);
   });
-  it("widens to 0 when a band won less than half the time", () => expect(calibrationDots([bin(0.5, 0.55, 0.4, 5)]).low).toBe(0));
+  it("makes room for a band that won less often, and for a favourite under 50¢", () => {
+    const { lowPrice, lowShare, dots } = calibrationDots([bin(0.45, 0.47, 0, 1), bin(0.5, 0.52, 0.6, 5)]);
+    expect([lowPrice, lowShare]).toEqual([0.4, 0]);
+    expect(dots.every((dot) => [dot.x, dot.y, dot.match].every((value) => value >= 0 && value <= 1))).toBe(true);
+    expect(ticksFrom(0.4)[0]).toBe(0.4);
+  });
   it("gives the count that won, and flags small bands", () => {
     expect(calibrationDots([bin(0.6, 0.65, 12 / 19, 19)]).dots[0]).toMatchObject({ won: 12, few: true });
     expect(calibrationDots([bin(0.6, 0.65, 0.6, 20)]).dots[0].few).toBe(false);
   });
+});
+
+describe("level signals", () => {
+  const said = (code: string) => outcomeOf(signalOf(card.races.find((race) => race.code === code)!, "kalshi-price"));
+  it("are told apart from an independent who was favoured and lost", () => {
+    const answer = mockScorecard();
+    const races = answer.races.map((race) => (race.code === "SD-SEN" ? { ...race, signals: [{ signal: "kalshi-price" as const, value: 0.5, favours: "O" as const, asOf: answer.cutoff, right: false, error: 0.25 }] } : race));
+    const misses = [...answer.misses, { code: "SD-SEN", signal: "kalshi-price" as const, value: 0.5, favoured: "O" as const, winner: "R" as const, margin: null }];
+    const marked = markLevel({ ...answer, races, misses });
+    const favours = (code: string) => marked.races.find((race) => race.code === code)!.signals[0].favours;
+    expect([favours("SD-SEN"), favours("OH-09")]).toEqual(["O", null]);
+  });
+  it("have their own outcome", () => expect(said("OH-09")).toBe("level"));
 });
