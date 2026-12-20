@@ -29,17 +29,6 @@ export function raceTitle(code: string) {
   return `${state} · ${district === "00" ? "At-large" : `District ${Number(district)}`}`;
 }
 
-/** The race a map selection points at: the district on the districts layer, else the state's Senate race. */
-export function raceForSelection(state: string | null, district: string | null, house: boolean): string | null {
-  if (!state) return null;
-  if (house) {
-    if (!district) return null;
-    const code = `${state}-${district}`;
-    return isHouseCode(code) ? code : null;
-  }
-  return isSenateRace(state) ? `${state}-SEN` : null;
-}
-
 /** A race, a state with no Senate race (`code` null), or why the text names neither. */
 export type ParsedRace = { code: string | null; state: string } | { error: string };
 

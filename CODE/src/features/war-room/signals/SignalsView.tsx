@@ -16,7 +16,7 @@ import { racePath } from "@/features/whitehall/paths";
 import { PartyText } from "../PartyText";
 import { PriceTrace } from "../charts";
 import { etDate } from "../clock";
-import { money } from "../dossier/dossier";
+import { money } from "@/features/whitehall/race/dossier";
 import { MoversPanel } from "../MoversPanel";
 import { Panel, StatusLine } from "../panels/Panel";
 import { partyColor } from "../party";
