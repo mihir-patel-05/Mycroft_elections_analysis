@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DashboardBootstrapResponse, ElectionResultsResponseContract } from "@/features/election-dashboard/types";
-import { callFeed, chamberCount, indexBootstrap, isUncountedUnopposed, leaderOf, progressLabel, resultsBin, resultsBins, resultsFlips, toLiveRace } from "./liveResults";
+import { callFeed, chamberCount, indexBootstrap, isUncountedUnopposed, leaderOf, progressLabel, toLiveRace } from "./liveResults";
 import { embedUrl } from "./streams";
 
 const meta = {
@@ -103,18 +103,6 @@ describe("live results", () => {
     const feed = callFeed(board);
     expect(feed).toHaveLength(1);
     expect(feed[0]).toMatchObject({ code: "GA-SEN", kind: "WINNER", calledBy: "civicAPI decision desk", sourceTime: true });
-  });
-
-  it("shades the map by call and margin, and hatches a leader of the other party", () => {
-    expect(resultsBin(board.races.get("GA-SEN"))).toBe("D-call");
-    expect(resultsBin(board.races.get("PA-07"))).toBe("R0");
-    expect(resultsBin(board.races.get("AK-00"))).toBe("no_votes");
-    expect(resultsBin(undefined)).toBe("no_result");
-    const bins = resultsBins(board, "senate", ["GA-SEN", "ME-SEN"]);
-    expect(bins.get("GA")).toBe("D-call");
-    expect(bins.get("ME")).toBe("no_result");
-    expect([...resultsFlips(board, "house", ["PA-07"], () => "D")]).toEqual(["PA-07"]);
-    expect([...resultsFlips(board, "house", ["PA-07"], () => null)]).toEqual([]);
   });
 
   it("flags test data on every race that carries it", () => {

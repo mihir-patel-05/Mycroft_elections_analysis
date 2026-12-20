@@ -49,10 +49,7 @@ export interface CertificationChange {
 }
 
 /** 1.3.0: the certified result of a runoff held after this contest (Louisiana). */
-export interface RunoffResult {
-  sourceUrl: string;
-  results: Array<{ candidateId: string; candidacyId: string; votes: number; isWinner: boolean }>;
-}
+export type RunoffResult = NonNullable<FinalStatusContract["runoff"]>;
 
 export interface LiveRace {
   code: string;
@@ -146,7 +143,7 @@ export function toLiveRace(item: ElectionResultsResponseContract): LiveRace | nu
   const estimate = progress.estimatedPercentage ?? null;
   const counted = progress.precincts.percentage ?? progress.reportingUnits.percentage ?? null;
   const [first, second] = listed;
-  const newer = data as { certification?: CertificationChange; finalStatus?: { runoff?: RunoffResult } };
+  const newer = data as { certification?: CertificationChange };
   return {
     code,
     contestId: data.contest.id,
@@ -165,7 +162,7 @@ export function toLiveRace(item: ElectionResultsResponseContract): LiveRace | nu
     finalStatus: data.finalStatus ?? null,
     certified: data.certificationState === "CERTIFIED",
     certification: newer.certification ?? null,
-    runoff: newer.finalStatus?.runoff ?? null,
+    runoff: data.finalStatus?.runoff ?? null,
     meta: item.meta,
   };
 }
@@ -281,42 +278,6 @@ export function callFeed(board: LiveBoard | null): CallEntry[] {
     }
   }
   return entries.sort((a, b) => b.at.localeCompare(a.at) || a.code.localeCompare(b.code));
-}
-
-/** Map bins for the Results lens: called (`D-call`), leading by margin (`D2` 10+ pts, `D1` 3–10, `D0` under 3), or no votes. */
-export type ResultsBin = `${"D" | "R" | "O"}${"-call" | "2" | "1" | "0"}` | "no_votes" | "no_result";
-
-export function resultsBin(race: LiveRace | undefined): ResultsBin {
-  if (!race) return "no_result";
-  const leader = leaderOf(race);
-  if (!leader) return "no_votes";
-  const letter = leader.party === "D" ? "D" : leader.party === "R" ? "R" : "O";
-  if (race.winner) return `${letter}-call`;
-  const margin = race.marginPts ?? 0;
-  return `${letter}${margin >= 10 ? "2" : margin >= 3 ? "1" : "0"}`;
-}
-
-/** Bins keyed by map feature: state codes for the Senate, `PA-07` for the House. */
-export function resultsBins(board: LiveBoard | null, office: "senate" | "house", codes: readonly string[]): Map<string, ResultsBin> {
-  const bins = new Map<string, ResultsBin>();
-  for (const code of codes) bins.set(office === "senate" ? code.slice(0, 2) : code, resultsBin(board?.races.get(code)));
-  return bins;
-}
-
-/**
- * Races whose leader (or winner) is of a different party than the seat's holder today, keyed like the bins.
- * `holderOf` returns the holder's party letter, or null when unknown (never hatched then).
- */
-export function resultsFlips(board: LiveBoard | null, office: "senate" | "house", codes: readonly string[], holderOf: (code: string) => string | null): Set<string> {
-  const flips = new Set<string>();
-  for (const code of codes) {
-    const leader = leaderOf(board?.races.get(code));
-    const holder = holderOf(code);
-    if (!leader || !holder) continue;
-    const letter = leader.party === "D" || leader.party === "R" ? leader.party : "I";
-    if (letter !== holder) flips.add(office === "senate" ? code.slice(0, 2) : code);
-  }
-  return flips;
 }
 
 /** Every 2026 race code, by chamber. */
