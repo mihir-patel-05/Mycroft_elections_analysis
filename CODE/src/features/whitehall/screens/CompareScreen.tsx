@@ -12,6 +12,7 @@ import { useCompareParams } from "../compare/params";
 import { TestDataChip } from "../compare/parts";
 import { PlacePane } from "../compare/PlacePane";
 import { filterPlaces, searchRows, sortRows, summarise } from "../compare/rows";
+import { SwingScatter } from "../compare/SwingScatter";
 import { buildSwingLayer, loadingLayer } from "../compare/swingLayer";
 import "../compare/compare.css";
 
@@ -97,6 +98,7 @@ export default function CompareScreen() {
           {data ? (
             <>
               <CompareTable data={data} rows={sorted} total={rows.length} params={params} setParams={setParams} />
+              <SwingScatter data={data} rows={places.rows} params={params} setParams={setParams} />
               <HowCalculated formula={data.formula} />
             </>
           ) : null}
