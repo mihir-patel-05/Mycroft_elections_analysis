@@ -19,7 +19,7 @@ import { heldBy, partyLetter } from "../party";
 import { TARGET_DAYS } from "../queries";
 import { STATE_NAMES, normaliseRaceCode, raceDistrict, raceLabel, raceState, raceTitle } from "../raceCodes";
 import { changeOver } from "../trace";
-import { useBoard } from "../useBoard";
+import { noPricesText, useBoard } from "../useBoard";
 import { useWatchlist } from "../watchlist";
 import { buildRaceLog, pickCandidates } from "./dossier";
 import { Candidates } from "./Candidates";
@@ -137,7 +137,7 @@ function Dossier({ code }: { code: string }) {
       <div className="wr-dossier">
         <div className="wr-dossier-main">
           <RaceResultsPanel id="results" code={code} />
-          <Candidates id="candidates" picked={picked} markets={race?.markets ?? []} byTicker={byTicker} spending={spending} contestsLoading={contests.isLoading} contestsError={contests.isError} boardReady={board.marketCount !== null} />
+          <Candidates id="candidates" picked={picked} markets={race?.markets ?? []} byTicker={byTicker} spending={spending} contestsLoading={contests.isLoading} contestsError={contests.isError} noPrices={board.marketCount === null ? noPricesText(board.status) : null} />
           <MarketPanel id="market" code={code} markets={race?.markets ?? []} />
           <ForecastPanel id="forecast" code={code} />
           <MoneyPanel id="money" picked={picked} spending={spending} />

@@ -686,5 +686,6 @@
   .wr-panel a.wr-btn { height: auto; padding-block: 6px; white-space: normal; text-align: center; }
   .wr-app .em-map-frame .em-map-jumps { bottom: 40px; }
   .wr-log[data-scroll] li { grid-template-columns: minmax(0, 1fr); gap: 2px; }
-  .wr-app .polls-pollster, .wr-sim .sim-table tbody th button, .wr-official a { min-height: 32px; display: inline-flex; align-items: center; }
+  .wr-app .polls-pollster { line-height: 24px; }
+  .wr-sim .sim-table tbody th button, .wr-official a { min-height: 32px; display: inline-flex; align-items: center; }
 }

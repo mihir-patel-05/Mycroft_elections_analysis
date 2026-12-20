@@ -16,7 +16,7 @@ import { cents } from "../seatTally";
 import { HOUR_MS, changeOver, signedPoints } from "../trace";
 import { TARGET_DAYS } from "../queries";
 import { marginText } from "../terrain";
-import type { Board } from "../useBoard";
+import { noPricesText, type Board } from "../useBoard";
 
 function holderText(race: OddsRace | undefined, code: string) {
   const holder = race?.holder;
@@ -73,7 +73,7 @@ function RaceTarget({ code, race, board, actions }: { code: string; race: OddsRa
           </div>
         </div>
       ) : (
-        <p className="wr-status" role="status">{race?.markets.length ? "Kalshi market open, no price yet" : board.marketCount === null ? "Waiting for Kalshi prices…" : "No Kalshi market for this race"}</p>
+        <p className="wr-status" role="status">{race?.markets.length ? "Kalshi market open, no price yet" : board.marketCount === null ? noPricesText(board.status) : "No Kalshi market for this race"}</p>
       )}
       {leader && (
         <div>

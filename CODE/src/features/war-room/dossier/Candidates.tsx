@@ -66,7 +66,7 @@ function Card({ candidate, side, market, byTicker, spending }: {
 }
 
 /** The Democrat and the Republican side by side, with their Kalshi price, FEC totals, and outside money. */
-export function Candidates({ id, picked, markets, byTicker, spending, contestsLoading, contestsError, boardReady }: {
+export function Candidates({ id, picked, markets, byTicker, spending, contestsLoading, contestsError, noPrices }: {
   id: string;
   picked: Picked;
   markets: KalshiMarket[];
@@ -74,7 +74,8 @@ export function Candidates({ id, picked, markets, byTicker, spending, contestsLo
   spending: Spending;
   contestsLoading: boolean;
   contestsError: boolean;
-  boardReady: boolean;
+  /** Set until the first market prices arrive. */
+  noPrices: string | null;
 }) {
   const others = markets.filter((market) => market.party !== "D" && market.party !== "R" && market.pricePercent !== null);
   return (
@@ -87,7 +88,7 @@ export function Candidates({ id, picked, markets, byTicker, spending, contestsLo
           <Card candidate={picked.r} side="R" market={markets.find((market) => market.party === "R")} byTicker={byTicker} spending={spending} />
         </div>
       )}
-      {!boardReady && <StatusLine>Waiting for Kalshi prices…</StatusLine>}
+      {noPrices && <StatusLine>{noPrices}</StatusLine>}
     </Panel>
   );
 }

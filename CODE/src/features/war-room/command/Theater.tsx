@@ -24,7 +24,7 @@ import { STATE_NAMES, raceLabel } from "../raceCodes";
 import { cents } from "../seatTally";
 import { COUNTY_LENSES, LENSES, STATE_ONLY_LENSES, type Lens } from "../theater";
 import { exposureBand, ordinal, useTariffExposure, type TariffExposure } from "../costOfLiving/costOfLiving";
-import type { Board } from "../useBoard";
+import { noPricesText, type Board } from "../useBoard";
 // Eager, so the placeholder is sized before the lazy map chunk arrives.
 import "@/features/election-monitor/map/electionMap.css";
 
@@ -331,9 +331,9 @@ export function Theater({ params, update, lens, onLens, onLayer, layer, board, t
       return { title, lines: describeResultRace(resultsBoard, isHouse ? code : `${code}-SEN`, results.kind) };
     }
     const source = isHouse ? board.house : board.senate;
-    if (!source) return { title, lines: ["Waiting for Kalshi prices…"] };
+    if (!source) return { title, lines: [noPricesText(board.status)] };
     return { title, lines: [`2026 ${isHouse ? "House" : "Senate"} · Kalshi`, ...describeOddsRace(source.races.get(code), isHouse ? "house" : "senate")] };
-  }, [board.house, board.senate, lens, census.view, census.isLoading, past.lookup, past.year, past.data, past.error, resultsBoard, results.kind, tariffData]);
+  }, [board.house, board.senate, board.status, lens, census.view, census.isLoading, past.lookup, past.year, past.data, past.error, resultsBoard, results.kind, tariffData]);
 
   const selectState = useCallback((code: string | null) => update({ state: code, district: null, districts: [], counties: [], contest: null }), [update]);
   const selectDistrict = useCallback((state: string, district: string, additive: boolean) => {
