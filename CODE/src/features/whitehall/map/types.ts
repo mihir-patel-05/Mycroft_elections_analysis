@@ -18,11 +18,23 @@ export const MAP_LAYER_LABELS: Record<MapLayerId, string> = {
  */
 export type FillToken = "dem" | "rep" | "oth" | "d1" | "d2" | "d3" | "r1" | "r2" | "r3" | "zero" | "q1" | "q2" | "q3" | "q4" | "q5" | "ink" | "paper";
 export type FillPattern = "solid" | "hatch" | "waiting" | "open" | "none" | "missing";
-export interface PlaceStyle { fill: FillToken; pattern: FillPattern }
+export interface PlaceStyle {
+  fill: FillToken;
+  pattern: FillPattern;
+  /** Flip watch: an ink edge means held by under 3 points, a dotted one a redrawn district that is not compared. */
+  outline?: "ink" | "dotted";
+}
 
-export interface LegendItem { label: string; style: PlaceStyle }
+export interface LegendItem {
+  label: string;
+  style: PlaceStyle;
+  /** The other party's swatch, so both sides share one entry. */
+  and?: PlaceStyle;
+}
 export interface PlaceText {
   title: string;
+  /** The code on the map's marker: "MI-SEN", "NH-01". The place's own code or name by default. */
+  tag?: string;
   /** The same facts as the colour, in words: "Democratic lead, 52.1% to 46.0%, not called". */
   lines: string[];
 }
@@ -37,6 +49,10 @@ export interface LayerView {
   source: SourceNote;
   /** Said beside the map, such as "These shapes are 2024's; ten states have redrawn since." */
   notes?: string[];
+  /** Outlines the states that redrew their districts for 2026, and says so. For district layers about 2026. */
+  redrawn?: boolean;
+  /** A few characters under a state's code, such as a price. */
+  tags?: Map<PlaceId, string>;
   describe: (place: PlaceId) => PlaceText;
 }
 
@@ -48,10 +64,14 @@ export interface ExtraLayer {
   unavailable?: string;
 }
 
-/** The count and prices at one moment, from the replay. Keys are race codes. Every layer about 2026 reads this instead of the live feed. */
+/**
+ * The count and prices at one moment, from the replay. Keys are race codes. Results, Market leader and Flip watch
+ * read this instead of the live feeds. Times are epoch seconds; `shareCounted` is 0 to 100; `margin` is Democratic
+ * minus Republican, in points; a null `leader` with votes counted means a tie; prices are 0 to 1.
+ */
 export interface MapMoment {
   at: number;
-  results: Map<string, { leader: "D" | "R" | "O" | null; called: "D" | "R" | "O" | null; votes: number; shareCounted: number | null; margin: number | null; pollsClosed: boolean; unopposed: boolean; asOf: number | null }>;
+  results: Map<string, { leader: "D" | "R" | "O" | null; called: "D" | "R" | "O" | null; votes: number; shareCounted: number | null; margin: number | null; pollsClosed: boolean; unopposed: boolean; asOf: number | null; /** No one can win this round: the top two advance. */ runoff?: boolean }>;
   prices: Map<string, { d: number | null; r: number | null; hour: number }>;
 }
 
@@ -62,7 +82,12 @@ export interface WhitehallMapProps {
   geography: Geography;
   onGeography: (geography: Geography) => void;
   selected: PlaceId | null;
-  onSelect: (place: PlaceId | null) => void;
+  /** `additive` is true for a Shift-click, for screens that let several places be selected. */
+  onSelect: (place: PlaceId | null, additive?: boolean) => void;
+  /** Further selected places, ringed like `selected`. */
+  alsoSelected?: PlaceId[];
+  /** Outlined and tagged whatever is selected: the district a race page is about. */
+  mark?: PlaceId | null;
   extra?: ExtraLayer;
   moment?: MapMoment | null;
   /** Layers to offer, in order. All seven by default. */
@@ -75,4 +100,14 @@ export interface WhitehallMapProps {
   height?: number;
   /** Shown in the pane's title bar, right of the heading. */
   actions?: ReactNode;
+  /** The opening view, instead of `focus`, and where it is kept once someone moves the map. */
+  view?: MapCamera | null;
+  onView?: (view: MapCamera | null) => void;
+  /** The Past results year and the Census measure. The map keeps its own when these are left out. */
+  pastYear?: number | null;
+  onPastYear?: (year: number) => void;
+  censusMetric?: string;
+  onCensusMetric?: (metric: string) => void;
 }
+
+export interface MapCamera { lat: number; lon: number; zoom: number }
