@@ -157,7 +157,8 @@ describe("the neutral layers", () => {
       { state: "HI", score: null, rank: null, partsUsed: 0, parts: {} },
     ] } as unknown as TariffExposure;
     const view = tariffView({ data, name });
-    expect(view.styles.get("MI")?.fill).toBe("q4");
+    expect(view.styles.get("MI")?.fill).toBe("g4");
+    expect(view.legend.map((entry) => entry.label).slice(0, 5)).toEqual(["0 to 20", "20 to 40", "40 to 60", "60 to 80", "80 to 100"]);
     expect(view.styles.get("HI")?.pattern).toBe("missing");
     expect(view.describe("MI").lines).toEqual(["Exposure score 75 of 100, ranked 1st of 1, most exposed first", "Imports from China, Mexico and Canada: 77.7% of imports"]);
     expect(view.source).toMatchObject({ asOf: "2026-12-14", note: expect.stringMatching(/newest figure;.*not what tariffs have cost/) });
