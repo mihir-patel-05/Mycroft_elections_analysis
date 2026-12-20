@@ -25,6 +25,7 @@ import { raceDistrict, raceLabel, raceState } from "../raceCodes";
 import { cents } from "../seatTally";
 import { HOUR_MS, priceRange, signedPoints, tracePolylines } from "../trace";
 import { useBoard } from "../useBoard";
+import { noPrice } from "../night/afterNight";
 import { useWatchlist } from "../watchlist";
 import { spendingSides } from "./spending";
 
@@ -85,9 +86,9 @@ function Coverage() {
   const priced = [...markets.values()].filter((market) => market.pricePercent !== null);
   const rows: Array<{ label: string; ratio: number | null; note?: string }> = [
     { label: "States with races", ratio: statesWithRaces === null ? null : statesWithRaces / stateMapItems.length, note: counts.isError ? "API down" : "Loading" },
-    { label: "Races with a market", ratio: ready ? (board.senate!.withMarket + board.house!.withMarket) / (board.senate!.total + board.house!.total) : null, note: board.status === "offline" ? "Kalshi feed offline" : "Waiting for Kalshi" },
-    { label: "Races priced", ratio: ready ? (board.senate!.priced + board.house!.priced) / (board.senate!.total + board.house!.total) : null, note: board.status === "offline" ? "Kalshi feed offline" : "Waiting for Kalshi" },
-    { label: "Midpoint quotes", ratio: priced.length ? priced.filter((market) => market.priceType === "MIDPOINT").length / priced.length : null, note: board.status === "offline" ? "Kalshi feed offline" : "Waiting for Kalshi" },
+    { label: "Races with a market", ratio: ready ? (board.senate!.withMarket + board.house!.withMarket) / (board.senate!.total + board.house!.total) : null, note: noPrice(Date.now(), board.status === "offline" ? "Kalshi feed offline" : "Waiting for Kalshi") },
+    { label: "Races priced", ratio: ready ? (board.senate!.priced + board.house!.priced) / (board.senate!.total + board.house!.total) : null, note: noPrice(Date.now(), board.status === "offline" ? "Kalshi feed offline" : "Waiting for Kalshi") },
+    { label: "Midpoint quotes", ratio: priced.length ? priced.filter((market) => market.priceType === "MIDPOINT").length / priced.length : null, note: noPrice(Date.now(), board.status === "offline" ? "Kalshi feed offline" : "Waiting for Kalshi") },
     { label: "House seat holders", ratio: null, note: board.holdersAsOf ? `File of ${formatShortDate(board.holdersAsOf)}` : "Not loaded" },
     { label: "Polls", ratio: null, note: pollsEnabled ? "VoteHub, per race" : "Off" },
     { label: "Results", ratio: null, note: results ? results.source.name : mockResultsProviderEnabled ? "Mock results only" : "Not connected" },
@@ -255,7 +256,7 @@ export function SignalsView() {
         <FredTiles />
       </div>
       <footer className="wr-footer">
-        <span>Source: Kalshi live · hourly market snapshots · FEC Schedule E · FRED</span>
+        <span>Source: Kalshi · hourly market snapshots · FEC Schedule E · FRED</span>
         <span>Market prices are not forecasts or results</span>
       </footer>
     </>

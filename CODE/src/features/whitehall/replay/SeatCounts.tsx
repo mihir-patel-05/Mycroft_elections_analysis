@@ -21,6 +21,7 @@ function Side({ party, seats }: { party: "D" | "R"; seats: ChamberSeats }) {
   );
 }
 
+/** One chamber: each side's seats, the seat bar with its majority line, and the seats that count for nobody. */
 function Chamber({ name, seats, note }: { name: string; seats: ChamberSeats; note: string }) {
   const part = (count: number, className: string) => (count > 0 ? <span className={className} style={{ width: `${(count / seats.seats) * 100}%` }} /> : null);
   const decided = seats.called.D + seats.called.R + seats.called.O + seats.notUp.D + seats.notUp.R;
@@ -53,25 +54,45 @@ function Chamber({ name, seats, note }: { name: string; seats: ChamberSeats; not
   );
 }
 
+/** The House, with its majority. */
+export const HouseChamber = ({ seats }: { seats: ChamberSeats }) => <Chamber name="House" seats={seats} note="" />;
+/** The Senate, with the vice president's tie-break in the words every seat count uses. */
+export const SenateChamber = ({ seats }: { seats: ChamberSeats }) => (
+  <Chamber name="Senate" seats={seats} note={`; the vice president (${VICE_PRESIDENT.party}) breaks a 50–50 tie`} />
+);
+
+/** What the seat bar's fills mean. */
+export function SeatKey() {
+  return (
+    <div className="legend rp-legend">
+      <span><i style={{ background: "var(--ink)" }} />Solid: called</span>
+      <span><i className="rp-keptD" /><i className="rp-keptR" />Faint: Senate seats not up this year</span>
+      <span><i className="hatch-bg rp-key-gap" />Hatched: ahead in the count, not called</span>
+      <span><i className="rp-key-maj" />Majority line</span>
+    </div>
+  );
+}
+
+/** Who calls races, and how independents count. Nebraska's note only when someone other than D or R has a Senate seat. */
+export function SeatSource({ senate }: { senate: ChamberSeats }) {
+  return (
+    <p className="src">
+      Calls are civicAPI's. Whitehall does not call races. {SENATE_INDEPENDENTS_NOTE}
+      {senate.called.O + senate.leading.O > 0 ? ` ${INDEPENDENT_CAUCUS["NE-SEN"].note}` : ""}
+    </p>
+  );
+}
+
 export const SeatCounts = memo(function SeatCounts({ moment }: { moment: Moment }) {
   const { senate, house } = moment;
-  const nebraska = INDEPENDENT_CAUCUS["NE-SEN"];
   return (
     <Pane title={`Seats at ${timeEt(moment.at)}`}>
       <div className="cols">
-        <Chamber name="House" seats={house} note="" />
-        <Chamber name="Senate" seats={senate} note={`; the vice president (${VICE_PRESIDENT.party}) breaks a 50–50 tie`} />
+        <HouseChamber seats={house} />
+        <SenateChamber seats={senate} />
       </div>
-      <div className="legend rp-legend">
-        <span><i style={{ background: "var(--ink)" }} />Solid: called</span>
-        <span><i className="rp-keptD" /><i className="rp-keptR" />Faint: Senate seats not up this year</span>
-        <span><i className="hatch-bg rp-key-gap" />Hatched: ahead in the count, not called</span>
-        <span><i className="rp-key-maj" />Majority line</span>
-      </div>
-      <p className="src">
-        Calls are civicAPI's. Whitehall does not call races. {SENATE_INDEPENDENTS_NOTE}
-        {senate.called.O + senate.leading.O > 0 ? ` ${nebraska.note}` : ""}
-      </p>
+      <SeatKey />
+      <SeatSource senate={senate} />
     </Pane>
   );
 });
