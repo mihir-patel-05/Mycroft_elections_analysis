@@ -43,7 +43,7 @@ const ReplayContestSchema = z.strictObject({
 });
 
 const ReplayCallSchema = z.strictObject({
-  code: RaceCode, candidateId: z.string().min(1), party: Party, at: Epoch, sourceTime: z.boolean(), calledBy: z.string().min(1), retractedAt: Epoch.nullable(),
+  code: RaceCode, kind: z.enum(['winner', 'runoff']), candidateId: z.string().min(1), party: Party, at: Epoch, sourceTime: z.boolean(), calledBy: z.string().min(1), retractedAt: Epoch.nullable(),
 });
 
 const ascending = (values: number[]) => values.every((value, index) => index === 0 || value > values[index - 1]);

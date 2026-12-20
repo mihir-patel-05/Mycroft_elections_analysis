@@ -16,7 +16,7 @@ function tiny(contest: Partial<ReplayContest>, calls: Array<Partial<ReplayCall>>
       candidates: [{ id: "a", name: "A", party: "D", partyLabel: "Democratic" }, { id: "b", name: "B", party: "R", partyLabel: "Republican" }],
       points: [], final: { votes: [60, 40], total: 100, certified: false, asOf: 400 }, gaps: [], ...contest,
     }],
-    calls: calls.map((call) => ({ code: "PA-07", candidateId: "a", party: "D", at: 300, sourceTime: true, calledBy: "civicAPI decision desk", retractedAt: null, ...call })),
+    calls: calls.map((call) => ({ code: "PA-07", kind: "winner", candidateId: "a", party: "D", at: 300, sourceTime: true, calledBy: "civicAPI decision desk", retractedAt: null, ...call })),
   };
 }
 const tinyAt = (night: ReplayNight, at: number) => momentAt(buildIndex(night), at).races[0];
@@ -88,7 +88,7 @@ describe("one race", () => {
     expect([200, 300, 400].map((at) => tinyAt(night, at).call?.party ?? null)).toEqual(["D", null, "R"]);
   });
   it("calls nobody the winner when two candidates go to a runoff", () => {
-    const night = tiny({ points, kind: "runoff" }, [{ at: 200 }, { at: 300, candidateId: "b", party: "R" }]);
+    const night = tiny({ points, kind: "runoff" }, [{ at: 200, kind: "runoff" }, { at: 300, kind: "runoff", candidateId: "b", party: "R" }]);
     expect([100, 200, 300].map((at) => tinyAt(night, at).status)).toEqual(["waiting", "runoff", "runoff"]);
     expect(tinyAt(night, 300).advanced.map((call) => call.party)).toEqual(["D", "R"]);
     expect(momentAt(buildIndex(night), 300).house).toMatchObject({ called: { D: 0, R: 0, O: 0 }, runoff: 1 });

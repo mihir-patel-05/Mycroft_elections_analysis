@@ -101,7 +101,7 @@ function countNotes(races: NightRace[]): string[] {
     ...(provisional > 0 ? [`${plural(provisional, 'race is', 'races are')} not marked certified. Their final count is the newest one we hold, and it can still change.`] : []),
     ...(stateTotals.length > 0 ? [`${stateTotals.join(', ')}: the race total is the state’s certified count. County counts are still the feed’s, and may not add up to it.`] : []),
     ...(of('ranked-choice').length > 0 ? [`${of('ranked-choice').join(', ')}: first-choice votes only.`] : []),
-    ...(of('runoff').length > 0 ? [`${of('runoff').join(', ')}: nobody won on Nov 3 and the top two went to a runoff, so the race has no call here.`] : []),
+    ...(of('runoff').length > 0 ? [`${of('runoff').join(', ')}: nobody won on Nov 3 and the top two went to a runoff, so the race has no winner here.`] : []),
   ];
 }
 
@@ -123,7 +123,7 @@ const recorded = (night: Night) => night.races.some(({ changes }) => changes.som
 /** The stretch the replay covers. It ends at the last call, or at the last change in any count if that came later. */
 function bounds(races: NightRace[]) {
   const lastChange = Math.max(...races.map(({ changes }) => changes.at(-1)!.at));
-  const calls = races.flatMap(({ race }) => standingCall(race)?.at ?? []);
+  const calls = races.flatMap(({ race }) => [...(standingCall(race) ? [standingCall(race)!] : []), ...race.advanced.filter((call) => call.retractedAt === null)].map((call) => call.at));
   const lastCall = calls.length > 0 ? Math.max(...calls) : lastChange;
   return { lastCall, lastChange, end: Math.max(lastCall, lastChange, NIGHT_START) };
 }
@@ -137,7 +137,7 @@ export async function getReplay(db: PrismaClient, config: ReadConfig): Promise<A
     available: true as const, year: REPLAY_YEAR,
     start: NIGHT_START, firstClose: Math.min(...night.races.map(({ race }) => countingFrom(race))), lastCall, end, frames,
     contests: night.races.map((item) => toContest(item, framePoints(item.changes, frames))),
-    calls: night.races.flatMap(({ race }) => race.calls).sort((a, b) => a.at - b.at || a.code.localeCompare(b.code)),
+    calls: night.races.flatMap(({ race }) => [...race.calls, ...race.advanced]).sort((a, b) => a.at - b.at || a.code.localeCompare(b.code)),
   }, {
     isMockData: night.isMockData,
     sources: resultsSource(night.races, COUNT_SOURCE),
@@ -249,7 +249,7 @@ export async function getReplayRace(db: PrismaClient, config: ReadConfig, code: 
   return envelope({
     available: true as const,
     contest: toContest(item, item.counts.map(({ at, votes }) => [at, at, ...votes])),
-    calls: race.calls, prices: points,
+    calls: [...race.calls, ...race.advanced], prices: points,
     counties: countySeries(item, counties).map(({ fips, name, changes, final, gaps }) => ({
       fips, name, points: changes.map(({ at, votes }) => [at, at, ...votes]), final: { votes: final, total: sum(final) }, gaps,
     })),

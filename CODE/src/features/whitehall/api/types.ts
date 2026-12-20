@@ -160,6 +160,8 @@ export interface ReplayContest {
 }
 export interface ReplayCall {
   code: RaceCode;
+  /** "runoff" sends the candidate to a runoff. Nobody has won the seat. */
+  kind: "winner" | "runoff";
   candidateId: string;
   party: Party;
   at: Epoch;

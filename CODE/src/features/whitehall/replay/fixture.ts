@@ -134,7 +134,7 @@ export function buildNight(seed = 2026): FixtureNight {
       const close20 = Math.abs(finalMargin) < 4;
       const at = code === ODD.early ? close + 60 : Math.round(close20 ? et(30) + next() * 8 * 24 * HOUR : close + 300 + next() * 5 * HOUR);
       const call = (index: number, time: Epoch, retractedAt: Epoch | null = null): ReplayCall => ({
-        code: contestCode, candidateId: candidates[index].id, party: parties[index], at: time, sourceTime: code !== ODD.ourTime,
+        code: contestCode, kind: code === ODD.runoff ? "runoff" : "winner", candidateId: candidates[index].id, party: parties[index], at: time, sourceTime: code !== ODD.ourTime,
         calledBy: "civicAPI decision desk", retractedAt,
       });
       if (code === ODD.runoff) calls.push(call(0, et(26)), call(1, et(26, 20)));

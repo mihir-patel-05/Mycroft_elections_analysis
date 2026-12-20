@@ -117,7 +117,7 @@ describe('the replay from a database', { skip: !testDatabaseUrl }, () => {
     ]);
     assert.equal(senate.final.asOf, minute(30_000), 'the same count, confirmed later');
     assert.deepEqual(senate.candidates.map(({ party, partyLabel }) => [party, partyLabel]), [['D', 'Democratic'], ['R', 'Republican'], ['O', 'No party listed'], ['O', 'Write-in']]);
-    assert.deepEqual([data.firstClose, data.lastCall, data.end], [minute(60), minute(210), minute(210)]);
+    assert.deepEqual([data.firstClose, data.lastCall, data.end], [minute(60), minute(220), minute(220)]);
     assert.equal(data.contests.find((row) => row.code === 'NH-02')!.points.at(-1)![1], minute(192), 'a source time in the future is not used');
   });
 
@@ -129,7 +129,7 @@ describe('the replay from a database', { skip: !testDatabaseUrl }, () => {
     ]);
     const kinds = Object.fromEntries(data.contests.map((row) => [row.code, row.kind]));
     assert.deepEqual(kinds, { 'LA-05': 'runoff', 'NH-01': 'normal', 'NH-02': 'normal', 'NH-SEN': 'normal', 'VT-00': 'unopposed' });
-    assert.equal(data.calls.some((call) => call.code === 'LA-05'), false, 'advancing to a runoff is not winning');
+    assert.deepEqual(data.calls.filter((call) => call.code === 'LA-05').map(({ kind, party, at }) => [kind, party, at]), [['runoff', 'D', minute(220)], ['runoff', 'R', minute(220)]], 'advancing to a runoff is not winning');
     assert.deepEqual(data.contests.find((row) => row.code === 'LA-05')!.final.votes, [40, 35, 25], 'still the first round once the runoff is in');
     assert.ok(meta.limitations.some((note) => note.startsWith('LA-05: nobody won on Nov 3')));
   });

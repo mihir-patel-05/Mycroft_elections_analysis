@@ -41,6 +41,8 @@ export interface Race {
   stateTotal: boolean;
   /** Winner calls only, in order. The two who advance to a runoff are not winners. */
   calls: ReplayCall[];
+  /** The calls that sent candidates to a runoff. */
+  advanced: ReplayCall[];
   /** The round that decided the race, once an admin has entered it: ranked choice's last, or a runoff. */
   decidingRound: Array<{ candidacyId: string; votes: number; isWinner: boolean }>;
   currentSnapshotId: string | null;
@@ -81,6 +83,10 @@ export async function loadRaces(db: PrismaClient, year: number, config: ReadConf
     const parties = new Map(contest.candidacies.map((candidacy) => [candidacy.id, partyOf(candidacy.party?.name)]));
     const people = new Map(contest.candidacies.map((candidacy) => [candidacy.id, candidacy.personId]));
     const certified = currentEvent(contest.certificationEvents)?.certification === 'CERTIFIED';
+    const calls = contest.raceCalls.map((call): ReplayCall => ({
+      code, kind: call.kind === 'ADVANCED' ? 'runoff' : 'winner', candidateId: people.get(call.candidacyId)!, party: parties.get(call.candidacyId)!, at: epoch(call.calledAt),
+      sourceTime: call.calledAtSource, calledBy: `${call.source.name} decision desk`, retractedAt: call.retractedAt ? epoch(call.retractedAt) : null,
+    }));
     return {
       contestId: contest.id, code, office, state, district: office === 'house' ? contest.districtCode : null,
       kind: onBallot.length <= 1 ? 'unopposed' : advanced ? 'runoff' : RANKED_CHOICE_STATES.has(state) ? 'ranked-choice' : 'normal',
@@ -90,10 +96,8 @@ export async function loadRaces(db: PrismaClient, year: number, config: ReadConf
         party: partyOf(candidacy.party?.name), partyLabel: candidacy.party?.name ?? 'No party listed', fecId: candidacy.fecCandidateId,
       })),
       certified, stateTotal: certified && certificationRecord(contest.currentSnapshot?.rawArtifact?.metadata)?.countsFrom === 'STATE',
-      calls: contest.raceCalls.filter((call) => call.kind === 'WINNER').map((call) => ({
-        code, candidateId: people.get(call.candidacyId)!, party: parties.get(call.candidacyId)!, at: epoch(call.calledAt), sourceTime: call.calledAtSource,
-        calledBy: `${call.source.name} decision desk`, retractedAt: call.retractedAt ? epoch(call.retractedAt) : null,
-      })),
+      calls: calls.filter((call) => call.kind === 'winner'),
+      advanced: calls.filter((call) => call.kind === 'runoff'),
       decidingRound: contest.rankedChoiceRounds.map((row) => ({ ...row, votes: Number(row.votes) })),
       currentSnapshotId: contest.currentSnapshotId,
       isTestData: contest.raceCalls.some((call) => call.isTestData),

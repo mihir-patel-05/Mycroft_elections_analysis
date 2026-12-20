@@ -12,7 +12,7 @@ export type ReplayPrices = Extract<ReplayPricesData, { available: true }>;
 /**
  * What one race looks like at a moment. Each is drawn and worded differently:
  * open = polls open and no votes; waiting = no votes yet after the polls closed (or their closing time is not
- * known); tied = an exact tie for first; runoff = called for two candidates, so nobody has won the seat.
+ * known); tied = an exact tie for first; runoff = the top two go on to a runoff, so nobody has won the seat.
  */
 export type RaceStatus = "unopposed" | "open" | "waiting" | "tied" | "leading" | "called" | "runoff";
 
@@ -48,8 +48,6 @@ interface Track {
   /** When each point became the newest one. */
   times: Float64Array;
   calls: ReplayCall[];
-  /** Two different candidates are called at some time, so every call here means "goes to a runoff". */
-  runoff: boolean;
   last: { key: string; moment: RaceMoment } | null;
 }
 
@@ -99,16 +97,14 @@ export function buildIndex(night: ReplayNight): ReplayIndex {
     const calls = callsByCode.get(contest.code) ?? [];
     for (const [frame] of contest.points) activeFrames[frame] = 1;
     if (contest.pollsClose !== null) closings.set(contest.state, Math.max(contest.pollsClose, closings.get(contest.state) ?? 0));
-    // A withdrawn call followed by a call for someone else is a correction, not a runoff.
-    const standing = new Set(calls.filter((call) => call.retractedAt === null).map((call) => call.candidateId));
-    return { contest, calls, runoff: standing.size > 1, times: Float64Array.from(contest.points, ([frame]) => night.frames[frame]), last: null };
+    return { contest, calls, times: Float64Array.from(contest.points, ([frame]) => night.frames[frame]), last: null };
   });
   const byCode = new Map(tracks.map((track, index) => [track.contest.code, index]));
 
   const log = night.calls.flatMap((call): LogEntry[] => {
     const track = tracks[byCode.get(call.code) ?? -1];
     const contest = track?.contest ?? null;
-    const entry: LogEntry = { at: call.at, kind: track?.runoff ? "runoff" : "called", call, contest };
+    const entry: LogEntry = { at: call.at, kind: call.kind === "runoff" ? "runoff" : "called", call, contest };
     return call.retractedAt === null ? [entry] : [entry, { at: call.retractedAt, kind: "withdrawn", call, contest }];
   }).sort((a, b) => a.at - b.at || a.call.code.localeCompare(b.call.code));
   const callFrames = [...new Set(log.map((entry) => frameShowing(night.frames, entry.at)))];
@@ -162,8 +158,8 @@ function raceAt(track: Track, at: Epoch): RaceMoment {
   const total = counted ? sum(counted) : 0;
   const votes = total > 0 ? counted : null;
   const { leader, runnerUp, lead } = votes ? rank(votes) : { leader: null, runnerUp: null, lead: null };
-  const call = track.runoff ? null : standing[standing.length - 1] ?? null;
-  const advanced = track.runoff ? standing : [];
+  const call = standing.filter((item) => item.kind === "winner").at(-1) ?? null;
+  const advanced = standing.filter((item) => item.kind === "runoff");
   const status: RaceStatus = call ? "called"
     : advanced.length ? "runoff"
       : contest.kind === "unopposed" ? "unopposed"
