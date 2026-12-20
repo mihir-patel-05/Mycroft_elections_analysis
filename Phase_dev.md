@@ -621,6 +621,7 @@ Also: polls read VoteHub's new service, the fuel sync says why it fails and no l
 
 | Feature or task | What | Target |
 |---|---|---|
+| **Google sign-in** (decided Dec 20, PLAN.md §0.2) | Visitors sign in with Google before Whitehall opens. Uses PLAN.md section 4.12's flow: Google's button, the ID token checked on the server, the user found or created by Google's `sub`, and only `sub`, email and name stored. Sign-out, and a session that lasts a set time. Its own spec, `specs/NNN-google-sign-in/`. To decide in the spec: which pages stay open without signing in (the trust pages, `/data` and the exports, shared links, the API itself) | Before the release QA; can start earlier |
 | **Scale up for visitors** (section 6.7) | Split `backend/` into services and add Redis, so `api` can run 2 copies. Rehearse on a temporary `staging`, which then serves the release QA | Feb 8 to 12 |
 | **Nightly exports** | CSV and Parquet files of every public dataset, described below this table. Moved here from Phase 1 on Dec 20 | Feb 15 to 17 |
 | **F-15** CSV export (#143) | A CSV button on every table, carrying the source and the "as of" time | Feb 15 to 16 |
