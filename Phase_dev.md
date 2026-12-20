@@ -1,6 +1,6 @@
 # Mycroft development phases (Option B, Whitehall first)
 
-Written Dec 3, 2026. Updated Dec 19, 2026: the War Room dashboard merges into Whitehall (section 4.4). **Updated Dec 20, 2026: for about two months Mycroft is mainly for one user, so Phase 1 is now a cheap version (section 6) and the public release moves from Jan 15 to Feb 26, 2027.** This file breaks the build of Mycroft into phases using the accepted tech stack, **Option B: TypeScript product, Python models** (`docs/plans/mycroft-tech-stack-options.md`).
+Written Dec 3, 2026. Updated Dec 19, 2026: the War Room dashboard merges into Whitehall (section 4.4). **Updated Dec 20, 2026: for about two months Mycroft is mainly for one user, so Phase 1 is now a cheap version (section 6) and the public release moves from Jan 15 to Feb 26, 2027. Phase 2 goes first and ends on Wednesday, Dec 23, with a working Whitehall to test (section 7).** This file breaks the build of Mycroft into phases using the accepted tech stack, **Option B: TypeScript product, Python models** (`docs/plans/mycroft-tech-stack-options.md`).
 
 **How this file fits with the others**
 
@@ -22,7 +22,7 @@ The dates were reset on Dec 20, 2026 and match PLAN.md §0.4 and §0.5. Dates ma
 4. [Rules for every phase](#4-rules-for-every-phase)
 5. [Phase 0: Capture and watch](#5-phase-0-capture-and-watch)
 6. [Phase 1: Run it cheaply for one user](#6-phase-1-run-it-cheaply-for-one-user)
-7. [Phase 2: Build Whitehall's core screens](#7-phase-2-build-whitehalls-core-screens)
+7. [Phase 2: A working Whitehall to test](#7-phase-2-a-working-whitehall-to-test)
 8. [Phase 3: Whitehall's public release](#8-phase-3-whitehalls-public-release)
 9. [Phase 4: The Python model layer](#9-phase-4-the-python-model-layer)
 10. [Phase 5: Whitehall after the release](#10-phase-5-whitehall-after-the-release)
@@ -42,7 +42,8 @@ The dates were reset on Dec 20, 2026 and match PLAN.md §0.4 and §0.5. Dates ma
   - **Platform work** is the plumbing: services, the database, monitoring, the domain. Most of Option B is platform work.
   - **Feature work** is what users see: Whitehall's screens, listed as F-nn in PLAN.md §0.4.
 
-  In January the two run side by side as Phases 1 and 2. Phase 1 is now small, so most of the time goes to Phase 2.
+  Phase 2, the features, goes first, so there's a working Whitehall to test by Dec 23. The platform work in Phases 0 and 1 follows it.
+- **The numbers are names, not the order.** Phase 2 runs before most of Phases 0 and 1. The numbers stay as they were so that older notes still make sense.
 - **Nothing is rewritten.** Each phase leaves the site working, and every step can be undone. Option B grows out of today's code. It doesn't replace it.
 - **Whitehall first.** Phases 0 to 5 are Whitehall only. The rest of the suite (Markets, legAI, Money, Referee, Simulator, shared accounts, the public API, the hub) waits for Phase 6.
 - **IDs.** F-nn is a feature in PLAN.md §0.4, and `#nnn` is a GitHub issue. H2, M4 and similar codes are findings in `docs/reviews/SECURITY_REVIEW.md`.
@@ -53,10 +54,10 @@ The dates were reset on Dec 20, 2026 and match PLAN.md §0.4 and §0.5. Dates ma
 
 | Phase | Name | Dates | Goal | Option B pieces it adds | Features |
 |---|---|---|---|---|---|
-| **0** | Capture and watch | Dec 21 to Jan 1 *(proposed)* | Start storing the data we can never get back, and see errors and outages | Tick and archive tables in plain Postgres; Sentry, cookieless analytics, uptime checks | F-20, F-50, F-04 |
-| **1** | Run it cheaply for one user | Jan 4 to Jan 15 *(proposed)* | Get the features we want from the services we already pay for, and stop paying for the legacy project | Nightly CSV and Parquet exports, cache headers. The service split, Redis and the database move wait (section 6.8) | None directly. It enables F-03 and F-15 |
-| **2** | Build Whitehall's core screens | Jan 4 to Feb 5 *(proposed)*, alongside Phase 1 | Build the screens the release needs | None. It uses the TypeScript stack | F-13, #137, #138, F-17, F-10, F-16, F-11, F-12 |
-| **3** | Whitehall's public release | Feb 8 to Feb 26, 2027 *(proposed)* | Ship Whitehall to the public | The service split with Redis, so `api` can run 2 copies; Cloudflare in front of the domain | F-15, F-03, F-07, F-05, F-09, the War Room merge (section 4.4) |
+| **0** | Capture and watch | Dec 24 to Jan 1 *(proposed)*; the constitution and security fixes by Dec 21 | Start storing the data we can never get back, and see errors and outages | Tick and archive tables in plain Postgres; Sentry, cookieless analytics, uptime checks | F-20, F-50, F-04 |
+| **1** | Run it cheaply for one user | Jan 4 to Jan 15 *(proposed)* | Stop paying for the legacy project | Cache headers. The service split, Redis and the database move wait (section 6.7) | None directly |
+| **2** | A working Whitehall to test | **Dec 20 to Dec 23, first** | One working app to test on the 2020, 2024 and 2026 elections | None. It uses the TypeScript stack | F-13, #137, #138, F-17, F-10, F-16, F-11, F-12, #191, the War Room merge (section 4.4) |
+| **3** | Whitehall's public release | Feb 8 to Feb 26, 2027 *(proposed)* | Ship Whitehall to the public | The service split with Redis, so `api` can run 2 copies; nightly CSV and Parquet exports; Cloudflare in front of the domain | F-15, F-03, F-07, F-05, F-09 |
 | **4** | The Python model layer | Mar 1 to Apr 9, 2027 *(proposed)* | Add Python for statistics and ship the first model | The `models/` folder, `model_runs`, the TypeScript–Python contract | F-60, F-14 |
 | **5** | Whitehall after the release | Mid-April to July 2027 *(proposed)* | Work through Whitehall's backlog | Share images, PostGIS shapes, PMTiles, more Python models | #198, #177, #162, #179, the 2028 map, finishing the War Room merge, and more |
 | **6** | The Mycroft suite | After Whitehall ships (no date yet) | Turn Whitehall's platform into a suite | Better Auth, API keys, OpenAPI, the Astro hub, the MCP server, DuckDB ask the data | F-01, F-02, F-06, then the other apps |
@@ -68,27 +69,27 @@ gantt
     title Mycroft build phases (Option B, Whitehall first)
     dateFormat YYYY-MM-DD
     axisFormat %b %d
+    section 2 Working Whitehall
+    Switch on, fix feeds, past results :p2a, 2026-12-20, 2d
+    Shell, War Room screens, map       :p2b, 2026-12-20, 2d
+    Replay, count, swing, scorecard    :p2c, 2026-12-22, 1d
+    Home, race page, full test         :p2d, 2026-12-23, 1d
+    Ready to test                      :milestone, m2, 2026-12-23, 0d
     section 0 Capture
-    Constitution and CI check         :p0c, 2026-12-21, 2d
-    F-20 ticks and F-50 archive       :p0a, 2026-12-21, 9d
-    F-04 monitoring                   :p0b, 2026-12-28, 5d
+    Constitution and security fixes    :p0c, 2026-12-20, 2d
+    F-20 ticks and F-50 archive        :p0a, 2026-12-24, 6d
+    F-04 monitoring                    :p0b, 2026-12-28, 5d
     section 1 Cheap platform
-    Exports and cache headers         :p1a, 2027-01-04, 6d
-    Copy legacy data, then retire it  :p1b, 2027-01-11, 5d
-    section 2 Core screens
-    F-13 certification updates        :p2a, 2026-12-28, 10d
-    #137 and #138 data and read APIs  :p2b, 2027-01-04, 6d
-    F-17 map                          :p2c, 2027-01-07, 8d
-    F-10 replay and F-16 count        :p2d, 2027-01-11, 10d
-    F-11 swing                        :p2e, 2027-01-18, 8d
-    F-12 scorecard                    :p2f, 2027-01-23, 10d
+    Cache headers                      :p1a, 2027-01-04, 2d
+    Copy legacy data, then retire it   :p1b, 2027-01-06, 10d
+    section Your testing
+    Use it, list what to change        :t1, 2026-12-24, 44d
     section 3 Release
-    Split services, 2 api copies      :p3e, 2027-02-08, 5d
-    F-15, F-03, F-07, F-05            :p3a, 2027-02-15, 5d
-    War Room screens into the shell   :p3d, 2027-02-15, 6d
-    F-09 release work and Cloudflare  :p3b, 2027-02-17, 5d
-    Freeze and QA                     :p3c, 2027-02-22, 4d
-    Release                           :milestone, m3, 2027-02-26, 0d
+    Split services, 2 api copies       :p3e, 2027-02-08, 5d
+    Exports, F-15, F-03, F-07, F-05    :p3a, 2027-02-15, 5d
+    F-09 release work and Cloudflare   :p3b, 2027-02-17, 5d
+    Freeze and QA                      :p3c, 2027-02-22, 4d
+    Release                            :milestone, m3, 2027-02-26, 0d
     section 4 Python
     models folder and contract        :p4a, 2027-03-01, 7d
     F-60 seat simulation              :p4b, 2027-03-08, 33d
@@ -102,7 +103,7 @@ gantt
 
 ## 3. Where we are on Dec 20
 
-**We are in Phase 0.** The last code merged was the CI gate (Nov 30). Phases 1 and 2 haven't started, apart from the pieces noted below.
+**We are starting Phase 2,** which now goes first (section 7). The last code merged was the CI gate (Nov 30).
 
 **Done**
 
@@ -118,15 +119,18 @@ gantt
 
 **Not done**
 
+- **Mycroft's live site is still the older VoteInformed dashboard.** The War Room and the 2026 results are switched off in its build, so `/war-room` gives a 404 and the home page says "No live results provider is connected". Past results for 2020 and 2024 do work on its map.
+- **Polls have stopped updating** (last good sync Dec 18). VoteHub moved its API to `polling.votehub.com`, and our code still calls the old address. National polls show an error.
+- **The fuel price sync fails** when `api` restarts (Dec 19 and 20). The cause isn't known yet.
 - **F-20 and F-50 aren't on the branch.** No `market_ticks` or `signal_archive` migration exists yet.
 - **F-20 would record nothing today.** All 929 Kalshi markets we track have settled, and the live feed finds 0 open markets. Someone has to choose which 2027 and 2028 markets to follow first (section 14, decision 3).
 - **No certification is recorded (F-13).** The certification, deadline and ranked-choice tables are empty in both databases, and `admin` isn't deployed to Mycroft. The job that re-reads final results stops on Jan 6, 2027 (`CIVICAPI_FINALS_UNTIL`).
 - **The Spec Kit constitution is still the blank template** (`.specify/memory/constitution.md`). Every feature's `/speckit-plan` checks against it, so it comes first. Its source, `mycroft-spec-inputs/01-constitution.md`, is in the git-ignored folder on your computer, not in the repo.
 - **CI passed may not be required yet.** It has to be made a required check in the branch protection rule on GitHub. This wasn't checked on Dec 20.
 - **No monitoring (F-04):** no error tracking, analytics or uptime check.
-- **Security fixes are waiting to merge:** `claude/mycroft-security-fixes` (Dec 17) patches dependency advisories.
+- **Security fixes are waiting to merge:** pull request #210 patches dependency advisories.
 - **Security findings M4 and M5 are open.** M4: the anonymous Gemini chat is an open LLM proxy. Mycroft's `api` has no Gemini key, so the chat is off there, but the code remains. M5: the researcher login has no lockout.
-- **The legacy project still runs,** and still holds data Mycroft doesn't have (section 6.5).
+- **The legacy project still runs,** and still holds data Mycroft doesn't have (section 6.4).
 
 **Today's architecture.** Everything on the server runs inside one Node process: the API, ten scheduled jobs, the Kalshi socket, the live price stream and the results ingestor. This is security findings H2 and M9, and it's why `api` can't run a second copy.
 
@@ -196,6 +200,7 @@ From PLAN.md §0.4:
   2. *(proposed)* the DOI in F-07 and the margin-shift view in F-16
   3. The scorecard's calibration chart
   4. The swing scatter
+- **If Dec 23 gets tight,** use items 2 to 4 of the same list, then add what was cut in the days after. The map, past results, the replay, and the swing map and table are never cut.
 
 ### 4.4 The War Room dashboard merges into Whitehall
 
@@ -210,28 +215,28 @@ From PLAN.md §0.4:
 
 | War Room screen (rail item) | Path today | Where it goes in Whitehall | Phase |
 |---|---|---|---|
-| Command (CMD) | `/war-room` | The result, Whitehall's home. Its live panels (the seat tally by market leader, the watchlist, movers, the macro ticker, the intel feed) move to the election-night screen | 3 |
-| Map (MAP, PAST) | `/war-room/map` | The Whitehall map (F-17). The intel panel's Brief, Demographics, Economy, Cost of living and News tabs become panes on the place profile | 2 (the map), 3 (the panes) |
-| Race dossier (RACES) | `/war-room/race/:code` | The race page. The dossier's panels (candidates, market, money, profile, race log, terrain) become its panes | 3 |
-| Election night (NIGHT) and Wall (WALL) | `/war-room/night`, `/war-room/wall` | Whitehall's election-night screen, with Wall as its full-screen layout. It shares its parts with the replay (F-10), which shows Nov 3. Its first live use is the 2027 specials (F-14) | 3; used live in 4 |
-| Signals (MKTS, MONEY, ECON) | `/war-room/signals` | A Signals tab beside the scorecard (F-12): live prices, outside spending and the economy. Moves as it is | 3 |
-| Simulator (SIM) | `/war-room/sim`, `/war-room/sim/ec` | Moves as it is, behind its flag, until the Simulator app (Phase 6) | 3 |
-| News (NEWS) | `/war-room/news` | Moves as it is, behind `VITE_FEATURE_NEWS` | 3 |
+| Command (CMD) | `/war-room` | The result, Whitehall's home. Its live panels (the seat tally by market leader, the watchlist, movers, the macro ticker, the intel feed) move to the election-night screen | 2 |
+| Map (MAP, PAST) | `/war-room/map` | The Whitehall map (F-17). The intel panel's Brief, Demographics, Economy, Cost of living and News tabs become panes on the place profile | 2 |
+| Race dossier (RACES) | `/war-room/race/:code` | The race page. The dossier's panels (candidates, market, money, profile, race log, terrain) become its panes | 2 |
+| Election night (NIGHT) and Wall (WALL) | `/war-room/night`, `/war-room/wall` | Whitehall's election-night screen, with Wall as its full-screen layout. It shares its parts with the replay (F-10), which shows Nov 3. Its first live use is the 2027 specials (F-14) | 2; used live in 4 |
+| Signals (MKTS, MONEY, ECON) | `/war-room/signals` | A Signals tab beside the scorecard (F-12): live prices, outside spending and the economy. Moves as it is | 2 |
+| Simulator (SIM) | `/war-room/sim`, `/war-room/sim/ec` | Moves as it is, behind its flag, until the Simulator app (Phase 6) | 2 |
+| News (NEWS) | `/war-room/news` | Moves as it is, behind `VITE_FEATURE_NEWS` | 2 |
 | Early vote (EARLY) | `/war-room/early-vote`, and the map's Early vote tab | Hidden in post-election mode (#191). Comes back before the next general election | 5 or later |
 
 **The merge, by phase**
 
-1. **Phase 2:** build Whitehall's new screens in the War Room's app, reusing its map, data hooks and panels. Don't start a second app or copy a War Room component.
-2. **Phase 3, as part of F-09:** Whitehall's shell replaces the War Room rail. Every screen in the table opens from Whitehall's tab strip or find box, and the `/war-room/...` redirects go live. A screen that isn't redrawn yet keeps its layout but uses Whitehall's tokens, so both themes look like one app.
+1. **Phase 2:** build Whitehall's new screens in the War Room's app, reusing its map, data hooks and panels. Don't start a second app or copy a War Room component. Whitehall's shell replaces the War Room rail. Every screen in the table opens from Whitehall's tab strip or find box, and the `/war-room/...` redirects go live. A screen that isn't redrawn yet keeps its layout but uses Whitehall's tokens, so both themes look like one app.
+2. **Phase 3, as part of F-09:** fix what your testing turns up, and check every screen and redirect again before the release.
 3. **Phase 5:** redraw the screens that moved over as they were, delete the War Room shell and its styles, then rename the `war-room` code (section 10).
 
-**If the release runs late,** Signals, the simulator and News stay at `/war-room/...` behind `VITE_FEATURE_WAR_ROOM` and move in Phase 5. The shell, the home, the map, the race page and the election-night screen still move for the release.
+**If Dec 23 gets tight,** Signals, the simulator and News stay at `/war-room/...` behind `VITE_FEATURE_WAR_ROOM` for a few more days. They still work there. The shell, the home, the map, the race page and the election-night screen still move by Dec 23.
 
 ---
 
 ## 5. Phase 0: Capture and watch
 
-**Dates:** Dec 21 to Jan 1 *(proposed)*
+**Dates:** Dec 24 to Jan 1 *(proposed)*, after Phase 2. Tasks 0.1 and 0.2 come first, by Dec 21, because Phase 2 needs them.
 
 **Goal:** Start storing what can't be backfilled, and make sure we find out when something breaks.
 
@@ -241,8 +246,8 @@ From PLAN.md §0.4:
 
 | # | Task | Notes | Target |
 |---|---|---|---|
-| 0.1 | Fill in the constitution with `/speckit-constitution` | From `mycroft-spec-inputs/01-constitution.md` on your computer. Every later spec checks against it | Dec 22 |
-| 0.2 | Make **CI passed** a required check | GitHub → Settings → Branches → the rule for `Mycroft_post_election_branch`. Merge `claude/mycroft-security-fixes` too | Dec 22 |
+| 0.1 | Fill in the constitution with `/speckit-constitution` | From `mycroft-spec-inputs/01-constitution.md` on your computer. Every later spec checks against it | Dec 21 |
+| 0.2 | Make **CI passed** a required check | GitHub → Settings → Branches → the rule for `Mycroft_post_election_branch`. Merge the security fixes (pull request #210) too | Dec 21 |
 | 0.3 | ~~Confirm the Nov 3 record and the #136 lock are in Mycroft's `Postgres`~~ | **Done Dec 20** (section 3). F-10 is unblocked | Done |
 | 0.4 | **F-20: store every Kalshi price change** (#178, storage only) | A new `market_ticks` table, written by the existing Kalshi socket in `api`. No screens yet. First widen the list of markets the feed follows to 2027 specials and 2028, or the table stays empty | Dec 29 |
 | 0.5 | **F-50: daily signal archive** (#175, capture only) | A new `signal_archive` table, one row per race, signal and day. Start with signals we already store (Kalshi prices, poll averages). Add each ratings source once its terms are checked | Dec 29 |
@@ -251,7 +256,7 @@ From PLAN.md §0.4:
 
 ### 5.2 Design tip: make the new tables ready for TimescaleDB
 
-The TimescaleDB move now waits (section 6.8), but build these tables so it stays easy. When it happens, `market_ticks` and `signal_archive` become **hypertables**: TimescaleDB tables that are split by time automatically (section 16). Converting a plain table is one SQL call, as long as you build the table the right way now:
+The TimescaleDB move now waits (section 6.7), but build these tables so it stays easy. When it happens, `market_ticks` and `signal_archive` become **hypertables**: TimescaleDB tables that are split by time automatically (section 16). Converting a plain table is one SQL call, as long as you build the table the right way now:
 
 - **Every primary key and unique key must include the time column.** For example, key `market_ticks` on `(market_ticker, ts, seq)`, not on an `id` alone.
 - **Only add rows, never update them.** A price change or a day's rating is a new row.
@@ -275,9 +280,9 @@ Nothing new on Railway. Two tables, plus outside services for errors, analytics 
 
 **Dates:** Jan 4 to Jan 15 *(proposed)*.
 
-**Goal:** Get the features we want from the services we already pay for, and stop paying for the legacy project.
+**Goal:** Keep Whitehall running on the services we already pay for, and stop paying for the legacy project. Phase 2 comes first (section 7).
 
-**Why it changed (Dec 20).** The first version of this phase was built for many visitors: several services, Redis, two copies of `api` and a new database. For about two months Mycroft is mainly for one user, and one `api` process handles that easily. The full design isn't dropped. It's in section 6.8, with the point at which each piece becomes worth adding.
+**Why it changed (Dec 20).** The first version of this phase was built for many visitors: several services, Redis, two copies of `api` and a new database. For about two months Mycroft is mainly for one user, and one `api` process handles that easily. The full design isn't dropped. It's in section 6.7, with the point at which each piece becomes worth adding.
 
 ### 6.1 What stays, and what waits
 
@@ -285,7 +290,6 @@ Nothing new on Railway. Two tables, plus outside services for errors, analytics 
 |---|---|---|
 | Price ticks (F-20) and the signal archive (F-50) | Plain Postgres tables, written by `api` | About $0 |
 | Scheduled jobs, live prices, results ingest | Stay inside the one `api` process | $0 |
-| Nightly CSV and Parquet exports | One small Railway cron service that runs and exits | Pennies |
 | Errors, uptime and stale-data alerts (F-04) | Free tiers | $0 |
 | `staging` | Created for a risky change, then deleted | Pennies per use |
 
@@ -295,6 +299,7 @@ Nothing new on Railway. Two tables, plus outside services for errors, analytics 
 | The `workers` queue | A job slows the site down |
 | TimescaleDB | The database passes about 3 GB of its 5 GB volume |
 | PostGIS and pgvector | A feature needs them (Phases 5 and 6) |
+| Nightly CSV and Parquet exports | The public `/data` page needs them (Phase 3). The database is already backed up every night |
 
 **What we accept in return:**
 
@@ -308,14 +313,7 @@ Nothing new on Railway. Two tables, plus outside services for errors, analytics 
 - Create it for a risky change (the service split, a database move, the release QA), then delete it.
 - CI already applies every migration to empty databases and runs the browser smoke tests, so everyday changes don't need `staging`.
 
-### 6.3 Step 1.2: nightly CSV and Parquet exports (Jan 4 to 8)
-
-- **What:** A `cron-export` Railway cron service runs, exits, and is billed only while it runs. It writes each public dataset as CSV and Parquet to a new **`exports` bucket** every night. It also writes a small manifest file listing each dataset with its version, row count and export time.
-- **How:** DuckDB's Node package can read Postgres and write both formats, which keeps this job in TypeScript.
-- **Each file's header rows** carry the source, licence, credit line and export time, as the Data screen in the prototype shows.
-- **Who uses the files:** the `/data` page (F-03), versioned datasets (F-07), and the Python models in Phase 4.
-
-### 6.4 Step 1.3: cache headers on every public GET (Jan 8 to 9)
+### 6.3 Step 1.2: cache headers on every public GET (Jan 4 to 5)
 
 Many routes already send one. Add it to the rest.
 
@@ -323,7 +321,7 @@ Many routes already send one. Add it to the rest.
 - **Private or per-user responses** get `no-store`.
 - **Why:** this is what lets Cloudflare (Phase 3) answer most requests without touching `api`.
 
-### 6.5 Step 1.4: retire the legacy project (Jan 11 to 15)
+### 6.4 Step 1.3: retire the legacy project (Jan 6 to 15)
 
 The legacy project, `attractive-victory`, costs about $6 a month and repeats the work Mycroft does. It can't go yet, because it has the only known copy of some data.
 
@@ -336,7 +334,7 @@ The legacy project, `attractive-victory`, costs about $6 a month and repeats the
 4. **Stop the legacy services** for a week and check that nothing on Mycroft changes.
 5. **Delete the project.** This can't be undone, so it needs an explicit yes at the time.
 
-### 6.6 Architecture at the end of Phase 1
+### 6.5 Architecture at the end of Phase 1
 
 ```mermaid
 flowchart LR
@@ -350,21 +348,18 @@ flowchart LR
     end
     API --> PG[("Postgres 18<br/>main database")]
     API --> PO[("polling<br/>Postgres 18")]
-    PG --> CE["cron-export<br/>nightly, runs and exits"]
-    CE -->|"CSV, Parquet"| EB[("exports bucket")]
     PG -.->|"nightly dump"| BK["db-backup"] --> BB[("db-backups bucket")]
     API -->|"source documents"| BB
     MON["Sentry, analytics,<br/>uptime checks"] -.-> API
 ```
 
-### 6.7 Done when
+### 6.6 Done when
 
-- [ ] Last night's CSV and Parquet files and the manifest are in the `exports` bucket.
 - [ ] Every public GET sends a `Cache-Control` header.
 - [ ] Mycroft holds the legacy prices and raw documents, and the legacy project is stopped.
 - [ ] The Railway usage page shows Mycroft at about $10 a month or less.
 
-### 6.8 Scaling up later
+### 6.7 Scaling up later
 
 These are the pieces of the original Phase 1. Each can be added on its own, and each can be undone.
 
@@ -487,54 +482,93 @@ Hypertables, compression policies and continuous aggregates are written as raw S
 
 ---
 
-## 7. Phase 2: Build Whitehall's core screens
+## 7. Phase 2: A working Whitehall to test
 
-**Dates:** Jan 4 to Feb 5 *(proposed)*, alongside Phase 1.
+**Dates:** Sunday, Dec 20 to **Wednesday, Dec 23**. It goes ahead of the rest of Phases 0 and 1.
 
-**Goal:** Build the screens the release needs, in the order PLAN.md §0.4 gives.
+**Goal:** One working Whitehall app, with every screen open and working, that you can test on the 2020, 2024 and 2026 elections.
 
-**Why it overlaps Phase 1.** Phase 1 is small and touches different files. The service split and the database move come later, so build the screens to keep working when they happen:
+**Why it goes first (Dec 20).** For the next two months you're the user, and the question is whether the product feels right. Claude Code builds it; you review, merge and make the calls in section 14. From Dec 24 you use it and list what to change, and you can load more data yourself (section 7.2).
 
-- **Read through the API, never from a service's memory.** After the split, nothing is shared in memory.
+**Three rules, so later phases don't force a rewrite:**
+
+- **Read through the API, never from a service's memory.** After the service split, nothing is shared in memory.
 - **Keep table names stable**, so feature code doesn't change when the database does.
 - **Put each view's state in the URL as you build it** (replay time, compared elections, selected place). Share links (#198) are then a small job later, not a rewrite.
 
-### 7.1 Tasks, in order
+### 7.1 What you can test on each election
 
-| Order | Feature | What it is | Builds on | Target |
-|---|---|---|---|---|
-| 1 | **F-13** Certification updates (#153) | Keep the final-results job running until every state certifies, then mark the 2026 record complete | `certification_events`. Deploy `admin` to Mycroft, because certifications are entered by hand. Nothing is recorded yet, and the job stops on Jan 6 unless `CIVICAPI_FINALS_UNTIL` is moved | Jan 6 |
-| 2 | **#137** Past results into the database | Load MIT Election Lab results (President, Senate, House, by county) into `historical_results` | Data that F-11, F-14 and F-17's Past results layer all read | Jan 4 to 6 |
-| 3 | **#138** Read APIs | Endpoints for results over time (replay), a two-election diff by county and district (swing), and scorecard inputs (prices and poll averages at set times, against final results) | One read layer for F-10, F-11 and F-12, with tests | Jan 6 to 9 |
-| 4 | **F-17** Whitehall map | One real, pannable MapLibre map with the War Room map's 7 layers and 3 geographies, used on every screen | `CODE/src/features/war-room/map/`, the CARTO vector basemap, the prototype's `WhMap.dc.html` | Jan 7 to 14 |
-| 5 | **F-10** Election-night replay (#139) | Play, step and scrub Nov 3 to the last call; map, seats, call log and prices move together; gaps stay gaps | #137, #138, the locked record (confirmed, task 0.3) | Jan 11 to 18 |
-| 6 | **F-16** How the count came in | Share counted over time per state and county, times to 50%, 90% and 99%, and the margin shift. A pane inside the replay | F-10, the Nov 3 snapshots, final counts (not `percent_reporting`) | Jan 15 to 20 |
-| 7 | **F-11** Swing explorer (#140) | Compare two elections for every county or district: map, table, filters, scatter; place profiles | #137, #138, F-17. Update F-11's spec input first: the prototype compares any two elections from 2018 to 2026, not just against 2024 | Jan 18 to 25 |
-| 8 | **F-12** Signal scorecard (#141) | Brier score, races called right, coverage, the cut-off time, biggest misses, calibration | #138, `market_snapshots` and ticks, poll averages, the F-50 archive | Jan 23 to Feb 1 |
+| Screen | 2020 | 2024 | 2026 |
+|---|---|---|---|
+| **Map and results** | President by state and county; Senate by state; House by district as a table, because the map draws the 2024 district lines | President by state and county; Senate by state; House by district | Senate and House, with county results |
+| **Swing (F-11)** | President 2020 to 2024, by state and county | House 2024 to 2026 by district, with redrawn districts marked as not comparable | By county only against the presidential vote, labelled as different offices |
+| **Race and place pages** | Past results for the place | Past results for the place | Every one of the 470 races |
+| **Replay and the count (F-10, F-16)** | **No** | **No** | Yes, from our Nov 3 snapshots |
+| **Scorecard (F-12)** | **No** | **No** | Yes |
+
+**Why three screens are 2026 only.** The replay needs a record of the night as it happened, and we only recorded 2026. The scorecard needs prices and polls from before the election. Our stored prices start on Oct 10, 2026, and our polls cover only 2026 races. On 2020 and 2024 these screens say so plainly instead of showing an empty chart.
+
+### 7.2 Adding more data yourself
+
+The importer built for #137 is one documented command: give it a file, an office and a year. Loading the same file twice changes nothing.
+
+| To add | What it takes |
+|---|---|
+| House and Senate by county, 2020 and 2024 | MIT's precinct returns, added up to counties. The files we have go down to states (Senate) and districts (House) only |
+| Polls for 2020 or 2024 | An archive of old polls. FiveThirtyEight's public files are one; they stopped in March 2025 |
+| A replay of election night 2020 or 2024 | Someone else's timestamped record of that night, and the right to use it. Not looked for yet |
+| Market prices for 2024 | Kalshi's price history, if its API still serves it. Not checked yet |
+
+### 7.3 The four days
+
+Each row is one pull request, or two if it's large. Section 4.1 still applies, with short specs.
+
+| Day | Work | What it is | Builds on |
+|---|---|---|---|
+| **Dec 20 to 21** | **Switch on what's built** | Turn on the War Room and the 2026 results in Mycroft's `web` (`VITE_FEATURE_WAR_ROOM` and `VITE_FEATURE_ELECTION_DASHBOARD`), then rebuild it | Already in the code |
+| | **Fix the broken feeds** | Point the polls code at VoteHub's new address, after checking it in VoteHub's own documentation. Find out why the fuel sync fails after a restart | Section 3 |
+| | **#137** Past results into the database | Load the MIT Election Lab results we already have into `historical_results`: President by state and county, Senate by state, House by district | Data that F-11, F-14 and F-17's Past results layer all read |
+| | **#138** Read APIs | Endpoints for results over time (replay), a two-election comparison (swing), and scorecard inputs (prices and poll averages at set times, against final results) | One read layer for F-10, F-11 and F-12, with tests |
+| | **Whitehall's shell** | The tab strip, find box and tokens replace the War Room rail. Every War Room screen opens inside it, and old links redirect (section 4.4) | `docs/prototypes/whitehall/source/whitehall.css` |
+| | **F-17** Whitehall map | One real, pannable MapLibre map with the War Room map's 7 layers and 3 geographies, used on every screen | `CODE/src/features/war-room/map/`, the prototype's `WhMap.dc.html` |
+| **Dec 22** | **F-10** Election-night replay (#139), with **F-16** How the count came in | Play, step and scrub Nov 3 to the last call; map, seats, call log and prices move together; gaps stay gaps. A pane shows the share counted over time per state and county | #138, the Nov 3 record (confirmed, task 0.3), final counts (not `percent_reporting`) |
+| | **F-11** Swing explorer (#140) | Compare two elections for every county or district: map, table, filters, scatter; place profiles. Update F-11's spec input first: it should compare any two elections, not just against 2024 | #137, #138, F-17 |
+| | **F-12** Signal scorecard (#141) | Brier score, races called right, coverage, the cut-off time, biggest misses, calibration | #138, stored hourly prices and poll averages. It doesn't wait for F-20 or F-50 |
+| **Dec 23** | **Home and race page** | The result as Whitehall's home, the race page with the dossier's panels, and post-election mode (#191), so nothing counts down to Nov 3 | F-17, the shell |
+| | **F-13** Certification updates (#153) | Move `CIVICAPI_FINALS_UNTIL` past Jan 6 and deploy `admin` to Mycroft, so certifications can be entered as states finish | `certification_events`, empty today |
+| | **Full test** | Go through section 7.4 on the live site, fix what fails, deploy | Everything above |
 
 ```mermaid
 flowchart LR
-    REC["Locked Nov 3 record<br/>confirmed in Mycroft (0.3)"] --> F10
+    ON["Switch on War Room<br/>and 2026 results"] --> SH["Whitehall's shell"]
     P137["#137 past results"] --> P138["#138 read APIs"]
-    P138 --> F10["F-10 replay"]
+    REC["Nov 3 record<br/>confirmed (0.3)"] --> F10
+    SH --> F17["F-17 map"]
+    P138 --> F10["F-10 replay,<br/>F-16 count"]
     P138 --> F11["F-11 swing"]
     P138 --> F12["F-12 scorecard"]
-    F17["F-17 map"] --> F10
+    F17 --> F10
     F17 --> F11
-    F10 --> F16["F-16 how the<br/>count came in"]
-    P137 --> F11
-    F20["F-20 ticks"] --> F12
-    F50["F-50 archive"] --> F12
-    F13["F-13 certification"] --> F12
+    F17 --> HOME["Home and<br/>race page"]
+    FEED["Fix polls feed"] --> F12
+    F10 --> TEST["Full test, Dec 23"]
+    F11 --> TEST
+    F12 --> TEST
+    HOME --> TEST
 ```
 
-**Build inside the War Room's app** (section 4.4). Each screen above goes into the same app as the War Room and reuses its map, data hooks and panels. In Phase 3 the race page and the place profile also take over the War Room dossier's panels and the map's intel panel, so leave room for those panes.
+**What isn't in it:** CSV downloads, the `/data` page, trust pages, the domain and Cloudflare (Phase 3), the special elections tracker and the seat simulation (Phase 4), and Early vote, which stays hidden until the next general election.
 
-### 7.2 Done when
+### 7.4 Done when
 
-- [ ] Each feature has a spec in `specs/NNN-name/`, merged code behind its flag, and a line in `e2e/tests/pages.spec.ts`.
-- [ ] The replay loads in **under 3 seconds** (#145).
-- [ ] Every Phase 2 screen works in light and dark, and at phone width.
+- [ ] Whitehall opens at Mycroft's web address. Every tab opens a working screen, and no old `/war-room/...` link gives a 404.
+- [ ] The map shows the 2020 and 2024 presidential results by county, and 2026 Senate and House results, and the totals match the source files.
+- [ ] Swing compares 2020 with 2024 by county, and 2024 with 2026 by House district.
+- [ ] The replay plays Nov 3 from first close to last call and loads in **under 3 seconds** (#145). Its final frame matches the final results.
+- [ ] The scorecard shows a score, its coverage and its cut-off time for 2026. On 2020 and 2024 it says why there's none.
+- [ ] Polls, national polls, prices, the economy and fuel prices load without an error.
+- [ ] Every screen works in light and dark, and at phone width.
+- [ ] Each feature has a spec in `specs/NNN-name/`, merged code, and a line in `e2e/tests/pages.spec.ts`.
 
 ---
 
@@ -548,19 +582,26 @@ flowchart LR
 
 | Feature or task | What | Target |
 |---|---|---|
-| **Scale up for visitors** (section 6.8) | Split `backend/` into services and add Redis, so `api` can run 2 copies. Rehearse on a temporary `staging`, which then serves the release QA | Feb 8 to 12 |
+| **Scale up for visitors** (section 6.7) | Split `backend/` into services and add Redis, so `api` can run 2 copies. Rehearse on a temporary `staging`, which then serves the release QA | Feb 8 to 12 |
+| **Nightly exports** | CSV and Parquet files of every public dataset, described below this table. Moved here from Phase 1 on Dec 20 | Feb 15 to 17 |
 | **F-15** CSV export (#143) | A CSV button on every table, carrying the source and the "as of" time | Feb 15 to 16 |
-| **F-03** `/data` page (#144) | Downloads and methodology. It reads the export manifest from Phase 1, step 1.2 | Feb 15 to 17 |
+| **F-03** `/data` page (#144) | Downloads and methodology. It reads the export manifest | Feb 17 to 19 |
 | **F-07** Dataset versions, DOI and changelog | Each dataset release gets a version, a DOI and a "cite this" line. A changelog lists every revised number. The DOI may be cut (section 4.3) | Feb 17 to 19 |
 | **F-05** Trust pages (#194, #195) | Privacy, terms, attribution, and "report a data error" with no account needed. New `data_error_reports` and `corrections` tables | Feb 17 to 19 |
-| **F-09** Release work | Post-election mode (#191); the research rail (#142); the Whitehall name, page metadata and domain (#192); production checks (#145); updates sign-up (#196) | Feb 17 to 21 |
-| **War Room merge** (section 4.4) | Whitehall's shell replaces the War Room rail; each War Room screen opens from Whitehall's tab strip; `/war-room/...` links redirect with their query string | Feb 15 to 20 |
+| **F-09** Release work | What your testing turned up; the research rail (#142); the Whitehall name, page metadata and domain (#192); production checks (#145); updates sign-up (#196) | Feb 17 to 21 |
 | **Cloudflare** | Point the domain's DNS through Cloudflare. Cache public GETs by their `Cache-Control` headers. Set SSL to "Full (strict)" | Once the domain is chosen; no later than Feb 19 |
 | **Security re-check** (#197) | Re-check the Oct 29 security review, including M4 (the Gemini chat) and M5 (login lockout) | Feb 19 to 22 |
 | **Code freeze** (#146) | From Monday Feb 22, only fixes merge | Feb 22 |
 | **QA** (#146) | Full pass on staging, then production: every screen, light and dark, phone, slow network | Feb 22 to 25 |
 
 **A Cloudflare detail for live prices.** Cloudflare closes a connection that sends nothing for 100 seconds. The SSE price stream already sends a regular ping. Check that it goes out at least every 30 seconds.
+
+**The nightly exports:**
+
+- **What:** A `cron-export` Railway cron service runs, exits, and is billed only while it runs. It writes each public dataset as CSV and Parquet to a new **`exports` bucket** every night. It also writes a small manifest file listing each dataset with its version, row count and export time.
+- **How:** DuckDB's Node package can read Postgres and write both formats, which keeps this job in TypeScript.
+- **Each file's header rows** carry the source, licence, credit line and export time, as the Data screen in the prototype shows.
+- **Who uses the files:** the `/data` page (F-03), versioned datasets (F-07), and the Python models in Phase 4.
 
 ### 8.2 Architecture at the release
 
@@ -574,18 +615,19 @@ flowchart LR
     API --> RD[("Redis")]
     BG["market-feed, results-ingestor,<br/>cron-* jobs"] --> PG
     BG --> RD
+    BG -->|"nightly files"| EB
     MON["Sentry, analytics,<br/>uptime checks"] -.-> WEB
     MON -.-> API
 ```
 
 ### 8.3 Done when
 
-- [ ] `api` runs 2 copies with one Kalshi socket, and the service split in section 6.8 is done.
+- [ ] `api` runs 2 copies with one Kalshi socket, and the service split in section 6.7 is done.
 - [ ] Whitehall is served on its own domain through Cloudflare, and the `e2e/` smoke tests pass against production.
 - [ ] Sentry shows no new errors and the uptime checks stay green for 48 hours after the release.
 - [ ] The security re-check (#197) has no open high or medium findings, or each remaining one is accepted in writing.
 - [ ] `/data` offers every listed dataset as CSV and Parquet, each with its version.
-- [ ] Every War Room screen opens inside Whitehall's shell, apart from any left at `/war-room/...` under the fallback in section 4.4, and an old `/war-room/...` link lands on the matching Whitehall screen.
+- [ ] Every War Room screen opens inside Whitehall's shell, and an old `/war-room/...` link lands on the matching Whitehall screen.
 
 ---
 
@@ -658,7 +700,7 @@ sequenceDiagram
 
 **Dates:** mid-April to July 2027, and on *(proposed)*. **Order:** PLAN.md §0.4, row 17.
 
-**Databases:** #162 and #171 need PostGIS, so move to the new database first if that hasn't happened yet (section 6.8). A hypertable named below can be a plain table until then.
+**Databases:** #162 and #171 need PostGIS, so move to the new database first if that hasn't happened yet (section 6.7). A hypertable named below can be a plain table until then.
 
 | Order | Issue | What | Option B pieces it uses |
 |---|---|---|---|
@@ -673,7 +715,7 @@ sequenceDiagram
 
 **Finish the War Room merge, then rename the code** *(proposed)*. Early in Phase 5, once the release is stable:
 
-1. Redraw the War Room screens that moved over as they were (section 4.4) in Whitehall's look, and move any the fallback left at `/war-room/...`.
+1. Redraw the War Room screens that moved over as they were (section 4.4) in Whitehall's look.
 2. Delete the War Room shell and its styles.
 3. Change the code's `war-room` names (folders, routes, flags). A rename before the release would cause merge conflicts in every open branch.
 
@@ -733,16 +775,17 @@ The arrows read "must come before".
 ```mermaid
 flowchart TB
     C0["Constitution (0.1)"] --> SPEC["Every feature spec"]
-    T0["F-20 ticks, F-50 archive"] --> HT["Hypertables (6.8)"]
-    T0 --> F12["F-12 scorecard"]
-    ST["Temporary staging (1.1)"] --> DB["Database move (6.8)<br/>when past 3 GB"]
+    T0["F-20 ticks, F-50 archive"] --> HT["Hypertables (6.7)"]
+    P137["#137 past results,<br/>#138 read APIs"] --> F12["F-12 scorecard"]
+    P137 --> F11["F-11 swing"]
+    ST["Temporary staging (1.1)"] --> DB["Database move (6.7)<br/>when past 3 GB"]
     ST --> SPLIT
     BK["Backup and restore updated<br/>for TimescaleDB"] --> DB
     DB --> HT
-    SPLIT["Service split + Redis<br/>(6.8, in Phase 3)"] --> SCALE["api with 2+ copies"]
-    EXP["Nightly exports (1.2)"] --> F03["F-03 /data"]
+    SPLIT["Service split + Redis<br/>(6.7, in Phase 3)"] --> SCALE["api with 2+ copies"]
+    EXP["Nightly exports (8.1)"] --> F03["F-03 /data"]
     F03 --> F07["F-07 versions, DOI"]
-    COPY["Copy legacy prices<br/>and documents"] --> LEG["Retire legacy project (1.4)"]
+    COPY["Copy legacy prices<br/>and documents"] --> LEG["Retire legacy project (1.3)"]
     REC["Nov 3 record confirmed (0.3)<br/>done Dec 20"] --> F10["F-10 replay"]
     F10 --> F16["F-16 count"]
     F16 --> S177["#177 still out"]
@@ -750,8 +793,11 @@ flowchart TB
     CFL --> REL["F-09 release, Feb 26"]
     SCALE --> REL
     F03 --> REL
-    F10 --> REL
-    WRM["War Room merge:<br/>shell and redirects (4.4)"] --> REL
+    WRM["Whitehall's shell and<br/>War Room merge (4.4)"] --> WORK["Working Whitehall,<br/>Dec 23 (7.4)"]
+    F10 --> WORK
+    F11 --> WORK
+    F12 --> WORK
+    WORK --> USE["Your testing"] --> REL
     REL --> PYL["Python layer (4.1)"]
     PYL --> F60["F-60 seats"]
     PYL --> S177
@@ -769,8 +815,9 @@ Railway bills actual use, and almost all of ours is memory, at $10 per GB a mont
 | Today, Mycroft | `web`, one `api`, two Postgres databases, backups (about 0.6 GB of memory) | About **$7** |
 | Today, legacy project | The same again, plus two old frontends and the old admin | About **$6** |
 | Phase 0 | Mycroft, plus free tiers of Sentry, analytics and uptime | No real change |
-| Phase 1 | Adds one export job that runs and exits. The legacy project stops | About **$7 to $10**, and **$6 less** for legacy |
-| Phase 3 | Adds a second `api` copy, `market-feed` and Redis, behind Cloudflare's free plan | Adds about **$5 to $10** |
+| Phase 2 | Adds `admin`, for entering certifications | Under **$1** more |
+| Phase 1 | Adds nothing new. The legacy project stops | About **$7 to $10**, and **$6 less** for legacy |
+| Phase 3 | Adds a second `api` copy, `market-feed`, Redis and a nightly export job, behind Cloudflare's free plan | Adds about **$5 to $10** |
 | Phase 4 | Adds short daily Python runs | Adds a few dollars at most |
 | Past 5 GB of database | Railway's Pro plan, for a bigger volume | **$20** plan instead of $5 |
 | Phase 6 | Adds the hub, the MCP server and more apps | Work out from real use at the time, plus Anthropic usage for AI features |
@@ -792,12 +839,12 @@ Recommended answers are in **bold**.
 | 3 | Which markets F-20 follows, now that all the 2026 ones have settled | Dec 28 | F-20 | **The 2027 specials and 2028 control and presidential markets Kalshi has open** |
 | 4 | Which ratings and models go into the archive (F-50)? | Dec 28 | F-50, F-12 | **Start with the prices and poll averages we store; add each rating source after its terms are checked** |
 | 5 | Remove the anonymous Gemini chat (M4)? | Jan 1 (Feb 19 at the latest) | #197 | **Remove it** |
-| 6 | Delete the legacy project, a week after stopping it | Jan 22 | Saving about $6 a month | **Yes, after the copies in section 6.5 are checked** |
-| 7 | The scorecard's cut-off time | Jan 22 | F-12 | The prototype uses **6:00 PM ET on Nov 3**; confirm it |
+| 6 | Delete the legacy project, a week after stopping it | Jan 22 | Saving about $6 a month | **Yes, after the copies in section 6.4 are checked** |
+| 7 | The scorecard's cut-off time | Dec 22 | F-12 | The prototype uses **6:00 PM ET on Nov 3**; confirm it |
 | 8 | The domain | Jan 29 | Cloudflare, F-09 | Choose early: DNS, SSL and Cloudflare need a few days of slack |
 | 9 | Is Feb 26 still right for going public? | Feb 5 | Phase 3 | If it's still only for you, skip the service split and Cloudflare, and go on to Phase 4 |
 | 10 | Where DOIs are registered | Feb 15 | F-07 | **Zenodo**, as proposed; if it isn't set up, cut the DOI first |
-| 11 | Which War Room screens move into Whitehall for the release, and which move as they are (section 4.4) | Feb 15 | F-09 | **All of them under Whitehall's shell; Signals, the simulator and News as they are; Early vote hidden until the next general election** |
+| 11 | Which War Room screens move into Whitehall in Phase 2, and which move as they are (section 4.4) | Dec 21 | Phase 2 | **All of them under Whitehall's shell; Signals, the simulator and News as they are; Early vote hidden until the next general election** |
 | 12 | When the code's `war-room` names change | Mar 1 | Nothing before the release | **After the release, early in Phase 5** |
 | 13 | The `timescaledb-ha` image tag | When the database passes about 3 GB | The database move | **A pinned tag on Postgres 18 that lists TimescaleDB, PostGIS and pgvector** |
 
@@ -807,8 +854,9 @@ Recommended answers are in **bold**.
 
 | Risk | Phase | What to do |
 |---|---|---|
+| **Four days is tight for Phase 2** | 2 | Build in the order in section 7.3, so the map, past results and replay land first. Each piece merges on its own, so the site works every evening. If it gets tight, use the cuts in section 4.3. The two things most likely to slow it are pull requests waiting for your review and the Claude plan's usage limits |
 | **One process does everything** | 1, 2 | Accept it for one user. Keep `api` at exactly one copy. If an overnight job slows the site, move that job to its own cron service first |
-| **Legacy data is lost when the project is retired** | 1 | Copy the prices and raw documents, compare counts, and keep a final backup before anything is deleted (section 6.5) |
+| **Legacy data is lost when the project is retired** | 1 | Copy the prices and raw documents, compare counts, and keep a final backup before anything is deleted (section 6.4) |
 | **The service split lands close to the release** | 3 | It's the first job in Phase 3, one PR per move, each one reversible. If it slips, release with one copy behind Cloudflare's cache |
 | **The database move loses or changes data** | Later | Rehearse on a temporary staging. Compare row counts per table. Keep the old databases read-only for two weeks |
 | **A TimescaleDB dump doesn't restore** | Later | Use pre and post restore steps, no `pg_restore -j`, and the same image everywhere, including CI and `db-restore` |
@@ -817,7 +865,7 @@ Recommended answers are in **bold**.
 | **Cloudflare drops the live price stream** | 3 | Send an SSE heartbeat at least every 30 seconds, and bypass the cache on the stream's path |
 | **Tick storage grows faster than planned** | 0 on | Check size weekly. Plan the database move at about 3 GB. Alert past 70% of the 5 GB volume |
 | **Two languages slow things down** | 4 | Python only for models. One CI pipeline. The contract test catches drift between the two sides |
-| **The War Room merge adds work to a tight release** | 2, 3 | In Phase 3, move screens and switch tokens only; redraw in Phase 5. Keep each screen's tests passing as it moves. Use the fallback in section 4.4 |
+| **The War Room merge adds work to a tight week** | 2 | Move screens and switch tokens only; redraw in Phase 5. Keep each screen's tests passing as it moves. Use the fallback in section 4.4 |
 | **Spec inputs fall out of step with the prototype** | 2 | Update F-11's spec input (any two elections, 2018 to 2026) before running `/speckit-specify` |
 
 ---

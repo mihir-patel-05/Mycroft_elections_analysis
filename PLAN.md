@@ -21,6 +21,7 @@ This is the single planning document for the repo. It replaces all earlier plans
   - Whitehall is still built to the suite architecture (one API, one database, section 5.6), so later apps can join without a rewrite.
 - **The Nov 25 launch was dropped.** No code was committed after Nov 14, so the launch set (section 4.14) is not built. It becomes Whitehall's first public release (F-09 below), proposed for **Feb 26, 2027** (it was Jan 15 until Dec 20).
 - **One user for now (Dec 20).** For about two months, Mycroft is mainly for its owner. It runs as cheaply as possible until the public release, and nothing is built for many visitors before then (0.5).
+- **A working Whitehall by Wednesday, Dec 23.** The features go first: every Whitehall screen working, to test on the 2020, 2024 and 2026 elections. The replay and the scorecard cover 2026 only, because that's the only election we recorded. See `Phase_dev.md` section 7.
 
 ### 0.2 Decisions (Nov 26, with later ones dated)
 
@@ -33,6 +34,7 @@ This is the single planning document for the repo. It replaces all earlier plans
 | Business model | Free now, paid later. All of Whitehall is free; paid tiers come only with the suite and only after partner demand is validated. We never monetize vote intentions or reading profiles |
 | War Room dashboard (Dec 19) | Merged into Whitehall. The pre-election dashboard at `/war-room/*` doesn't stay a separate app: its screens move into Whitehall's app and shell, and old `/war-room/...` links redirect. Where each screen goes and in which phase: `Phase_dev.md` section 4.4 |
 | Run cheaply for one user (Dec 20) | Until the public release: one `api` copy, plain Postgres, no Redis, no always-on `staging`. The service split comes just before the release, and TimescaleDB when the main database passes about 3 GB. Mycroft costs about $7 a month today. Details: `Phase_dev.md` section 6 |
+| Features first (Dec 20) | Phase 2 in `Phase_dev.md` runs Dec 20 to 23, ahead of the rest of Phases 0 and 1. The War Room merge and post-election mode (#191) move into it. CSV exports move to the public release |
 
 ### 0.3 Where we are (checked Dec 20)
 
@@ -45,6 +47,7 @@ This is the single planning document for the repo. It replaces all earlier plans
   It has no `admin`, Redis, workers, cron services or `staging` environment. Since Dec 20, civicAPI's source documents go to the `db-backups` bucket under `raw/civicapi/`.
 - **The Nov 3 record is in Mycroft's `Postgres`** (confirmed Dec 20). Election-night row counts match the legacy database, and both APIs give the same results for all 470 races. F-10 is unblocked. Certifications (F-13) aren't recorded in either database.
 - **The legacy project still has data Mycroft lacks:** 1,359 hourly market prices and the raw civicAPI documents. Copy them before retiring it.
+- **The live site is behind the code.** Mycroft's `web` has the War Room and the 2026 results switched off, and polls stopped updating on Dec 18 because VoteHub moved its API. Both are first in Phase 2.
 - **Not stored yet:** price ticks (only hourly snapshots exist) and the daily signal archive. All 929 markets we track have settled, so F-20 needs new markets to follow before it records anything.
 - **CI** (`ci.yml`, rewritten Nov 30) runs on every PR into `Mycroft_post_election_branch`, on the merge of the PR into the branch:
   - backend types, every migration applied to empty Postgres 18 databases, a schema drift check, and all tests including the database tests (they used to be skipped)
@@ -60,20 +63,21 @@ The feature IDs match the Spec Kit inputs (`06-features.md`). Each feature becom
 
 | Order | ID | Feature | Issues | Priority | Proposed date |
 |---|---|---|---|---|---|
-| 1 | F-20 | Market price tick capture (storage only) | #178 (storage) | NOW | Dec 29 |
-| 2 | F-50 | Daily signal archive (capture) | #175 (archive) | NOW | Dec 29 |
+| 1 | F-20 | Market price tick capture (storage only) | #178 (storage) | NOW | Dec 29, after the Dec 23 build |
+| 2 | F-50 | Daily signal archive (capture) | #175 (archive) | NOW | Dec 29, after the Dec 23 build |
 | 3 | F-04 | Monitoring, analytics, uptime and stale-data alerts | #193 | P1 | Jan 1 |
-| 4 | F-13 | Certification updates | #153 | P1 | By Jan 6, when the final-results job stops |
-| 5 | F-17 | Whitehall map: a real map to pan and zoom, with every layer and geography of the War Room map | No issue yet | P1 | Mid-January |
-| 6 | F-10 | Election-night replay | #139, #137, #138 | P1 | Mid-January |
-| 7 | F-16 | How the count came in (inside the replay) | No issue yet | P1 | Late January |
-| 8 | F-11 | Swing explorer | #140 | P1 | Late January |
-| 9 | F-12 | Signal scorecard | #141 | P1 | Early February |
+| 4 | F-13 | Certification updates | #153 | P1 | Dec 23 to set up, then as states certify |
+| 5 | F-17 | Whitehall map: a real map to pan and zoom, with every layer and geography of the War Room map | No issue yet | P1 | Dec 21 |
+| 6 | F-10 | Election-night replay | #139, #137, #138 | P1 | Dec 22 |
+| 7 | F-16 | How the count came in (inside the replay) | No issue yet | P1 | Dec 22 |
+| 8 | F-11 | Swing explorer | #140 | P1 | Dec 22 |
+| 9 | F-12 | Signal scorecard | #141 | P1 | Dec 22 |
 | 10 | F-15 | CSV export | #143 | P1 | Mid-February |
 | 11 | F-03 | `/data` page: downloads and methodology | #144 | P1 | Mid-February |
 | 12 | F-07 | Dataset versions, DOI and changelog | No issue yet | P1 | Mid-February |
 | 13 | F-05 | Trust pages: privacy, terms, attribution, "report a data error" | #194, #195 | P1 | Mid-February |
-| 14 | F-09 | **Whitehall public release:** post-election mode, research rail, the War Room's screens moved into Whitehall's shell (`Phase_dev.md` section 4.4), the Whitehall name, domain, production on Railway, security re-check, freeze and QA | #145, #142, #191, #192, #197, #146, #196 | P1 | **Feb 26, 2027** |
+| — | — | **Working Whitehall:** the shell, the War Room's screens moved into it (`Phase_dev.md` section 4.4), the home, the race page and post-election mode | #191 | P1 | **Dec 23** |
+| 14 | F-09 | **Whitehall public release:** research rail, the Whitehall name, domain, production on Railway, security re-check, freeze and QA | #145, #142, #192, #197, #146, #196 | P1 | **Feb 26, 2027** |
 | 15 | F-14 | Special elections tracker | #176 | P2 | Before the first 2027 special it covers |
 | 16 | F-60 | Monte Carlo seats and tipping points (the first Python model) | #150 | P2 | March to early April 2027 |
 | 17 | — | Whitehall backlog: share links #198, "what's still out" #177, redistricting tracker #162, "as of" #179, the 2028 map #148 and #161, then #158, #172, #184, #147, #170, #169 and #171, #174 | — | P2–P3 | Mid-April 2027 on |
@@ -111,9 +115,9 @@ The feature IDs match the Spec Kit inputs (`06-features.md`). Each feature becom
 
 | Phase | What | When |
 |---|---|---|
-| 0 | Tick and archive tables (plain Postgres); Sentry, cookieless analytics, uptime and stale-data alerts | Dec 21 to Jan 1 |
-| 1 | The cheap version, for one user: nightly CSV and Parquet exports for `/data`; `Cache-Control` on every public GET; retire the legacy project once its data is copied. Everything else stays inside the one `api` | Jan 4 to Jan 15, 2027 |
-| Before the public release | Split `Backend` into `api` (2+ replicas), `market-feed` (exactly 1), `results-ingestor` (exactly 1, election nights) and `cron-*` (the `node-cron` jobs move out of `api`); Redis for fan-out, cache and rate limits; Cloudflare once the domain is chosen | Feb 8 to Feb 26, 2027 |
+| 0 | Tick and archive tables (plain Postgres); Sentry, cookieless analytics, uptime and stale-data alerts | Dec 24 to Jan 1 |
+| 1 | The cheap version, for one user: `Cache-Control` on every public GET; retire the legacy project once its data is copied. Everything else stays inside the one `api` | Jan 4 to Jan 15, 2027 |
+| Before the public release | Split `Backend` into `api` (2+ replicas), `market-feed` (exactly 1), `results-ingestor` (exactly 1, election nights) and `cron-*` (the `node-cron` jobs move out of `api`); Redis for fan-out, cache and rate limits; nightly CSV and Parquet exports for `/data`; Cloudflare once the domain is chosen | Feb 8 to Feb 26, 2027 |
 | When needed | Postgres with TimescaleDB, PostGIS and pgvector (`timescaledb-ha`, pinned tag, proven restore), with polls moved in as a schema, and ticks, snapshots and the archive as hypertables: when the main database passes about 3 GB, or when a feature needs PostGIS or pgvector. `workers`: when a job slows the site down | No date |
 | 2 | Python `models/` folder (uv, ruff, pytest, Polars, DuckDB, NumPy, SciPy, statsmodels, scikit-learn, GeoPandas), run as Railway cron jobs writing `model_*` tables with a `model_runs` log. First model: F-60 | March to early April 2027 |
 | Later, for Whitehall | Share images (#198); PostGIS geometry and PMTiles for the redistricting tracker (#162) | Mid-April 2027 on |
