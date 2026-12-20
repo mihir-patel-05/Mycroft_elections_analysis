@@ -235,6 +235,11 @@ export interface FinalStatusContract {
     sourceUrl: string;
     results: Array<{ candidateId: string; candidacyId: string; votes: number; isWinner: boolean }>;
   };
+  /** 1.3.0: the certified result of a runoff held after this contest (Louisiana). Its winner holds the seat. */
+  runoff?: {
+    sourceUrl: string;
+    results: Array<{ candidateId: string; candidacyId: string; votes: number; isWinner: boolean }>;
+  };
 }
 
 export interface DashboardBootstrapResponse {

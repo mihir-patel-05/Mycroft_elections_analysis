@@ -1,4 +1,3 @@
-import type { FinalStatusContract } from "@/features/election-dashboard/types";
 import { HOUSE_CODES, SENATE_CODES, type LiveBoard, type LiveCandidate, type LiveRace } from "@/features/war-room/results/liveResults";
 import type { ReplayCall, ReplayContest } from "../api/types";
 import { toParty } from "../map/races";
@@ -9,12 +8,9 @@ import { marginOf, rank, seatsOf, type ChamberSeats, type RaceMoment, type RaceS
  * its last moment, and `seatsOf` counts them, so the home and the replay's last moment can't disagree.
  */
 
-/** 1.3.0 adds the runoff's certified result. Typed here until the shared contract type carries it. */
-type WithRunoff = FinalStatusContract & { runoff?: { sourceUrl: string; results: Array<{ candidateId: string; isWinner: boolean }> } };
-
 /** The runoff's winner, once the state's result is recorded. The source makes no call for a runoff. */
 export function runoffWinner(race: LiveRace): LiveCandidate | null {
-  const won = (race.finalStatus as WithRunoff | null)?.runoff?.results.find((result) => result.isWinner);
+  const won = race.finalStatus?.runoff?.results.find((result) => result.isWinner);
   return won ? race.candidates.find((candidate) => candidate.id === won.candidateId) ?? null : null;
 }
 
