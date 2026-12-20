@@ -134,7 +134,7 @@ Rules between TypeScript and Python are in the tech stack review, section 8.3:
 
 ### 0.6 How specs work now (Spec Kit)
 
-- **The constitution** comes from `mycroft-spec-inputs/01-constitution.md`. Once `/speckit-constitution` runs, it lives at `.specify/memory/constitution.md`. Section 1's principles are in it, plus engineering rules from section 7.
+- **The constitution** is `.specify/memory/constitution.md` (version 1.0.0, Dec 20), filled in from `mycroft-spec-inputs/01-constitution.md`. Its rules marked "(proposed)" still need the product owner's yes. Section 1's principles are in it, plus engineering rules from section 7.
 - **The spec inputs** are in `mycroft-spec-inputs/`, a local drafting folder that git ignores:
   - `01-constitution.md` to `07-open-questions.md`
   - the product overview, tech stack, database, data sources, features and open questions
