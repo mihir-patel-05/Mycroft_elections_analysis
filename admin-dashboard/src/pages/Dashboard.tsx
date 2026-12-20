@@ -339,7 +339,9 @@ export default function Dashboard({ onLogout }: DashboardProps) {
     return () => clearInterval(interval);
   }, [syncStatus?.isRunning, loadData]);
 
+  // Both rewrite candidate data for every state, so neither runs on a stray click.
   const handleSync = async () => {
+    if (!window.confirm('Sync every state from the FEC now? This job reads at most 300 candidates per state and office. The scheduled sync reads them all.')) return;
     setIsSyncing(true);
     setMessage(null);
 
@@ -356,6 +358,7 @@ export default function Dashboard({ onLogout }: DashboardProps) {
   };
 
   const handleGenerateElections = async () => {
+    if (!window.confirm('Rebuild the links between candidates and races now? Links that are not confirmed can be removed.')) return;
     setIsGenerating(true);
     setMessage(null);
 

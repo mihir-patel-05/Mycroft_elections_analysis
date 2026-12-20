@@ -137,8 +137,8 @@ const envSchema = z.object({
   // detail document (counties included) every CIVICAPI_FINALS_INTERVAL_MINUTES, until CIVICAPI_FINALS_UNTIL.
   CIVICAPI_FINALS_MODE: z.enum(['true', 'false']).default('false'),
   CIVICAPI_FINALS_INTERVAL_MINUTES: z.string().regex(/^[1-9]\d*$/).default('360'),
-  // The joint session counts the electoral votes on Jan 6; every state has certified by then.
-  CIVICAPI_FINALS_UNTIL: z.union([z.string().datetime({ offset: true }), z.literal('')]).default('2027-01-06T00:00:00Z'),
+  // States certify through December and some finish recounts and contests in January, after Congress meets on Jan 3.
+  CIVICAPI_FINALS_UNTIL: z.union([z.string().datetime({ offset: true }), z.literal('')]).default('2027-01-31T00:00:00Z'),
   // Raw provider documents go to this S3-compatible bucket (Railway's db-backups bucket) instead of the container
   // disk, which has no volume. All five must be set; otherwise documents go to RESULTS_RAW_ARTIFACT_DIR.
   RESULTS_ARTIFACT_BUCKET: z.string().trim().optional(),
