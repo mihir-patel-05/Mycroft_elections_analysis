@@ -4,6 +4,7 @@ import { dateTimeEt } from "@/features/whitehall/format";
 import { useKalshiMarkets } from "@/features/election-monitor/useKalshiLive";
 import { racePath } from "@/features/whitehall/paths";
 import { PartyText } from "../PartyText";
+import { nightOver } from "../night/afterNight";
 import { Badge, Panel, StatusLine } from "../panels/Panel";
 import { partyColor, partyLetter } from "../party";
 import { useWatchlist } from "../watchlist";
@@ -113,7 +114,7 @@ export function MarketCountPanel({ compact = false }: { compact?: boolean }) {
     <Panel title="Market vs count" meta={state.testData ? <Badge tone="mock">Test data</Badge> : undefined}
       footnote={`Races where the count leader is not from the party Kalshi prices at ${FAVORITE_MIN}¢ or more, and markets that moved ${MOVE_POINTS} points within the hour, as seen by this browser since Whitehall opened. Market prices are not forecasts.`}>
       {divergences.length === 0 && moves.length === 0 ? (
-        <StatusLine>Nothing yet. The count and the markets agree, or results and prices are not both in.</StatusLine>
+        <StatusLine>{nightOver() ? "Kalshi's 2026 markets have closed, so there is nothing left to compare. The night's prices and counts are in the replay." : "Nothing yet. The count and the markets agree, or results and prices are not both in."}</StatusLine>
       ) : (
         <>
           {shownDivergences.length > 0 && (
