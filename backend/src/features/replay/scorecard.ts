@@ -10,9 +10,7 @@ import type { PartyCode, RaceScore, RaceSignal, SignalCode, SignalScore } from '
 export interface Person { id: string; name: string; party: PartyCode; fecId: string | null }
 
 /** One signal on one race. `favours` is null when its two sides were level: a tie favours no one, and is not right. */
-export type Scored = Omit<RaceSignal, 'favours'> & { favours: PartyCode | null };
-export type ScoredRace = Omit<RaceScore, 'signals'> & { signals: Scored[] };
-type Score = Pick<Scored, 'value' | 'favours' | 'right' | 'error'>;
+type Score = Pick<RaceSignal, 'value' | 'favours' | 'right' | 'error'>;
 
 const round = (value: number, places: number) => Math.round(value * 10 ** places) / 10 ** places;
 const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
@@ -96,10 +94,10 @@ export function scorePolls(average: PollAverage, people: Person[], winner: Perso
 
 /* ------------------------------------------------ Summaries ------------------------------------------------ */
 
-const scoreOf = (race: ScoredRace, id: SignalCode) => race.signals.find((signal) => signal.signal === id);
+const scoreOf = (race: RaceScore, id: SignalCode) => race.signals.find((signal) => signal.signal === id);
 
 /** A signal over some races: the Brier score for a price, the average error for a polling average. */
-export function summarize(id: SignalCode, races: ScoredRace[]): Pick<SignalScore, 'brier' | 'calledRight' | 'averageError'> {
+export function summarize(id: SignalCode, races: RaceScore[]): Pick<SignalScore, 'brier' | 'calledRight' | 'averageError'> {
   const scores = races.flatMap((race) => scoreOf(race, id) ?? []);
   const error = scores.length > 0 ? mean(scores.map((score) => score.error)) : null;
   return {
@@ -110,13 +108,13 @@ export function summarize(id: SignalCode, races: ScoredRace[]): Pick<SignalScore
 }
 
 /** Every signal on only the races all of them cover, so none is helped by the easier races it alone has. */
-export function sameRaces(ids: SignalCode[], races: ScoredRace[]) {
+export function sameRaces(ids: SignalCode[], races: RaceScore[]) {
   const shared = races.filter((race) => ids.every((id) => scoreOf(race, id)));
   return { races: shared.length, signals: ids.map((id) => ({ id, ...summarize(id, shared) })) };
 }
 
 /** Every race a signal leaned the wrong way on, most confident first, one signal after the other. */
-export function misses(ids: SignalCode[], races: ScoredRace[]) {
+export function misses(ids: SignalCode[], races: RaceScore[]) {
   return ids.flatMap((id) => races
     .flatMap((race) => {
       const score = scoreOf(race, id);
@@ -129,8 +127,8 @@ export function misses(ids: SignalCode[], races: ScoredRace[]) {
 const BINS = 20;
 
 /** How often favourites at each price won, in bins 5 points wide. Bins with no race are left out, and so are ties. */
-export function calibrate(races: ScoredRace[]) {
-  const bins = new Map<number, Scored[]>();
+export function calibrate(races: RaceScore[]) {
+  const bins = new Map<number, RaceSignal[]>();
   for (const race of races) {
     const score = scoreOf(race, 'kalshi-price');
     if (!score?.favours) continue;

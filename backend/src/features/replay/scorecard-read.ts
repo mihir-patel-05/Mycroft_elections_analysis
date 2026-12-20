@@ -4,12 +4,11 @@ import type { PrismaClient as PollsPrismaClient } from '@prisma-polls/client';
 import { envelope } from '../../utils/v1-http.js';
 import { computeAverage, AVERAGE_RULES, type AverageInputPoll, type PollAverage } from '../../services/polls/average.js';
 import { VOTEHUB_HOMEPAGE_URL } from '../../services/polls/votehub-client.js';
-import { matchName } from '../../utils/person-name.js';
-import type { ScorecardData, SignalCode, SignalScore } from './contracts.js';
+import type { RaceScore, ScorecardData, SignalCode, SignalScore } from './contracts.js';
 import { loadCounts, loadNewestPrices, loadRaces, racesWithMarkets, standingCall, type Race, type ReadConfig, type StoredCount, type StoredPrice } from './load.js';
 import { marginOf, NIGHT_START } from './night.js';
 import { iso, none, PRICE_SOURCE, REPLAY_YEAR, TEST_NOTE, type Answer } from './replay.js';
-import { calibrate, misses, sameRaces, scoreMarket, scorePolls, summarize, type Person, type ScoredRace } from './scorecard.js';
+import { calibrate, misses, sameRaces, scoreMarket, scorePolls, summarize, type Person } from './scorecard.js';
 
 /** The first polls closed then. A later cut-off would score prices that had already seen votes. */
 export const DEFAULT_CUTOFF = NIGHT_START;
@@ -20,43 +19,33 @@ const SIGNALS: SignalCode[] = ['kalshi-price', 'poll-average'];
 /** The source name the rehearsal's invented polls carry. The polls database has no test-data column. */
 export const MOCK_POLLS_SOURCE = 'mock-rehearsal';
 
-interface Outcome { winner: Person | null; shares: Map<string, number>; margin: number | null; certified: boolean; runoff: boolean; asOf: number }
+interface Outcome { winner: Person | null; shares: Map<string, number>; margin: number | null; certified: boolean; asOf: number }
 
-/** Who won a contest: the state's ranked-choice count, then the certified leader, then the source's call. */
-function outcomeOf(race: Race, count: StoredCount): Omit<Outcome, 'runoff'> {
-  const total = Math.max(count.total, count.votes.reduce((sum, votes) => sum + votes, 0));
-  const votes = new Map(count.candidacyIds.map((id, index) => [id, count.votes[index]]));
-  const leader = [...votes].sort((a, b) => b[1] - a[1]);
+/** Who won a race, and by how much: the round that decided it, then the certified leader, then the source's call. */
+function outcomeOf(race: Race, count: StoredCount): Outcome {
+  // A runoff is scored on the runoff. Ranked choice is scored on first choices, with the winner of the last round.
+  const runoff = race.kind === 'runoff' && race.decidingRound.length > 0;
+  const votes = new Map(runoff ? race.decidingRound.map((row) => [row.candidacyId, row.votes]) : count.candidacyIds.map((id, index) => [id, count.votes[index]]));
+  const total = Math.max(runoff ? 0 : count.total, [...votes.values()].reduce((sum, value) => sum + value, 0));
+  const [first, second] = [...votes].sort((a, b) => b[1] - a[1]);
+  const certifiedLeader = race.certified && race.kind === 'normal' && second && first[1] > second[1] ? first[0] : null;
+  const decided = race.decidingRound.find((row) => row.isWinner)?.candidacyId ?? certifiedLeader;
   const call = standingCall(race);
-  const certifiedLeader = race.certified && race.kind !== 'ranked-choice' && leader.length > 1 && leader[0][1] > leader[1][1] ? leader[0][0] : null;
-  const decided = race.rankedChoiceWinner ?? certifiedLeader;
-  const winner = race.candidates.find((candidate) => (decided ? candidate.candidacyId === decided : candidate.id === call?.candidateId)) ?? null;
-  const of = (party: 'D' | 'R') => race.candidates.filter((candidate) => candidate.party === party).reduce((sum, candidate) => sum + (votes.get(candidate.candidacyId) ?? 0), 0);
-  const ran = (party: 'D' | 'R') => race.candidates.some((candidate) => candidate.party === party && votes.has(candidate.candidacyId));
+  const of = (party: 'D' | 'R') => race.candidates.filter((candidate) => candidate.party === party && votes.has(candidate.candidacyId)).map((candidate) => votes.get(candidate.candidacyId)!);
+  const [democratic, republican] = [of('D'), of('R')].map((list) => (list.length > 0 ? list.reduce((sum, value) => sum + value, 0) : null));
   return {
-    winner, certified: race.certified, asOf: count.at,
+    winner: race.candidates.find((candidate) => (decided ? candidate.candidacyId === decided : candidate.id === call?.candidateId)) ?? null,
     shares: new Map(race.candidates.flatMap((candidate) => (total > 0 && votes.has(candidate.candidacyId) ? [[candidate.id, (votes.get(candidate.candidacyId)! / total) * 100] as const] : []))),
-    margin: ran('D') && ran('R') ? marginOf(total, of('D'), of('R')) : null,
+    margin: democratic === null || republican === null ? null : marginOf(total, democratic, republican),
+    // A runoff's result is entered from the state's certified count.
+    certified: race.certified || runoff, asOf: count.at,
   };
-}
-
-/** Every race's outcome. A race that went to a runoff ends as its runoff did, or has no winner until that is stored. */
-async function loadOutcomes(db: PrismaClient, races: Race[], config: ReadConfig): Promise<{ outcomes: Map<string, Outcome>; runoffs: Map<string, Race>; isTestData: boolean }> {
-  const runoffs = new Map((await loadRaces(db, REPLAY_YEAR, config, 'RUNOFF')).map((race) => [race.code, race]));
-  const counts = await loadCounts(db, [...races, ...runoffs.values()], config, 'current');
-  const outcomes = new Map<string, Outcome>();
-  for (const race of races) {
-    const decided = race.kind === 'runoff' ? runoffs.get(race.code) : race;
-    const count = decided && counts.get(decided.contestId)?.at(-1);
-    if (count) outcomes.set(race.code, { ...outcomeOf(decided, count), runoff: race.kind === 'runoff' });
-  }
-  return { outcomes, runoffs, isTestData: [...counts.values()].some((list) => list.some((count) => count.isTestData)) || races.some((race) => race.isTestData) };
 }
 
 /** The date in New York at a moment, YYYY-MM-DD. */
 const easternDay = (at: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(at * 1000);
 
-interface Polls { averages: Map<string, { average: PollAverage; newest: string }>; seen: Set<string>; publishedKnown: boolean; isTestData: boolean; asOf: string | null }
+interface Polls { averages: Map<string, { average: PollAverage; newest: string }>; publishedKnown: boolean; isTestData: boolean; asOf: string | null }
 
 /**
  * Each race's polling average as it stood at the cut-off, by the site's own rules: only polls that had ended, and
@@ -86,16 +75,15 @@ async function loadPolls(db: PollsPrismaClient, races: Race[], cutoff: number, c
     return [code, { average, newest: used.sort().at(-1) ?? day }];
   }));
   return {
-    averages, seen: new Set(byRace.keys()), publishedKnown, isTestData: rows.some((row) => row.source === MOCK_POLLS_SOURCE),
+    averages, publishedKnown, isTestData: rows.some((row) => row.source === MOCK_POLLS_SOURCE),
     asOf: rows[0]?.endDate.toISOString().slice(0, 10) ?? null,
   };
 }
 
-const count = (reasons: string[]): SignalScore['notScored'] => {
-  const counts = new Map<string, number>();
-  for (const reason of reasons) counts.set(reason, (counts.get(reason) ?? 0) + 1);
-  return [...counts].map(([reason, number]) => ({ reason, count: number })).sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason));
-};
+/** The races a signal was not scored on, most common reason first. */
+type Reasons = Map<string, string[]>;
+const listReasons = (reasons: Reasons): SignalScore['notScored'] => [...reasons]
+  .map(([reason, codes]) => ({ reason, count: codes.length, codes })).sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason));
 
 export interface ScorecardOptions {
   /** Epoch seconds, on the hour. */
@@ -106,7 +94,11 @@ export interface ScorecardOptions {
 
 export async function getScorecard(db: PrismaClient, pollsDb: PollsPrismaClient | null, config: ReadConfig, { cutoff = DEFAULT_CUTOFF, pollsSource }: ScorecardOptions = {}): Promise<Answer<ScorecardData>> {
   const races = await loadRaces(db, REPLAY_YEAR, config);
-  const { outcomes, runoffs, isTestData } = await loadOutcomes(db, races, config);
+  const counts = await loadCounts(db, races, config, 'current');
+  const outcomes = new Map(races.flatMap((race) => {
+    const count = counts.get(race.contestId)?.at(-1);
+    return count ? [[race.code, outcomeOf(race, count)] as const] : [];
+  }));
   if (outcomes.size === 0) return none(`We hold no ${REPLAY_YEAR} results yet.`);
   const [prices, polls] = await Promise.all([
     loadNewestPrices(db, cutoff, PRICE_MAX_AGE_HOURS * 3600, config),
@@ -116,11 +108,12 @@ export async function getScorecard(db: PrismaClient, pollsDb: PollsPrismaClient 
   for (const price of prices) pricesOf.set(price.code, [...(pricesOf.get(price.code) ?? []), price]);
   const marketStored = await racesWithMarkets(db, races.filter((race) => !pricesOf.has(race.code)), cutoff, config);
 
-  const reasons: Record<SignalCode, string[]> = { 'kalshi-price': [], 'poll-average': [] };
-  const scored: ScoredRace[] = races.map((race) => {
+  const reasons: Record<SignalCode, Reasons> = { 'kalshi-price': new Map(), 'poll-average': new Map() };
+  const leaveOut = (id: SignalCode, reason: string, code: string) => reasons[id].set(reason, [...(reasons[id].get(reason) ?? []), code]);
+  const scored: RaceScore[] = races.map((race) => {
     const outcome = outcomes.get(race.code);
     const winner = outcome?.winner ?? null;
-    const row: ScoredRace = {
+    const row: RaceScore = {
       code: race.code, state: race.state, office: race.office, winner: winner?.party ?? null, winnerName: winner?.name ?? null,
       margin: outcome?.margin ?? null, certified: outcome?.certified ?? false, signals: [],
     };
@@ -128,33 +121,29 @@ export async function getScorecard(db: PrismaClient, pollsDb: PollsPrismaClient 
       : !outcome || !winner ? (race.kind === 'runoff' ? 'Went to a runoff whose winner is not stored yet' : 'No winner yet')
         : null;
     if (unscorable || !outcome || !winner) {
-      for (const id of SIGNALS) reasons[id].push(unscorable ?? 'No winner yet');
+      for (const id of SIGNALS) leaveOut(id, unscorable ?? 'No winner yet', race.code);
       return row;
     }
-    // The people on the ballot: the runoff's two, then anyone else from November. The two contests hold their own rows for the same person.
-    const runoff: Person[] = runoffs.get(race.code)?.candidates ?? [];
-    const people: Person[] = [...runoff, ...race.candidates.filter((candidate) => !matchName(candidate.name, runoff))];
-
     const contracts = pricesOf.get(race.code) ?? [];
-    const market = contracts.length > 0 ? scoreMarket(contracts, people, winner) : null;
+    const market = contracts.length > 0 ? scoreMarket(contracts, race.candidates, winner) : null;
     if (market) row.signals.push({ signal: 'kalshi-price', ...market, asOf: iso(Math.max(...contracts.map((price) => price.fetchedAt))) });
-    else reasons['kalshi-price'].push(contracts.length > 0 ? 'Its contracts could not be matched to the candidates'
-      : marketStored.has(race.code) ? `No price in the ${PRICE_MAX_AGE_HOURS} hours before the cut-off` : 'No Kalshi market stored');
+    else leaveOut('kalshi-price', contracts.length > 0 ? 'Its contracts could not be matched to the candidates'
+      : marketStored.has(race.code) ? `No price in the ${PRICE_MAX_AGE_HOURS} hours before the cut-off` : 'No Kalshi market stored', race.code);
 
     const polled = polls?.averages.get(race.code);
-    const poll = polled ? scorePolls(polled.average, people, winner, outcome.shares) : null;
+    const poll = polled ? scorePolls(polled.average, race.candidates, winner, outcome.shares) : null;
     if (poll && polled) row.signals.push({ signal: 'poll-average', ...poll, asOf: polled.newest });
-    else reasons['poll-average'].push(!polls ? 'The polls database is not connected' : !polled ? 'No public polling'
+    else leaveOut('poll-average', !polls ? 'The polls database is not connected' : !polled ? 'No public polling'
       : polled.average.status === 'stale' ? `No independent poll ended in the ${AVERAGE_RULES.windowDays} days before the cut-off`
-        : polled.average.status === 'too_few' ? 'Only one pollster, which is not an average' : 'The polled candidates could not be matched to the result');
+        : polled.average.status === 'too_few' ? 'Only one pollster, which is not an average' : 'The polled candidates could not be matched to the result', race.code);
     return row;
   });
 
-  const mock = isTestData || prices.some((price) => price.isTestData) || Boolean(polls?.isTestData);
+  const mock = races.some((race) => race.isTestData) || [...counts.values()].some((list) => list.some((count) => count.isTestData)) || prices.some((price) => price.isTestData) || Boolean(polls?.isTestData);
   const signal = (id: SignalCode, label: string, type: SignalScore['type'], source: SignalScore['source']): SignalScore => {
     const covered = scored.filter((race) => race.signals.some((entry) => entry.signal === id));
     const certified = covered.filter((race) => race.certified).length;
-    return { id, label, type, scored: covered.length, of: races.length, notScored: count(reasons[id]), ...summarize(id, covered), provisional: covered.length - certified, certified, source };
+    return { id, label, type, scored: covered.length, of: races.length, notScored: listReasons(reasons[id]), ...summarize(id, covered), provisional: covered.length - certified, certified, source };
   };
   const signals = [
     signal('kalshi-price', 'Kalshi market price', 'market price', { ...PRICE_SOURCE, asOf: prices.length > 0 ? iso(Math.max(...prices.map((price) => price.fetchedAt))) : null }),
@@ -163,14 +152,13 @@ export async function getScorecard(db: PrismaClient, pollsDb: PollsPrismaClient 
   const bins = calibrate(scored);
   const oneContract = scored.filter((race) => race.signals.some((entry) => entry.signal === 'kalshi-price') && pricesOf.get(race.code)?.length === 1).length;
   const ties = scored.filter((race) => race.signals.some((entry) => entry.favours === null)).map((race) => race.code);
-  const runoffCodes = [...outcomes].filter(([, outcome]) => outcome.runoff && outcome.winner).map(([code]) => code);
+  const runoffCodes = scored.filter((race, index) => races[index].kind === 'runoff' && race.winner).map((race) => race.code);
   const results = races[0].source;
   return envelope({
     available: true as const, year: REPLAY_YEAR, cutoff: iso(cutoff), signals,
     sameRaces: sameRaces(SIGNALS, scored), misses: misses(SIGNALS, scored),
     calibration: bins.length > 0 ? [{ signal: 'kalshi-price' as const, bins }] : [],
-    // The shape has no "nobody", so a tie is sent as "O": neither major party. Its note below names the races.
-    races: scored.map((race) => ({ ...race, signals: race.signals.map((entry) => ({ ...entry, favours: entry.favours ?? ('O' as const) })) })),
+    races: scored,
   }, {
     isMockData: mock,
     sources: [{ name: results.name, url: results.url, asOf: iso(Math.max(...[...outcomes.values()].map((outcome) => outcome.asOf))), note: 'Final counts and race calls. Provisional until certified.' }, ...signals.map(({ source }) => source)],

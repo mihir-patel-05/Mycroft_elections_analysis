@@ -95,11 +95,11 @@ function toContest({ race, candidates, final, gaps }: NightRace, points: number[
 /** What every answer about the count says about its numbers. */
 function countNotes(races: NightRace[]): string[] {
   const of = (kind: Race['kind']) => races.filter(({ race }) => race.kind === kind).map(({ race }) => race.code);
-  const corrected = races.filter(({ race }) => race.corrected).map(({ race }) => race.code);
+  const stateTotals = races.filter(({ race }) => race.stateTotal).map(({ race }) => race.code);
   const provisional = races.filter(({ race }) => !race.certified).length;
   return [
     ...(provisional > 0 ? [`${plural(provisional, 'race is', 'races are')} not marked certified. Their final count is the newest one we hold, and it can still change.`] : []),
-    ...(corrected.length > 0 ? [`The state’s certified total differs from the count shown in ${corrected.join(', ')}. The state’s numbers are on the race page.`] : []),
+    ...(stateTotals.length > 0 ? [`${stateTotals.join(', ')}: the race total is the state’s certified count. County counts are still the feed’s, and may not add up to it.`] : []),
     ...(of('ranked-choice').length > 0 ? [`${of('ranked-choice').join(', ')}: first-choice votes only.`] : []),
     ...(of('runoff').length > 0 ? [`${of('runoff').join(', ')}: nobody won on Nov 3 and the top two went to a runoff, so the race has no call here.`] : []),
   ];
@@ -281,7 +281,7 @@ function countRow({ place, name, state, polls, series }: Place): CountRow {
   const ran = new Set(series.flatMap(({ candidates }) => parties(candidates)));
   const margins = ran.has('D') && ran.has('R') ? marginShift(points, final, gaps) : { marginAt10: null, finalMargin: null, shift: null };
   return {
-    place, name, state, finalTotal: final.total, certified: series.every(({ race }) => race.certified), pollsClose: polls?.last ?? null,
+    place, name, state, finalTotal: final.total, certified: series.every(({ race }) => race.certified && !(place !== state && race.stateTotal)), pollsClose: polls?.last ?? null,
     p50: milestone(points, final.total, 0.5, gaps), p90: milestone(points, final.total, 0.9, gaps), p99: milestone(points, final.total, 0.99, gaps),
     ...margins, wentDown: each.some(wentDown), gaps, points,
   };

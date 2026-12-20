@@ -1,8 +1,4 @@
-/**
- * A small night in a test database, under a source of its own so it never touches another suite's rows.
- * The races: NH-SEN (three candidates, the one with the story), NH-01 and NH-02 (for adding up a state), VT-00
- * (unopposed), AK-SEN (ranked choice) and LA-05 (a runoff).
- */
+/** A small night in a test database, under a source of its own so it never touches another suite's rows. */
 import { randomUUID } from 'node:crypto';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { NIGHT_START } from './night.js';
@@ -24,12 +20,13 @@ interface CountInput {
 }
 interface RaceInput {
   code: string;
-  type?: 'GENERAL' | 'RUNOFF';
   candidates: Array<{ name: string; party: string | null; fecId?: string }>;
   counts: CountInput[];
   calls?: Array<{ name: string; at: number; kind?: 'WINNER' | 'ADVANCED'; retractedAt?: number; isTestData?: boolean; sourceTime?: boolean }>;
-  certified?: boolean;
-  rankedChoiceWinner?: string;
+  /** 'undone' is a certification an admin took back. */
+  certified?: boolean | 'undone';
+  /** The round that decided the race; the first name won. */
+  decidingRound?: Votes;
 }
 
 const COUNTIES: Record<string, string> = { '33011': 'Hillsborough', '33015': 'Rockingham' };
@@ -43,17 +40,13 @@ export async function createNight(db: PrismaClient, key: string) {
   for (const [fips, name] of Object.entries(COUNTIES)) {
     geographies.set(fips, (await db.geographyUnit.create({ data: { versionId: version.id, type: 'COUNTY', geoid: fips, name, stateCode: fips.slice(0, 2), countyFips: fips } })).id);
   }
-  const events: Record<string, string> = {};
-  for (const type of ['GENERAL', 'RUNOFF'] as const) {
-    events[type] = (await db.electionEvent.create({ data: { name: `${key} ${type}`, electionDate: date(NIGHT_START), type, cycle: 2026, sourceId: source.id, sourceElectionId: type } })).id;
-  }
+  const election = await db.electionEvent.create({ data: { name: key, electionDate: date(NIGHT_START), type: 'GENERAL', cycle: 2026, sourceId: source.id, sourceElectionId: key } });
   const parties = new Map<string, string>();
 
   const addRace = async (race: RaceInput) => {
     const [state, district] = race.code.split('-');
-    const name = `${race.type ?? 'GENERAL'} ${race.code}`;
     const contest = await db.contest.create({
-      data: { electionEventId: events[race.type ?? 'GENERAL'], sourceId: source.id, sourceContestId: name, name, office: district === 'SEN' ? 'US_SENATE' : 'US_HOUSE', stateCode: state, districtCode: district === 'SEN' ? null : district },
+      data: { electionEventId: election.id, sourceId: source.id, sourceContestId: race.code, name: race.code, office: district === 'SEN' ? 'US_SENATE' : 'US_HOUSE', stateCode: state, districtCode: district === 'SEN' ? null : district },
     });
     const ids = new Map<string, string>();
     for (const [ballotOrder, candidate] of race.candidates.entries()) {
@@ -67,10 +60,10 @@ export async function createNight(db: PrismaClient, key: string) {
       });
       ids.set(candidate.name, candidacy.id);
     }
-    const root = await db.reportingUnit.create({ data: { sourceId: source.id, sourceUnitId: name, name, type: 'DISTRICT' } });
+    const root = await db.reportingUnit.create({ data: { sourceId: source.id, sourceUnitId: race.code, name: race.code, type: 'DISTRICT' } });
     const counties = new Map<string, string>();
     for (const fips of new Set(race.counts.flatMap((count) => Object.keys(count.counties ?? {})))) {
-      counties.set(fips, (await db.reportingUnit.create({ data: { sourceId: source.id, sourceUnitId: `${name} ${fips}`, name: `${COUNTIES[fips]} (part)`, type: 'COUNTY', parentId: root.id, geographyUnitId: geographies.get(fips)! } })).id);
+      counties.set(fips, (await db.reportingUnit.create({ data: { sourceId: source.id, sourceUnitId: `${race.code} ${fips}`, name: `${COUNTIES[fips]} (part)`, type: 'COUNTY', parentId: root.id, geographyUnitId: geographies.get(fips)! } })).id);
     }
     let current: string | null = null;
     for (const count of race.counts) {
@@ -92,8 +85,16 @@ export async function createNight(db: PrismaClient, key: string) {
         calledAtSource: call.sourceTime ?? true, retractedAt: call.retractedAt ? date(call.retractedAt) : null, isTestData: call.isTestData ?? false,
       })),
     });
-    if (race.certified) await db.certificationEvent.create({ data: { contestId: contest.id, sourceId: source.id, type: 'CERTIFIED', certification: 'CERTIFIED', effectiveAt: date(minute(30_000)), sourceUrl: 'https://example.com' } });
-    if (race.rankedChoiceWinner) await db.rankedChoiceRound.create({ data: { contestId: contest.id, candidacyId: ids.get(race.rankedChoiceWinner)!, round: 3, votes: 10, isWinner: true, sourceUrl: 'https://example.com' } });
+    const event = { contestId: contest.id, sourceId: source.id, type: 'CERTIFIED', certification: 'CERTIFIED', effectiveAt: date(minute(30_000)), sourceUrl: 'https://example.com' } as const;
+    if (race.certified) {
+      // An admin's entry is a run of its own, and must not pass for a read of the feed.
+      const entry = async (metadata: Prisma.InputJsonObject) => (await db.ingestionRun.create({ data: { sourceId: source.id, status: 'SUCCEEDED', parserVersion: 'test', startedAt: date(minute(140)), metadata: { mode: 'certification', ...metadata } } })).id;
+      const recorded = await entry({});
+      await db.certificationEvent.create({ data: { ...event, ingestionRunId: recorded } });
+      if (race.certified === 'undone') await db.certificationEvent.create({ data: { ...event, ingestionRunId: await entry({ undoes: recorded }) } });
+    }
+    const round = Object.entries(race.decidingRound ?? {});
+    await db.rankedChoiceRound.createMany({ data: round.map(([candidate, votes], index) => ({ contestId: contest.id, candidacyId: ids.get(candidate)!, round: 2, votes, isWinner: index === 0, sourceUrl: 'https://example.com' })) });
     return { contestId: contest.id, candidacies: ids };
   };
 

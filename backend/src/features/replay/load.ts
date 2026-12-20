@@ -4,7 +4,8 @@
  */
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { servableSourceWhere, type ReadModelConfig } from '../election-results/read-model.js';
-import { RANKED_CHOICE_STATES } from '../election-results/final-status.js';
+import { certificationRecord } from '../election-results/certification-record.js';
+import { currentEvent, RANKED_CHOICE_STATES } from '../election-results/final-status.js';
 import { majorParty } from '../../utils/person-name.js';
 import type { PartyCode, ReplayCall } from './contracts.js';
 import { POLL_CLOSINGS } from './poll-closings.js';
@@ -36,12 +37,12 @@ export interface Race {
   polls: { first: number; last: number } | null;
   candidates: RaceCandidate[];
   certified: boolean;
-  /** The state's certified total differs from ours; its numbers are only in the record's notes. */
-  corrected: boolean;
+  /** The race's total is the state's certified one. Its counties are still the feed's, and may not add up to it. */
+  stateTotal: boolean;
   /** Winner calls only, in order. The two who advance to a runoff are not winners. */
   calls: ReplayCall[];
-  /** The winner of the ranked-choice count, once the state's final round is entered. */
-  rankedChoiceWinner: string | null;
+  /** The round that decided the race, once an admin has entered it: ranked choice's last, or a runoff. */
+  decidingRound: Array<{ candidacyId: string; votes: number; isWinner: boolean }>;
   currentSnapshotId: string | null;
   isTestData: boolean;
   source: { id: string; name: string; url: string | null };
@@ -50,11 +51,11 @@ export interface Race {
 const partyOf = (name: string | null | undefined): PartyCode => majorParty(name) ?? 'O';
 export const marketRaceCode = (scope: string, state: string | null, district: string | null) => (scope === 'STATE_SENATE' ? `${state}-SEN` : `${state}-${district}`);
 
-/** Every federal race of a year from the results source: the general election, or its runoffs. By code. */
-export async function loadRaces(db: PrismaClient, year: number, config: ReadConfig, type: 'GENERAL' | 'RUNOFF' = 'GENERAL'): Promise<Race[]> {
+/** Every federal race of a year's general election from the results source, by code. A runoff stays on its November race. */
+export async function loadRaces(db: PrismaClient, year: number, config: ReadConfig): Promise<Race[]> {
   const contests = await db.contest.findMany({
     where: {
-      office: { in: ['US_SENATE', 'US_HOUSE'] }, stateCode: { not: null }, electionEvent: { cycle: year, type },
+      office: { in: ['US_SENATE', 'US_HOUSE'] }, stateCode: { not: null }, electionEvent: { cycle: year, type: 'GENERAL' },
       source: servableSourceWhere({ ...config, mockEnabled: false, staleAfterSeconds: 0 }),
     },
     select: {
@@ -64,9 +65,10 @@ export async function loadRaces(db: PrismaClient, year: number, config: ReadConf
         orderBy: [{ ballotOrder: { sort: 'asc', nulls: 'last' } }, { id: 'asc' }],
         select: { id: true, personId: true, ballotName: true, ballotStatus: true, fecCandidateId: true, person: { select: { displayName: true } }, party: { select: { name: true } } },
       },
-      raceCalls: { where: config.showTestData ? {} : { isTestData: false }, orderBy: { calledAt: 'asc' } },
-      certificationEvents: { orderBy: [{ effectiveAt: 'desc' }, { createdAt: 'desc' }], take: 1, select: { type: true, certification: true } },
-      rankedChoiceRounds: { where: { isWinner: true }, select: { candidacyId: true } },
+      raceCalls: { where: config.showTestData ? {} : { isTestData: false }, orderBy: { calledAt: 'asc' }, include: { source: { select: { name: true } } } },
+      certificationEvents: { include: { ingestionRun: { select: { id: true, metadata: true } } } },
+      rankedChoiceRounds: { select: { candidacyId: true, votes: true, isWinner: true } },
+      currentSnapshot: { select: { rawArtifact: { select: { metadata: true } } } },
     },
   });
   return contests.map((contest): Race => {
@@ -78,6 +80,7 @@ export async function loadRaces(db: PrismaClient, year: number, config: ReadConf
     const advanced = contest.raceCalls.some((call) => call.kind === 'ADVANCED' && !call.retractedAt);
     const parties = new Map(contest.candidacies.map((candidacy) => [candidacy.id, partyOf(candidacy.party?.name)]));
     const people = new Map(contest.candidacies.map((candidacy) => [candidacy.id, candidacy.personId]));
+    const certified = currentEvent(contest.certificationEvents)?.certification === 'CERTIFIED';
     return {
       contestId: contest.id, code, office, state, district: office === 'house' ? contest.districtCode : null,
       kind: onBallot.length <= 1 ? 'unopposed' : advanced ? 'runoff' : RANKED_CHOICE_STATES.has(state) ? 'ranked-choice' : 'normal',
@@ -86,13 +89,12 @@ export async function loadRaces(db: PrismaClient, year: number, config: ReadConf
         candidacyId: candidacy.id, id: candidacy.personId, name: candidacy.ballotName ?? candidacy.person.displayName,
         party: partyOf(candidacy.party?.name), partyLabel: candidacy.party?.name ?? 'No party listed', fecId: candidacy.fecCandidateId,
       })),
-      certified: contest.certificationEvents[0]?.certification === 'CERTIFIED',
-      corrected: contest.certificationEvents[0]?.type === 'CORRECTED',
+      certified, stateTotal: certified && certificationRecord(contest.currentSnapshot?.rawArtifact?.metadata)?.countsFrom === 'STATE',
       calls: contest.raceCalls.filter((call) => call.kind === 'WINNER').map((call) => ({
         code, candidateId: people.get(call.candidacyId)!, party: parties.get(call.candidacyId)!, at: epoch(call.calledAt), sourceTime: call.calledAtSource,
-        calledBy: `${contest.source!.name} decision desk`, retractedAt: call.retractedAt ? epoch(call.retractedAt) : null,
+        calledBy: `${call.source.name} decision desk`, retractedAt: call.retractedAt ? epoch(call.retractedAt) : null,
       })),
-      rankedChoiceWinner: contest.rankedChoiceRounds[0]?.candidacyId ?? null,
+      decidingRound: contest.rankedChoiceRounds.map((row) => ({ ...row, votes: Number(row.votes) })),
       currentSnapshotId: contest.currentSnapshotId,
       isTestData: contest.raceCalls.some((call) => call.isTestData),
       source: { id: contest.source!.id, name: contest.source!.name, url: contest.source!.homepageUrl },
@@ -169,7 +171,8 @@ export async function loadCounties(db: PrismaClient, races: Race[], config: Read
 
 /**
  * When each chamber's feed was read and answered. Every read has a row in `ingestion_runs`: a failed one answered
- * nothing, and a partial one names the chamber it missed. A pass over a few states only is not a read of the feed.
+ * nothing, and a partial one names the chamber it missed. A pass over a few states only is not a read of the feed,
+ * and neither is a certification somebody typed in.
  */
 export async function loadFeedReads(db: PrismaClient, sourceIds: string[], from: number, to: number): Promise<Record<Race['office'], FeedRead[]>> {
   const rows = await db.$queryRaw<Array<{ at: number; finals: boolean; noSenate: boolean; noHouse: boolean }>>`
@@ -178,7 +181,7 @@ export async function loadFeedReads(db: PrismaClient, sourceIds: string[], from:
     FROM ingestion_runs
     WHERE source_id = ANY(${sourceIds}) AND status IN ('SUCCEEDED', 'PARTIAL')
       AND started_at BETWEEN ${stamp(from)} AND ${stamp(to)}
-      AND (metadata->>'mode' IS DISTINCT FROM 'finals' OR metadata->>'states' = 'all')
+      AND metadata->>'mode' IS DISTINCT FROM 'certification' AND (metadata->>'mode' IS DISTINCT FROM 'finals' OR metadata->>'states' = 'all')
     ORDER BY started_at`;
   return { senate: rows.filter((row) => !row.noSenate), house: rows.filter((row) => !row.noHouse) };
 }

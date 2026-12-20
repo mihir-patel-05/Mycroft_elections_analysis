@@ -95,7 +95,7 @@ export const ScorecardDataSchema = available({
   cutoff: z.iso.datetime(),
   signals: z.array(z.strictObject({
     id: SignalId, label: z.string().min(1), type: z.enum(['market price', 'poll average']), scored: Count, of: Count,
-    notScored: z.array(z.strictObject({ reason: z.string().min(1), count: z.number().int().positive() })),
+    notScored: z.array(z.strictObject({ reason: z.string().min(1), count: z.number().int().positive(), codes: z.array(RaceCode) }).refine((row) => row.codes.length === row.count, 'the count is the number of codes')),
     brier: z.number().min(0).max(1).nullable(), calledRight: CalledRight, averageError: z.number().min(0).nullable(),
     provisional: Count, certified: Count, source: SourceNote,
   })).superRefine((signals, ctx) => {
@@ -112,7 +112,7 @@ export const ScorecardDataSchema = available({
   })),
   races: z.array(z.strictObject({
     code: RaceCode, state: z.string().length(2), office: Office, winner: Party.nullable(), winnerName: z.string().nullable(), margin: z.number().nullable(), certified: z.boolean(),
-    signals: z.array(z.strictObject({ signal: SignalId, value: z.number().min(0), favours: Party, asOf: z.string().min(1), right: z.boolean(), error: z.number().min(0) })),
+    signals: z.array(z.strictObject({ signal: SignalId, value: z.number().min(0), favours: Party.nullable(), asOf: z.string().min(1), right: z.boolean(), error: z.number().min(0) })),
   })),
 });
 

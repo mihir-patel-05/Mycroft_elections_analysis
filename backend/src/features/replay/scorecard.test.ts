@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { computeAverage, type AverageInputPoll } from '../../services/polls/average.js';
-import { calibrate, contractSide, misses, sameRaces, scoreMarket, scorePolls, summarize, type Person, type Scored, type ScoredRace } from './scorecard.js';
+import type { RaceScore, RaceSignal } from './contracts.js';
+import { calibrate, contractSide, misses, sameRaces, scoreMarket, scorePolls, summarize, type Person } from './scorecard.js';
 
 const dem: Person = { id: 'dem', name: 'Ann Alder', party: 'D', fecId: 'S1' };
 const rep: Person = { id: 'rep', name: 'Bo Birch', party: 'R', fecId: 'S2' };
@@ -77,9 +78,9 @@ test('a tied average favours no one, and one pollster is not an average', () => 
   assert.equal(scorePolls(computeAverage([poll('1', 'One', 48, 45), poll('2', 'Two', 48, 45)], '2026-11-03'), [rep, ind], rep, shares), null, 'a polled candidate who was not on the ballot');
 });
 
-const price = (value: number, right: boolean, error: number, favours: Scored['favours'] = 'D'): Scored => ({ signal: 'kalshi-price', value, favours, asOf: 'x', right, error });
-const average = (value: number, right: boolean, error: number, favours: Scored['favours'] = 'R'): Scored => ({ signal: 'poll-average', value, favours, asOf: 'x', right, error });
-const race = (code: string, ...signals: Scored[]): ScoredRace => ({ code, state: code.slice(0, 2), office: 'house', winner: 'D', winnerName: 'Ann Alder', margin: 5, certified: true, signals });
+const price = (value: number, right: boolean, error: number, favours: RaceSignal['favours'] = 'D'): RaceSignal => ({ signal: 'kalshi-price', value, favours, asOf: 'x', right, error });
+const average = (value: number, right: boolean, error: number, favours: RaceSignal['favours'] = 'R'): RaceSignal => ({ signal: 'poll-average', value, favours, asOf: 'x', right, error });
+const race = (code: string, ...signals: RaceSignal[]): RaceScore => ({ code, state: code.slice(0, 2), office: 'house', winner: 'D', winnerName: 'Ann Alder', margin: 5, certified: true, signals });
 const races = [
   race('AA-01', price(0.9, true, 0.01), average(4, false, 9)),
   race('AA-02', price(0.92, false, 0.8464, 'R')),
