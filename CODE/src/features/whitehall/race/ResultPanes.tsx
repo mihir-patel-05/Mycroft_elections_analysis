@@ -13,7 +13,8 @@ import {
 const ROUND_TITLE: Record<Count["kind"], string> = { count: "Votes", runoff: "Runoff", "final-round": "Final round" };
 
 /** One count as a table: candidates, votes, shares and a bar. Bars sit on one scale, from 0 to 100%. */
-function CountTable({ race, count, caption, advanced }: { race: LiveRace; count: Count; caption: string; advanced: Set<string> }) {
+/** `marksWinner` is off for a first round or first choices, so the winner is marked once, where the seat was decided. */
+function CountTable({ race, count, caption, advanced, marksWinner = true }: { race: LiveRace; count: Count; caption: string; advanced: Set<string>; marksWinner?: boolean }) {
   const uncounted = isUncountedUnopposed(race);
   return (
     <div className="tbl-box">
@@ -25,7 +26,7 @@ function CountTable({ race, count, caption, advanced }: { race: LiveRace; count:
             <tr key={candidate.id}>
               <th scope="row" className="rc-who">
                 <PartyMark party={partyOf(candidate.party)} /><strong>{candidate.name}</strong>
-                {won ? <> <Chip kind="solid">Winner</Chip></> : advanced.has(candidate.id) ? <> <Chip kind="outline">To the runoff</Chip></> : null}
+                {won && marksWinner ? <> <Chip kind="solid">Winner</Chip></> : advanced.has(candidate.id) ? <> <Chip kind="outline">To the runoff</Chip></> : null}
                 <div className="small">{partyWord(candidate)}{candidate.isIncumbent ? " · incumbent" : ""}{candidate.isWriteIn ? " · write-in" : ""}</div>
               </th>
               <td className="r num">{uncounted ? "Not counted" : votes(cast)}</td>
@@ -81,7 +82,8 @@ export function ResultPane({ code, race }: { code: string; race: LiveRace }) {
         {first ? (
           <>
             <h3 className="h3">{count.kind === "runoff" ? "The first round" : "First choices"}</h3>
-            <CountTable race={race} count={first} caption={count.kind === "runoff" ? "The first round" : "First choices"} advanced={new Set()} />
+            <CountTable race={race} count={first} caption={count.kind === "runoff" ? "The first round" : "First choices"} marksWinner={false}
+              advanced={new Set(race.calls.filter((call) => call.kind === "ADVANCED").map((call) => call.candidateId))} />
           </>
         ) : null}
         {uncounted ? <NoData>Unopposed. The state prints no votes for a race with one candidate, so there is no count to show.</NoData> : null}
