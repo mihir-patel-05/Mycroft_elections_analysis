@@ -26,6 +26,9 @@ const MidtermSimulator = lazy(() => import("./pages/MidtermSimulator"));
 const News = lazy(() => import("./pages/News"));
 // Null with the flag off, so the War Room chunk is never requested.
 const WarRoom = warRoomEnabled ? lazy(() => import("./pages/WarRoom")) : null;
+// Whitehall's new screens, behind the same flag. They take over from the War Room one by one.
+const Whitehall = warRoomEnabled ? lazy(() => import("./pages/Whitehall")) : null;
+const WHITEHALL_ROUTES = ["/map", "/replay", "/compare", "/places/*", "/scorecard", "/races/*"];
 
 const queryClient = new QueryClient();
 
@@ -102,6 +105,9 @@ const App = () => (
                 }
               />
             )}
+            {Whitehall && WHITEHALL_ROUTES.map((path) => (
+              <Route key={path} path={path} element={<Suspense fallback={<main style={{ minHeight: "100vh", padding: "2rem" }}>Loading Whitehall…</main>}><Whitehall /></Suspense>} />
+            ))}
             <Route path="/elections" element={<Elections />} />
             <Route path="/elections/:state" element={<Elections />} />
             <Route path="/elections/:state/:electionId" element={<RaceDetail />} />
