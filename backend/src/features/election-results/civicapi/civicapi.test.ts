@@ -158,3 +158,10 @@ test('the client retries fast failures up to its attempts, and starts no try aft
   await assert.rejects(missing.client.get('race/1'), /404/);
   assert.equal(missing.calls.length, 1);
 });
+
+test('the finals job keeps reading results until Jan 31, 2027 unless told otherwise', async () => {
+  process.env.DATABASE_URL ??= 'postgresql://unused:unused@localhost:5432/unused';
+  delete process.env.CIVICAPI_FINALS_UNTIL;
+  const { env } = await import('../../../config/env.js');
+  assert.equal(env.CIVICAPI_FINALS_UNTIL?.toISOString(), '2027-01-31T00:00:00.000Z');
+});

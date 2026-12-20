@@ -54,7 +54,7 @@ Testing. Replace it with a finals pass:
   rejects it as older, finals mode must stamp detail snapshots the same way.
 - Unchanged documents publish nothing (content dedupe). Each pass logs races changed, races unchanged and
   races failed, and a failed race keeps its last snapshot.
-- Stop when every state has certified, or by `CIVICAPI_FINALS_UNTIL` (default Jan 6, 2027, the joint
+- Stop when every state has certified, or by `CIVICAPI_FINALS_UNTIL` (default Jan 31, 2027 since Dec 20; it was Jan 6, the joint
   session).
 
 ### 2. Keep the source documents (backend, S)
