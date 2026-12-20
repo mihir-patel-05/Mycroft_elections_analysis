@@ -5,7 +5,7 @@ import { decisiveRace, personName, presidentResult, raceResult, type AreaResult,
 import { HOUSE_DISTRICT_CODES, SENATE_RACE_CODES } from "@/features/simulator/midterms/races2026";
 import { exposureBand, ordinal, type TariffExposure } from "@/features/war-room/costOfLiving/costOfLiving";
 import type { Geography, Party, PlaceId, RaceCode, SourceNote } from "../api/types";
-import { dateTimeEt, PARTY_NAMES, PARTY_PLURALS, percent, points, price } from "../format";
+import { dateEt, dateTimeEt, PARTY_NAMES, PARTY_PLURALS, percent, points, price } from "../format";
 import { raceOf } from "./places";
 import { toParty, type PriceReading, type RaceReading } from "./races";
 import type { FillToken, LayerView, LegendItem, MapLayerId, PlaceStyle, PlaceText } from "./types";
@@ -417,9 +417,8 @@ export function tariffView({ data, name }: { data: TariffExposure; name: Name })
     legend: [...SCALE.map((fill, index) => item(`${index * 20} to ${index * 20 + 20}`, solid(fill))), ...ifAny("Not scored", MISSING, count(styles, samePattern("missing")))],
     source: {
       name: "Census Bureau (imports), BEA (GDP), BLS via FRED (manufacturing jobs), EIA (diesel)", url: null,
-      // Noon Eastern, so the date reads the same in the source line.
-      asOf: newest ? `${newest}T17:00:00Z` : null,
-      note: "how much trade and freight a state relies on, not what tariffs have cost it",
+      asOf: null,
+      note: `${newest ? `newest figure ${dateEt(`${newest}T12:00:00Z`)}; ` : ""}how much a state relies on trade and freight, not what tariffs have cost it`,
     },
     describe: (place) => {
       const state = scores.get(place);

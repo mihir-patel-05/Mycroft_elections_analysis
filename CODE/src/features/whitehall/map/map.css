@@ -1,0 +1,60 @@
+/* The map's own rules, beyond what whitehall.css has for .mp. Under .wh, like every Whitehall stylesheet. */
+.wh .mp-canvas { position: absolute !important; inset: 0; }
+.wh .mp-frame .mp-geo, .wh .mp-frame .mp-zoom, .wh .mp-frame .mp-jump, .wh .mp-frame .mp-base { z-index: 2; margin: 0; }
+.wh .mp-marks { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 1; }
+.wh .mp-marks .chip { position: absolute; left: 0; top: 0; text-transform: none; letter-spacing: 0; }
+.wh .mp-marks .chip[hidden] { display: none; }
+.wh .mp-base a { font-weight: 500; color: inherit; }
+.wh .mp-cover { position: absolute; z-index: 2; left: 50%; top: 50%; transform: translate(-50%, -50%); margin: 0; max-width: 80%; background: var(--paper); text-align: center; }
+
+/* MapLibre's "hold Ctrl and scroll" hint, in the look of .mp-hint. */
+.wh .maplibregl-cooperative-gesture-screen { background: none; color: var(--paper); font-size: 12px; font-weight: 600; line-height: 1.4; padding: 0; }
+.wh .maplibregl-cooperative-gesture-screen > div { background: var(--ink); padding: 6px 10px; border-radius: 3px; }
+
+/* A layer this geography can't show: hatched, still focusable, and its reason is read out. */
+.wh .mp-tabs button[aria-disabled="true"], .wh .mp-tabs button[aria-disabled="true"]:hover { cursor: not-allowed; color: var(--ink-3); background-color: transparent; background-image: repeating-linear-gradient(135deg, transparent 0 4px, var(--hatch) 4px 5px); }
+.wh .mp-tabs button:focus-visible { outline-offset: -3px; }
+
+/* Legend swatches, drawn as the canvas draws them. A round one is the Republican half of a pair. */
+.wh .legend i.mp-sw { background: var(--fill); box-shadow: inset 0 0 0 1px var(--ink-3); }
+.wh .legend i.mp-sw.round { border-radius: 50%; }
+.wh .legend i.mp-sw.hatch { background: repeating-linear-gradient(135deg, var(--fill) 0 3px, var(--paper) 3px 5px); box-shadow: inset 0 0 0 1px var(--fill); }
+.wh .legend i.mp-sw.waiting { background: repeating-linear-gradient(135deg, transparent 0 4px, var(--hatch) 4px 5px) var(--zero); }
+.wh .legend i.mp-sw.open, .wh .legend i.mp-sw.missing { background: var(--paper); box-shadow: none; border: 1px dashed var(--ink-2); }
+.wh .legend i.mp-sw.none { background: var(--paper); box-shadow: inset 0 0 0 1px var(--hair); }
+.wh .legend i.mp-sw.dotted { background: var(--paper); box-shadow: none; border: 1.5px dotted var(--ink-2); }
+.wh .legend i.mp-sw.ink { box-shadow: inset 0 0 0 2px var(--ink); }
+
+.wh .mp-note { margin: 0; max-width: 110ch; line-height: 1.45; }
+.wh .mp-note .chip { margin-right: 4px; }
+.wh .mp-pick { display: flex; flex-wrap: wrap; gap: 8px 12px; }
+.wh .mp-pick .field { flex: 0 1 220px; min-width: 0; }
+.wh .mp-pick .sel { width: 100%; }
+.wh .mp-sel strong { font-weight: 650; }
+
+@container (max-width: 640px) {
+  .wh .mp-pick .field { flex-basis: 100%; }
+  .wh .mp-sel .lnk, .wh .mp-sel a { min-height: 40px; display: inline-flex; align-items: center; }
+  .wh .mp-base { font-size: 10px; }
+}
+
+/* The Map screen: the map at full height, and the place beside it. */
+.wh .map-screen { display: grid; gap: 16px; margin-top: 12px; align-items: start; }
+.wh .map-screen > * { min-width: 0; }
+.wh .map-screen .mp-frame { height: clamp(280px, 100vh - 340px, 1000px); }
+@container (min-width: 1080px) {
+  .wh .map-screen { grid-template-columns: minmax(0, 1fr) minmax(340px, 28cqi); }
+}
+
+/* PlaceIntel shows panels from the War Room and the monitor. These give their variables Whitehall's values. */
+.wh .intel {
+  --wr-ground: var(--paper); --wr-panel: var(--paper); --wr-raised: var(--paper-2); --wr-field: var(--paper); --wr-hover: var(--paper-2);
+  --wr-line: var(--hair); --wr-line-strong: var(--ink-3); --wr-line-soft: var(--hair);
+  --wr-text: var(--ink); --wr-text-2: var(--ink-2); --wr-text-3: var(--ink-3); --wr-text-4: var(--ink);
+  --wr-accent: var(--ink); --wr-accent-ink: var(--ink); --wr-accent-soft: var(--paper-2); --wr-accent-line: var(--ink-3); --wr-accent-ground: var(--paper-2);
+  --wr-live: var(--ink-2); --wr-live-ink: var(--ink); --wr-live-line: var(--ink-3); --wr-live-ground: var(--paper-2);
+  --wr-dem: var(--dem); --wr-rep: var(--rep); --wr-ind: var(--oth); --wr-neutral: var(--oth);
+  --wr-mono: var(--mono); --wr-sans: var(--sans); --wr-cond: var(--sans);
+}
+.wh .intel .intel-body { padding: 12px; }
+.wh .intel .mp-tabs button[aria-selected="true"] { background: var(--paper); color: var(--ink); box-shadow: inset 0 -3px 0 var(--mark), inset 0 1px 0 var(--ink); }

@@ -63,7 +63,7 @@ export function readMoment(entry: ReturnType<MapMoment["results"]["get"]>): Race
   const lead = entry.margin === null ? null : Math.abs(entry.margin);
   const counted = entry.shareCounted === null ? null : `${percent(entry.shareCounted, entry.shareCounted < 99 ? 0 : 1)} of the final count`;
   const lines = entry.votes > 0 ? [[`${votes(entry.votes)} votes`, counted].filter(Boolean).join(" · ")] : [];
-  const note = entry.unopposed ? ("unopposed" as const) : undefined;
+  const note = entry.unopposed ? ("unopposed" as const) : entry.runoff ? ("runoff" as const) : undefined;
   // A margin is between the two parties; when someone else leads, or two of one party do, it says nothing about the lead.
   const side = sideOf(entry.margin);
   if (entry.called) return { stage: "called", party: entry.called, runnerUp: null, lead: side === entry.called ? lead : null, lines, note };

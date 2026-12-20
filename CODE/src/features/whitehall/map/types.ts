@@ -71,7 +71,7 @@ export interface ExtraLayer {
  */
 export interface MapMoment {
   at: number;
-  results: Map<string, { leader: "D" | "R" | "O" | null; called: "D" | "R" | "O" | null; votes: number; shareCounted: number | null; margin: number | null; pollsClosed: boolean; unopposed: boolean; asOf: number | null }>;
+  results: Map<string, { leader: "D" | "R" | "O" | null; called: "D" | "R" | "O" | null; votes: number; shareCounted: number | null; margin: number | null; pollsClosed: boolean; unopposed: boolean; asOf: number | null; /** No one can win this round: the top two advance. */ runoff?: boolean }>;
   prices: Map<string, { d: number | null; r: number | null; hour: number }>;
 }
 
