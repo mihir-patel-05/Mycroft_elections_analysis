@@ -29,3 +29,6 @@ export function useBoard() {
 }
 
 export type Board = ReturnType<typeof useBoard>;
+
+/** Why there are no prices yet: still connecting, or the feed is down. */
+export const noPricesText = (status: Board["status"]) => (status === "offline" ? "Kalshi feed offline · no prices" : "Waiting for Kalshi prices…");
