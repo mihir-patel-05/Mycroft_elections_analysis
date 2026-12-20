@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mockScorecard } from "./fixture";
-import { asOfText, brierText, calibrationDots, cents, errorText, favoured, finalMargin, markLevel, matches, oneRaceMoves, outcomeOf, shareText, signalOf, signalValue, sortRaces, sourceTime, ticksFrom, unexplained, type Race } from "./scores";
+import { brierText, calibrationDots, cents, errorText, favoured, finalMargin, markLevel, matches, oneRaceMoves, outcomeOf, shareText, signalOf, signalValue, sortRaces, sourceTime, ticksFrom, unexplained, type Race } from "./scores";
 
 const card = markLevel(mockScorecard());
 const all = { office: null, state: null, result: null, text: "" } as const;
@@ -28,9 +28,8 @@ describe("wording", () => {
     expect(signalValue("market price", 0.5, null)).toBe("50¢");
   });
   it("reads a day as that day, not as the evening before", () => {
-    expect(asOfText("2026-11-02")).toBe("Nov 2, 2026");
     expect(sourceTime({ name: "x", url: null, asOf: "2026-11-02" })).toBe("newest poll ended Nov 2, 2026");
-    expect(sourceTime({ name: "x", url: null, asOf: "2026-11-03T23:00:00Z" })).toBe("as of Nov 3, 6:00 PM ET");
+    expect(sourceTime({ name: "x", url: null, asOf: "2026-11-03T23:00:00Z" })).toBe("as of Nov 3, 2026, 6:00 PM ET");
     expect(sourceTime({ name: "x", url: null, asOf: null })).toBe("time not known");
   });
   it("gives each error its unit", () => {

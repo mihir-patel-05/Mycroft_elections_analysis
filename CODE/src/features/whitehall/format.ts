@@ -49,3 +49,8 @@ export const timeEt = (when: When) => `${clock.format(toDate(when)).replace(/ /g
 export const dateTimeEt = (when: When | null | undefined) => (when === null || when === undefined ? DASH : `${day.format(toDate(when))}, ${timeEt(when)}`);
 /** "Nov 3, 2026". */
 export const dateEt = (when: When | null | undefined) => (when === null || when === undefined ? DASH : dayYear.format(toDate(when)));
+
+/** A source can be dated by day, "2026-11-02". Read as a moment, that would show the evening before in Eastern time. */
+export const isDay = (asOf: string) => /^\d{4}-\d{2}-\d{2}$/.test(asOf);
+/** When a source was current: "Nov 3, 2026, 6:00 PM ET", or "Nov 2, 2026" for a day. With the year: sources go back to 1976. */
+export const asOfEt = (asOf: string) => (isDay(asOf) ? dateEt(`${asOf}T12:00:00Z`) : `${dateEt(asOf)}, ${timeEt(asOf)}`);

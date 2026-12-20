@@ -2,12 +2,12 @@ import { memo, useDeferredValue, useEffect, useMemo, useRef } from "react";
 import { Link } from "react-router-dom";
 import { raceLabel, raceTitle, STATE_NAMES } from "@/features/war-room/raceCodes";
 import type { RaceCode, SignalScore, SourceNote } from "../api/types";
-import { PARTY_NAMES } from "../format";
+import { asOfEt, PARTY_NAMES } from "../format";
 import { racePath, replayPath } from "../paths";
 import { Chip, NoData, Pane, PartyMark } from "../ui/parts";
 import { ResultChip } from "./Misses";
 import { NO_FILTERS, writeSort, type Filters, type ParamPatch, type ScorecardParams, type Sort, type SortKey } from "./params";
-import { asOfText, errorText, favoured, finalMargin, matches, outcomeOf, signalOf, signalValue, sortRaces, type Outcome, type Race, type Said, type Scorecard, type SignalType } from "./scores";
+import { errorText, favoured, finalMargin, matches, outcomeOf, signalOf, signalValue, sortRaces, type Outcome, type Race, type Said, type Scorecard, type SignalType } from "./scores";
 import { Sources } from "./Sources";
 
 const VERDICTS: Record<Exclude<Outcome, "none">, { mark: string; word: string; ended: string }> = {
@@ -40,7 +40,7 @@ function Detail({ race, signals }: { race: Race; signals: SignalScore[] }) {
         return (
           <p key={id}>
             <b>{label}:</b> {said
-              ? <>{said.favours ? `favoured ${favoured(type, said.value, said.favours)}` : `level, at ${signalValue(type, said.value, null)}`}{type === "poll average" ? ", newest poll ended " : ", as of "}<span className="num">{asOfText(said.asOf)}</span>. {verdictOf(said).ended}</>
+              ? <>{said.favours ? `favoured ${favoured(type, said.value, said.favours)}` : `level, at ${signalValue(type, said.value, null)}`}{type === "poll average" ? ", newest poll ended " : ", as of "}<span className="num">{asOfEt(said.asOf)}</span>. {verdictOf(said).ended}</>
               : "not scored. It had no usable value here at the cut-off, or there was no contest to score."}
           </p>
         );

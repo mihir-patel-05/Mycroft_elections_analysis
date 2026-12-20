@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { comparePath, placeKind, replayPath } from "./paths";
-import { dateTimeEt, margin, points, price, swing, timeEt, votes } from "./format";
+import { asOfEt, dateTimeEt, margin, points, price, swing, timeEt, votes } from "./format";
 
 describe("format", () => {
   it("shows missing as a dash, never as zero", () => {
@@ -20,6 +20,10 @@ describe("format", () => {
     const at = Date.UTC(2026, 10, 4, 2, 5) / 1000;
     expect(timeEt(at)).toBe("9:05 PM ET");
     expect(dateTimeEt(new Date(at * 1000))).toBe("Nov 3, 9:05 PM ET");
+  });
+  it("dates a source by its own day, with the year", () => {
+    expect(asOfEt("2026-11-02")).toBe("Nov 2, 2026");
+    expect(asOfEt("2026-11-03T23:00:00Z")).toBe("Nov 3, 2026, 6:00 PM ET");
   });
 });
 

@@ -1,6 +1,6 @@
 import { raceLabel, raceTitle } from "@/features/war-room/raceCodes";
 import type { Party, RaceScore, RaceSignal, ScorecardData, SignalId, SignalScore, SourceNote } from "../api/types";
-import { DASH, dateEt, dateTimeEt, margin, PARTY_NAMES, percent, points, price } from "../format";
+import { asOfEt, DASH, isDay, margin, PARTY_NAMES, percent, points, price } from "../format";
 import type { Filters, Sort } from "./params";
 
 /** The scorecard when there is one. Every score in it was computed by the API; this file only words and orders them. */
@@ -27,10 +27,8 @@ export function markLevel(answer: Answer): Scorecard {
 export type Outcome = "right" | "wrong" | "level" | "none";
 export const outcomeOf = (said: Said | null): Outcome => (said === null ? "none" : said.favours === null ? "level" : said.right ? "right" : "wrong");
 
-/** A poll average is dated by the day its newest poll ended. Reading that day as a moment would show the evening before. */
-export const isDay = (asOf: string) => /^\d{4}-\d{2}-\d{2}$/.test(asOf);
-export const asOfText = (asOf: string) => (isDay(asOf) ? dateEt(`${asOf}T12:00:00Z`) : dateTimeEt(asOf));
-export const sourceTime = ({ asOf }: SourceNote) => (asOf === null ? "time not known" : isDay(asOf) ? `newest poll ended ${asOfText(asOf)}` : `as of ${asOfText(asOf)}`);
+/** A poll average is dated by the day its newest poll ended. */
+export const sourceTime = ({ asOf }: SourceNote) => (asOf === null ? "time not known" : isDay(asOf) ? `newest poll ended ${asOfEt(asOf)}` : `as of ${asOfEt(asOf)}`);
 export type SignalType = SignalScore["type"];
 
 /** Below these, one race moves the figure enough that the screen says so. */
