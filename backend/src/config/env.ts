@@ -55,7 +55,7 @@ const envSchema = z.object({
   // kept in memory for 3 hours. Needs no database.
   NATIONAL_POLLS_ENABLED: z.enum(['true', 'false']).default('true'),
   // VoteHub's polling API: free, no key, CC BY 4.0 (credit VoteHub wherever polls are shown).
-  VOTEHUB_API_BASE_URL: z.string().url().default('https://api.votehub.com'),
+  VOTEHUB_API_BASE_URL: z.string().url().default('https://polling.votehub.com'),
   // News top stories (docs/plans/news-agents.md, "Scope change"): the Apify sync and GET /api/news/top.
   NEWS_ENABLED: z.enum(['true', 'false']).default('false'),
   APIFY_TOKEN: z.string().trim().optional(),

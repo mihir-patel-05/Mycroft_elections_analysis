@@ -85,7 +85,7 @@ test('the cache fetches once per window and serves the last good answer when Vot
   let calls = 0;
   let fail = false;
   const client = {
-    getPolls: async (pollType: string) => {
+    getNewestPolls: async (pollType: string) => {
       calls++;
       if (fail) throw new Error('VoteHub down');
       return pollType === 'approval' ? [approval('Pew', '2026-10-28', 30, 68)] : [ballot('Pew', '2026-10-28', 46, 42)];

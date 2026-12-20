@@ -208,7 +208,7 @@ export class NationalPollsCache {
   private loadedAt = 0;
   private pending: Promise<NationalEnvironment> | null = null;
 
-  constructor(private readonly client: Pick<VoteHubClient, 'getPolls'>, private readonly now: () => number = Date.now) {}
+  constructor(private readonly client: Pick<VoteHubClient, 'getNewestPolls'>, private readonly now: () => number = Date.now) {}
 
   async get(): Promise<NationalEnvironment> {
     if (this.value && this.now() - this.loadedAt < NATIONAL_CACHE_MS) return this.value;
@@ -221,8 +221,9 @@ export class NationalPollsCache {
   private async load(): Promise<NationalEnvironment> {
     try {
       const [approval, genericBallot] = await Promise.all([
-        this.client.getPolls(NATIONAL_POLL_TYPES.approval),
-        this.client.getPolls(NATIONAL_POLL_TYPES.genericBallot),
+        // One page is months of polls; the averages use the last 30 days.
+        this.client.getNewestPolls(NATIONAL_POLL_TYPES.approval),
+        this.client.getNewestPolls(NATIONAL_POLL_TYPES.genericBallot),
       ]);
       this.value = buildNationalEnvironment({ approval, genericBallot }, new Date(this.now()));
       this.loadedAt = this.now();
