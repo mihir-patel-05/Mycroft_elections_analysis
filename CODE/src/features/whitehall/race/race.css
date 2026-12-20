@@ -68,3 +68,10 @@
 .wh .rc-wide-tbl th[scope="row"] { white-space: nowrap; }
 .wh .rc-wide-tbl td:last-child { min-width: 260px; }
 .wh .rc-change-tbl { min-width: 560px; }
+/* A long call chip ("Called by …, 7:41 PM ET (first seen)") wraps at phone width instead of widening the page. */
+.wh .rc-chips .chip { white-space: normal; max-width: 100%; height: auto; }
+/* At phone width the parts are one row that scrolls sideways in place, each link a 40px target. */
+@media (max-width: 720px) {
+  .wh .rc-parts { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 0; }
+  .wh .rc-parts a { min-height: 40px; white-space: nowrap; }
+}
