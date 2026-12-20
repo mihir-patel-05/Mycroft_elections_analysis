@@ -1,4 +1,4 @@
-import type { CompareData, CompareRow, Geography, SourceNote } from "../api/types";
+import type { CompareData, CompareRow, ElectionInfo, Geography, SourceNote } from "../api/types";
 import { margin, swing } from "../format";
 import type { ExtraLayer, FillToken, LayerView, LegendItem, PlaceStyle } from "../map/types";
 import { type GeographyChoice, placesText } from "./pairs";
@@ -32,7 +32,7 @@ export const placeStyle = (row: CompareRow): PlaceStyle =>
   row.status === "compared" && row.swing !== null ? { fill: swingFill(row.swing), pattern: "solid" } : LEFT_OUT_STYLE[row.status as LeftOutStatus];
 
 const stepLabel = (step: number) => (step === STEPS.length ? `${STEPS[step - 1]} or more` : `${STEPS[step - 1]} to ${STEPS[step]}`);
-/** Republican steps, then zero, then Democratic ones: the same order as the chart's axis, left to right. */
+/** One ordered scale, from the largest move one way to the largest move the other. */
 const SCALE: LegendItem[] = [
   ...[3, 2, 1].map((step) => ({ label: `${stepLabel(step)} toward Republicans`, style: { fill: `r${step}` as FillToken, pattern: "solid" as const } })),
   { label: "Under 1 point either way", style: { fill: "zero", pattern: "solid" } },
@@ -54,8 +54,7 @@ function legend(rows: CompareRow[], outside: boolean): LegendItem[] {
 }
 
 /** The map takes one source, so two different ones are named together, with the older of their two times. */
-export function bothSources(data: CompareData): SourceNote {
-  const { from, to } = data;
+export function bothSources(from: ElectionInfo, to: ElectionInfo): SourceNote {
   if (from.source.name === to.source.name && from.source.asOf === to.source.asOf) return to.source;
   const times = [from.source.asOf, to.source.asOf].filter((time): time is string => time !== null).sort();
   return { name: `${from.source.name} (${from.label}); ${to.source.name} (${to.label})`, url: null, asOf: times[0] ?? null };
@@ -81,7 +80,7 @@ function swingView(data: CompareData, shown: CompareRow[]): LayerView {
     styles: new Map(shown.map((row) => [row.place, placeStyle(row)])),
     fallback: PLAIN,
     legend: legend(shown, shown.length < data.rows.length),
-    source: bothSources(data),
+    source: bothSources(data.from, data.to),
     notes,
     describe: (place) => {
       const row = all.get(place);
@@ -90,18 +89,20 @@ function swingView(data: CompareData, shown: CompareRow[]): LayerView {
   };
 }
 
-/** Stands in while another kind of place loads, so the map keeps its switch enabled. */
-const waiting = (source: SourceNote): LayerView => ({
-  heading: "Swing", styles: new Map(), fallback: { fill: "paper", pattern: "missing" },
-  legend: [{ label: "Loading", style: { fill: "paper", pattern: "missing" } }], source,
-  describe: (place) => ({ title: place, lines: ["Loading this comparison."] }),
-});
+/** Stands in while a comparison loads, so the map stays up and its switches stay enabled. */
+export function loadingLayer(from: ElectionInfo, to: ElectionInfo, choices: GeographyChoice[]): ExtraLayer {
+  const loading: LayerView = {
+    heading: `Swing, ${from.label} to ${to.label}`, styles: new Map(), fallback: { fill: "paper", pattern: "missing" },
+    legend: [{ label: "Loading", style: { fill: "paper", pattern: "missing" } }], source: bothSources(from, to),
+    describe: (place) => ({ title: place, lines: ["Loading this comparison."] }),
+  };
+  const views = Object.fromEntries(choices.filter((choice) => choice.available).map((choice) => [choice.geography, loading]));
+  const reasons = choices.flatMap((choice) => choice.reason ?? []);
+  return { id: SWING_LAYER, label: "Swing", views, ...(reasons.length ? { unavailable: reasons.join(" ") } : {}) };
+}
 
 /** `shown` is the rows that pass the filters; the rest of the map is left plain. */
 export function buildSwingLayer(data: CompareData, shown: CompareRow[], choices: GeographyChoice[]): ExtraLayer {
-  const views: Partial<Record<Geography, LayerView>> = {};
-  for (const { geography, available } of choices) if (available) views[geography] = waiting(bothSources(data));
-  views[data.geography] = swingView(data, shown);
-  const reasons = choices.flatMap((choice) => choice.reason ?? []);
-  return { id: SWING_LAYER, label: "Swing", views, ...(reasons.length ? { unavailable: reasons.join(" ") } : {}) };
+  const layer = loadingLayer(data.from, data.to, choices);
+  return { ...layer, views: { ...layer.views, [data.geography]: swingView(data, shown) } };
 }

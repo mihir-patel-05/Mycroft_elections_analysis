@@ -52,6 +52,6 @@ describe("the Swing layer", () => {
 
   it("names both sources with the older time", () => {
     const to = { ...byId("2026-house"), source: { name: "civicAPI", url: null, asOf: "2026-11-28T00:00:00Z" } };
-    expect(bothSources(compareData(rows, { to }))).toMatchObject({ name: "Test results file (2020 President); civicAPI (2026 House)", asOf: "2026-11-28T00:00:00Z" });
+    expect(bothSources(byId("2020-president"), to)).toMatchObject({ name: "Test results file (2020 President); civicAPI (2026 House)", asOf: "2026-11-28T00:00:00Z" });
   });
 });
