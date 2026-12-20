@@ -225,7 +225,7 @@ function limitationsOf({ from, to, geography, state }: CompareRequest, sides: Si
     if (places.length) notes.push(`In ${list.format(places)}, candidates outside the two major parties got more votes than one of the two, so the margin between the parties says less there.`);
   }
   if (counts.redrawn) notes.push('A House district is compared only when we can confirm its lines are the same in both years.');
-  if (geography === 'county' && sides.some((side) => side.election.office === 'president')) notes.push('Alaska reports president by state house district, so its boroughs have no result.');
+  if (geography === 'county' && (!state || state === 'AK') && sides.some((side) => side.election.office === 'president')) notes.push('Alaska reports president by state house district, so its boroughs have no result.');
   return [...new Set(notes)];
 }
 
