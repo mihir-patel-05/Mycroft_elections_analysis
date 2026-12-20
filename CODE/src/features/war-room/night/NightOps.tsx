@@ -1,14 +1,17 @@
-import { Link } from "react-router-dom";
-import { liveResultsEnabled, mockResultsProviderEnabled } from "@/lib/featureFlags";
+import { useCallback } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { liveResultsEnabled, mockResultsProviderEnabled, moversEnabled } from "@/lib/featureFlags";
+import type { Mover } from "@/features/election-monitor/marketHistory";
 import { dateTimeEt } from "@/features/whitehall/format";
 import { districtLabel, numberFormat } from "@/features/election-monitor/constants";
 import { useEconIndicators } from "@/features/election-monitor/economy";
 import { useMarketMovers } from "@/features/election-monitor/marketHistory";
 import { useMockResultsFeed, useResultsSourceStatus } from "@/features/election-monitor/mockResults";
 import { useStateCounts } from "@/features/election-monitor/realData";
+import { stateMapItems } from "@/features/election-dashboard/map";
 import { etHourMinute } from "../clock";
 import { Badge, Panel, StatusLine } from "../panels/Panel";
-import { racePath } from "@/features/whitehall/paths";
+import { PATHS, racePath, replayPath } from "@/features/whitehall/paths";
 import { PartyText } from "../PartyText";
 import { partyLetter } from "../party";
 import { raceLabel, raceState } from "../raceCodes";
@@ -22,6 +25,12 @@ import { LiveCoverage } from "../results/LiveCoverage";
 import { CallLog, ControlBanner, LeaderCell, OfficialLinks, RaceBoard, ResultsStatus, SeatCount } from "../results/ResultsPanels";
 import { useWarRoomFlag } from "../flags";
 import { MarketCountPanel } from "../results/MarketAlerts";
+import { MacroTicker } from "../MacroTicker";
+import { MoversPanel } from "../MoversPanel";
+import { nightOver } from "./afterNight";
+import { ChamberControl } from "./ChamberControl";
+import { IntelFeed } from "./IntelFeed";
+import { WatchlistPanel } from "./WatchlistPanel";
 import { boardOf, useLiveResults, type LiveResultsState } from "../results/useLiveResults";
 
 export const SLOTS = closingSlots();
@@ -58,7 +67,9 @@ export function NightFigures({ now, markets, results }: { now: number; markets: 
       <div><dt>Polls closed</dt><dd>{closedCount(now)}<span> / {POLL_CLOSINGS.length}</span></dd></div>
       <div><dt>Races reporting</dt><dd>{reporting === null ? "–" : numberFormat.format(reporting)}<span> / 470</span></dd></div>
       <div><dt>Races called</dt><dd>{called === null ? "–" : numberFormat.format(called)}</dd></div>
-      <div><dt>Markets open</dt><dd>{markets === null ? "–" : numberFormat.format(markets)}</dd></div>
+      {nightOver(now) && !markets
+        ? <div><dt>Kalshi markets</dt><dd>Closed</dd></div>
+        : <div><dt>Markets open</dt><dd>{markets === null ? "–" : numberFormat.format(markets)}</dd></div>}
     </dl>
   );
 }
@@ -156,10 +167,50 @@ export function Health({ board, results }: { board: ReturnType<typeof useBoard>;
   );
 }
 
+/** Once the night is over: where the results stand now, and the way to the night as it happened. */
+function AfterTheNight({ asOf }: { asOf: string | null }) {
+  return (
+    <Panel title="The night is over">
+      <p className="wr-night-over">
+        Polls closed on Nov 3, 2026. The numbers here are the results as they stand now{asOf ? `, as of ${dateTimeEt(asOf)}` : ""}, not as they
+        were on the night. To watch the night as it happened, <Link to={replayPath()}>open the replay of Nov 3</Link>. The result, with
+        certification, is on <Link to={PATHS.home}>the home screen</Link>.
+      </p>
+    </Panel>
+  );
+}
+
+/** The War Room home's live panels: seats by market leader, the watchlist, movers, the feed and the economy strip. */
+function LivePanels({ board, watch }: { board: ReturnType<typeof useBoard>; watch: ReturnType<typeof useWatchlist> }) {
+  const navigate = useNavigate();
+  const counts = useStateCounts();
+  const races = counts.data ? Object.values(counts.data).reduce((sum, value) => sum + value, 0) : null;
+  const states = counts.data ? stateMapItems.filter((item) => (counts.data[item.code] ?? 0) > 0).length : 0;
+  const openRace = useCallback((code: string) => navigate(racePath(code)), [navigate]);
+  const onMover = useCallback((mover: Mover) => {
+    if (mover.stateCode) openRace(mover.scope === "HOUSE_DISTRICT" ? mover.race : `${mover.stateCode}-SEN`);
+  }, [openRace]);
+  return (
+    <>
+      <div className="wr-grid-3">
+        <ChamberControl senate={board.senate} house={board.house} />
+        <WatchlistPanel watch={watch} board={board} onPick={openRace} />
+      </div>
+      <div className="wr-grid-panels">
+        {moversEnabled && <MoversPanel onSelect={onMover} />}
+        <IntelFeed status={board.status} counts={counts.data && counts.dataUpdatedAt ? { updatedAt: counts.dataUpdatedAt, races: races ?? 0, states } : null}
+          countsErrorAt={counts.isError && counts.errorUpdatedAt ? counts.errorUpdatedAt : null} />
+      </div>
+      <MacroTicker />
+    </>
+  );
+}
+
 /**
  * Election night: the results feed's status, seats called and leading, the poll-closing timeline, key races, the
- * call log, every race on the results board, live coverage, and system health. Results and calls come from the
- * results API; official state results are linked whenever the feed is not current.
+ * call log, every race on the results board, the market panels, live coverage, and system health. Results and calls
+ * come from the results API; official state results are linked whenever the feed is not current. Once the night is
+ * over it says so first and links to the replay.
  */
 export function NightOps() {
   const now = useNow();
@@ -180,6 +231,7 @@ export function NightOps() {
         </div>
       </div>
 
+      {nightOver(now) && <AfterTheNight asOf={liveBoard?.updatedAt ?? null} />}
       <ResultsStatus state={results} />
       <NightFigures now={now} markets={board.marketCount} results={results} />
       {/* Only once a results source answers: before that the count would show 435 uncalled and 0 leading. */}
@@ -194,6 +246,8 @@ export function NightOps() {
       </div>
 
       {marketAlerts && <MarketCountPanel />}
+
+      <LivePanels board={board} watch={watch} />
 
       {liveResultsEnabled && <RaceBoard board={liveBoard} />}
       {mockResultsProviderEnabled && !liveBoard && <MockBoard />}
@@ -212,7 +266,7 @@ export function NightOps() {
       </div>
 
       <footer className="wr-footer">
-        <span>Source: poll closings from published state schedules · Kalshi live{liveBoard ? ` · ${liveBoard.attribution}` : mockResultsProviderEnabled ? " · mock results fixtures" : ""}</span>
+        <span>Source: poll closings from published state schedules · Kalshi{liveBoard ? ` · ${liveBoard.attribution}` : mockResultsProviderEnabled ? " · mock results fixtures" : ""}</span>
         <span>Market prices are not forecasts or results</span>
       </footer>
     </>

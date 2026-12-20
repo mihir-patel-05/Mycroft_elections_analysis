@@ -7,6 +7,7 @@ import { PartyText } from "../PartyText";
 import { cents, houseTally, senateTally, type ChamberTally, type SideTally } from "../seatTally";
 import { CONTROL_DAYS, CONTROL_RACES } from "../queries";
 import { changeOver, moveArrow, signedPoints } from "../trace";
+import { nightOver, noPrice } from "./afterNight";
 
 function parts(side: SideTally) {
   const out: string[] = [];
@@ -50,7 +51,7 @@ function ControlCard({ chamber, markets, view, history, offline }: {
   const tally = view ? (house ? houseTally(view) : senateTally(view)) : null;
   const rule = house ? "218 to control · 435 seats" : `51 to control · VP tiebreak ${VICE_PRESIDENT.party}`;
   return (
-    <Panel title={`${chamber} · control`} meta={<>{rule}{dem && <a href={dem.url} target="_blank" rel="noopener noreferrer">Kalshi ↗</a>}</>}
+    <Panel title={`${chamber} · control market`} meta={<>{rule}{dem && <a href={dem.url} target="_blank" rel="noopener noreferrer">Kalshi ↗</a>}</>}
       footnote={tally ? `Seats by market leader, not a forecast${tally.unknown ? ` · ${tally.unknown} unpriced, holder not loaded` : ""}${tally.other ? ` · ${tally.other} led by an independent` : ""}` : undefined}>
       {priced ? (
         <div className="wr-control-prices">
@@ -61,7 +62,7 @@ function ControlCard({ chamber, markets, view, history, offline }: {
           </span>
         </div>
       ) : (
-        <StatusLine tone={offline ? "warn" : undefined}>{markets.length ? "Kalshi control market open, no price yet" : offline ? "Kalshi feed offline · no price" : `Kalshi has no open ${chamber} control market`}</StatusLine>
+        <StatusLine tone={offline && !nightOver() ? "warn" : undefined}>{noPrice(Date.now(), markets.length ? "Kalshi control market open, no price yet" : offline ? "Kalshi feed offline · no price" : `Kalshi has no open ${chamber} control market`)}</StatusLine>
       )}
       {tally ? (
         <>
@@ -71,7 +72,7 @@ function ControlCard({ chamber, markets, view, history, offline }: {
             <span>{parts(tally.r).reverse().join(" + ")} · <strong><PartyText party="R">R {tally.r.total}</PartyText></strong></span>
           </div>
         </>
-      ) : <StatusLine>Seat count appears when race prices load</StatusLine>}
+      ) : <StatusLine>{nightOver() ? "No seat count by market leader: the race markets have closed. The result is on the home screen." : "Seat count appears when race prices load"}</StatusLine>}
     </Panel>
   );
 }

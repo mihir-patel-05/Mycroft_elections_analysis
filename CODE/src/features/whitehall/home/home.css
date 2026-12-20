@@ -1,0 +1,32 @@
+/* The home's own pieces. Everything else is whitehall.css and the replay's seat bars. */
+.wh .hm-chambers { margin-top: 16px; }
+.wh .hm-chamber { border: 1px solid var(--hair); background: var(--paper); padding: 12px; gap: 12px; }
+.wh .hm-chamber .rp-chamber { gap: 12px; }
+.wh .hm-chamber .rp-side .mid { font-size: clamp(26px, 3cqi, 36px); }
+.wh .hm-key { margin-top: 4px; }
+.wh .hm-key .rp-legend { margin: 0 0 6px; }
+.wh .hm-bar { display: flex; height: 16px; width: 100%; gap: 2px; margin-bottom: 14px; }
+.wh .hm-bar > span { min-width: 3px; }
+.wh .hm-g-certified { background: var(--ink); }
+.wh .hm-g-stable { border: 1.5px solid var(--ink); }
+.wh .hm-g-counting, .wh .hm-g-disputed { background-color: var(--zero); }
+.wh .hm-g-disputed { border: 1.5px solid var(--ink); }
+.wh .hm-g-runoff, .wh .hm-g-missing { border: 1.5px dashed var(--ink-3); }
+.wh .hm-g-unopposed { background: var(--hair); }
+.wh .hm-groups { display: grid; gap: 12px 20px; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); }
+.wh .hm-groups > div { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.wh .hm-groups p { margin: 2px 0 0; }
+.wh .hm-groups [data-empty] .mid { color: var(--ink-3); }
+.wh .hm-open-h { justify-content: space-between; margin: 18px 0 8px; }
+.wh .hm-open .tbl { min-width: 720px; }
+.wh .hm-open td:nth-child(-n+2), .wh .hm-open td:last-child { white-space: nowrap; }
+.wh .hm-open td:first-child a { display: inline-flex; align-items: center; min-height: 24px; }
+.wh .hm-states { display: grid; gap: 12px 20px; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); }
+.wh .hm-states > div { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.wh .hm-states p { margin: 2px 0 0; }
+.wh .hm-doors a { display: inline-block; padding: 4px 0; }
+.wh .hm-stale { margin-top: 8px; }
+@container (max-width: 640px) {
+  .wh .hm-open td:first-child a { min-height: 40px; }
+  .wh .hm-doors a { padding: 11px 0; }
+}

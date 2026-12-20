@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { PATHS } from "@/features/whitehall/paths";
+import { PATHS, replayPath } from "@/features/whitehall/paths";
 import { liveResultsEnabled } from "@/lib/featureFlags";
-import { ChamberControl } from "../command/ChamberControl";
+import { ChamberControl } from "../night/ChamberControl";
 import { useWarRoomFlags } from "../flags";
+import { nightOver } from "../night/afterNight";
 import { Health, KeyRaces, NightFigures, SLOTS, Timeline } from "../night/NightOps";
 import { Badge, Panel, StatusLine } from "../panels/Panel";
 import { LiveCoverage } from "../results/LiveCoverage";
@@ -89,6 +90,7 @@ export function WallScreen() {
       <div className="wr-head wr-wall-head">
         <div>
           <h1 className="wr-page-title">Election night wall</h1>
+          {nightOver(now) && <p className="wr-dim">The night is over: these are the results as they stand now. <Link to={replayPath()}>Replay Nov 3</Link></p>}
         </div>
         <div className="wr-head-actions">
           {liveBoard && <Badge tone={liveBoard.isTestData ? "mock" : "live"}>{liveBoard.isTestData ? "Test data · not results" : `Results · ${liveBoard.source.name}`}</Badge>}
