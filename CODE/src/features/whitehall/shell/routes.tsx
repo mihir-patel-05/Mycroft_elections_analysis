@@ -16,7 +16,6 @@ const RaceScreen = lazy(() => import("../screens/RaceScreen"));
 // From the War Room. The first three stand in until their new screens are ready: then home is ../screens/HomeScreen and
 // both race addresses ../screens/RaceScreen.
 const CommandView = named(() => import("@/features/war-room/command/CommandView"), "CommandView");
-const RaceList = named(() => import("@/features/war-room/results/RaceList"), "RaceList");
 const SignalsView = named(() => import("@/features/war-room/signals/SignalsView"), "SignalsView");
 const NightOps = named(() => import("@/features/war-room/night/NightOps"), "NightOps");
 const WallRoute = named(() => import("@/features/war-room/wall/WallRoute"), "WallRoute");
@@ -48,7 +47,7 @@ export const WHITEHALL_ROUTES: ScreenRoute[] = [
   { path: PATHS.compare, title: "Compare", element: <CompareScreen /> },
   { path: `${PATHS.places}/:id?`, title: placeName, element: <PlaceScreen /> },
   { path: PATHS.scorecard, title: "Scorecard", element: <ScorecardScreen /> },
-  { path: PATHS.races, title: "Races", element: old(<RaceList />) },
+  { path: PATHS.races, title: "Races", element: <RaceScreen /> },
   { path: `${PATHS.races}/:code`, title: raceName, element: <RaceScreen /> },
   { path: PATHS.signals, title: "Signals", element: old(<SignalsView />) },
   { path: PATHS.night, title: "Election night", element: old(<NightOps />) },

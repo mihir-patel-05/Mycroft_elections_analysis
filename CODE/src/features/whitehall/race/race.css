@@ -55,3 +55,11 @@
 .wh .rc-mbar .rc-fill { position: absolute; top: 0; bottom: 0; }
 
 .wh .rc-logrow { display: grid; grid-template-columns: minmax(120px, auto) 1fr; gap: 10px; }
+
+.wh .rc-filters { display: grid; grid-template-columns: minmax(180px, 2fr) repeat(4, minmax(120px, 1fr)); gap: 10px; margin: 12px 0 8px; }
+.wh .rc-list th[scope="row"] { white-space: nowrap; }
+@media (max-width: 720px) {
+  .wh .rc-filters { grid-template-columns: 1fr 1fr; }
+  .wh .rc-filters .field:first-child { grid-column: 1 / -1; }
+  .wh .rc-list .rc-wide { display: none; }
+}
