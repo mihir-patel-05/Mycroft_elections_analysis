@@ -90,7 +90,7 @@ House and Senate results by county before 2026 (they need MIT's precinct files a
 
 ## Done when
 
-- [ ] The database totals equal the files for every office and year.
-- [ ] President 2020 to 2024 compares by state and county, and House 2022 to 2024 and 2024 to 2026 by district.
-- [ ] Every county comparison answers in under 750 ms once cached.
-- [ ] Backend checks pass with no skipped tests.
+- [x] The database totals equal the files for every office and year.
+- [x] President 2020 to 2024 compares by state and county, and House 2022 to 2024 and 2024 to 2026 by district.
+- [x] Every county comparison answers in under 750 ms once cached.
+- [x] Backend checks pass with no skipped tests.
