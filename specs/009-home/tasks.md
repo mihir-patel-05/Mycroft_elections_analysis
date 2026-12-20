@@ -8,4 +8,4 @@
 - [x] T006 Election night and the wall: the old home's live panels, results as they stand, the replay link (story 5)
 - [x] T007 Delete `command/CommandView` and what only it used
 - [x] T008 Post-election wording across Whitehall, the War Room screens and the page metadata; list the changes in the spec
-- [ ] T009 Look at it at 1440px and 390px, light and dark, beside the prototype; fix
+- [x] T009 Look at it at 1440px and 390px, light and dark, beside the prototype; fix
