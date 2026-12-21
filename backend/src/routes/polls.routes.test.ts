@@ -23,6 +23,35 @@ test('poll queries are validated and normalized', async () => {
   }
 });
 
+test('national polls still answer from VoteHub without a polls database; the stored ones say why there is nothing', async () => {
+  const express = (await import('express')).default;
+  const { fakeVoteHubFetch, samplePolls } = await import('../services/polls/test-fixtures.js');
+  const { default: router } = await import('./polls.routes.js');
+  const app = express();
+  app.use('/api/polls', router);
+  const server = app.listen(0);
+  const realFetch = globalThis.fetch;
+  const types = ['approval', 'favorability', 'generic-ballot'];
+  const votehub = fakeVoteHubFetch(Object.fromEntries(types.map((type) => [type, samplePolls(type)])));
+  globalThis.fetch = ((input: string, init?: RequestInit) => (String(input).startsWith('http://127.0.0.1') ? realFetch(input, init) : votehub(input, init))) as typeof fetch;
+  try {
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/polls`;
+    const national = await fetch(`${base}/national`);
+    assert.equal(national.status, 200);
+    assert.match(national.headers.get('cache-control') ?? '', /s-maxage=300/);
+    const { data } = await national.json() as { data: Record<string, unknown> };
+    assert.deepEqual(Object.keys(data).sort(), ['approval', 'asOf', 'favorability', 'fetchedAt', 'genericBallot', 'method', 'source']);
+    for (const path of ['/primaries', '/national/trends']) {
+      const answer = await fetch(`${base}${path}`);
+      assert.equal(answer.status, 503, path);
+      assert.deepEqual(await answer.json(), { error: 'Polls are not connected yet', code: 'NOT_CONFIGURED' });
+    }
+  } finally {
+    globalThis.fetch = realFetch;
+    server.close();
+  }
+});
+
 test('the polls API answers 400 for a bad race and 503 when the polls database is not configured', async () => {
   const express = (await import('express')).default;
   const { default: router } = await import('./polls.routes.js');
