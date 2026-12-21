@@ -47,7 +47,8 @@
     "seed:counties": "tsx src/scripts/seed-counties.ts",
     "import:county-results": "tsx src/scripts/import-mit-results.ts",
     "import:past-results": "tsx src/scripts/import-past-results.ts",
-    "test:simulation": "tsx src/scripts/test-simulation.ts"
+    "test:simulation": "tsx src/scripts/test-simulation.ts",
+    "monitoring:test": "tsx src/scripts/monitoring-test.ts"
   },
   "keywords": [
     "elections",
