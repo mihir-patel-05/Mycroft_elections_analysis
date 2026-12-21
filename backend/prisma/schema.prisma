@@ -1669,3 +1669,39 @@ model HistoricalResult {
   @@index([rawArtifactId])
   @@map("historical_results")
 }
+
+// Who is running for president, kept by hand in the admin dashboard (specs/016-presidential-field), so the site does
+// not depend on an outside API for it. FEC filings and polls only suggest names; an admin adds them.
+enum PresidentialStatus {
+  DECLARED
+  EXPLORATORY
+  WITHDRAWN
+  /// Said they are not running. Never shown, even when polls still ask about them.
+  DECLINED
+  NOMINEE
+}
+
+model PresidentialCandidate {
+  id             String             @id @default(uuid())
+  cycle          Int
+  /// URL-safe, from the name when first added: "jane-q-doe". Shared links use it, so it never changes.
+  key            String
+  name           String
+  party          HistoricalParty
+  status         PresidentialStatus
+  /// The day the status took effect.
+  statusDate     DateTime?          @map("status_date") @db.Date
+  homeState      String?            @map("home_state") @db.Char(2)
+  /// The announcement or filing the status comes from.
+  sourceUrl      String             @map("source_url")
+  fecCandidateId String?            @map("fec_candidate_id")
+  /// For admins only; never in the public answer.
+  notes          String?
+  createdBy      String             @map("created_by")
+  updatedBy      String             @map("updated_by")
+  createdAt      DateTime           @default(now()) @map("created_at")
+  updatedAt      DateTime           @updatedAt @map("updated_at")
+
+  @@unique([cycle, key])
+  @@map("presidential_candidates")
+}
