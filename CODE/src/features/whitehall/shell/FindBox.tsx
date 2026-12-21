@@ -1,8 +1,8 @@
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useCountyNames } from "@/features/simulator/useCountyNames";
 import { find, type Found } from "./find";
-import { TABS } from "./tabs";
+import { allTabs, viewOf } from "./tabs";
 
 /**
  * Find a race, state, district, county or screen. The arrow keys move through the list, Enter opens the marked one, and
@@ -10,6 +10,7 @@ import { TABS } from "./tabs";
  */
 export function FindBox() {
   const navigate = useNavigate();
+  const view = viewOf(useLocation().pathname);
   const list = useId();
   const input = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
@@ -17,7 +18,7 @@ export function FindBox() {
   const [active, setActive] = useState(0);
   const typing = text.trim().length > 0;
   const counties = useCountyNames(/[a-z]{3}/i.test(text));
-  const found = useMemo(() => find(text, TABS, counties.data ?? null), [text, counties.data]);
+  const found = useMemo(() => find(text, allTabs(view), counties.data ?? null), [text, view, counties.data]);
   const showing = open && typing;
 
   const go = (item: Found | undefined) => {

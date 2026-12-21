@@ -2,10 +2,10 @@ import { parseRace, raceLabel, STATE_NAMES } from "@/features/war-room/raceCodes
 import { stateFipsToPostal } from "@/features/election-monitor/map/fips";
 import { HOUSE_DISTRICT_CODES, SENATE_RACE_CODES } from "@/features/simulator/midterms/races2026";
 import { placePath, racePath } from "../paths";
-import type { Tab } from "./tabs";
+import { viewOf, type Tab } from "./tabs";
 
 export interface Found {
-  /** What it is, in a word: "Senate race", "County", "Screen". */
+  /** What it is, in a word: "Senate race", "County", "Screen", "2028 screen". */
   kind: string;
   label: string;
   to: string;
@@ -41,7 +41,12 @@ export function find(text: string, tabs: readonly Tab[], counties: ReadonlyMap<s
     if (SENATE_RACE_CODES.includes(code)) add(raceFound(`${code}-SEN`));
   }
   // " result" is in " the result": a screen is found by the start of any of its words.
-  for (const tab of tabs) if (` ${normal(tab.label)}`.includes(` ${term}`)) add({ kind: "Screen", label: tab.label, to: tab.to });
+  // Both views have an "Election night", so a 2028 screen says so, and "2028" finds them all.
+  for (const tab of tabs) {
+    const in2028 = viewOf(tab.to) === "2028";
+    const name = in2028 && !tab.label.startsWith("2028") ? `2028 ${tab.label}` : tab.label;
+    if (` ${normal(name)}`.includes(` ${term}`)) add({ kind: in2028 ? "2028 screen" : "Screen", label: tab.label, to: tab.to });
+  }
   for (const code of [...SENATE_RACE_CODES.map((item) => `${item}-SEN`), ...HOUSE_DISTRICT_CODES]) {
     if (found.length >= MAX) break;
     if (normal(code).startsWith(term)) add(raceFound(code));

@@ -1,6 +1,8 @@
 import { lazy, type ComponentType, type ReactElement } from "react";
 import { normaliseRaceCode, raceLabel, STATE_NAMES } from "@/features/war-room/raceCodes";
+import { view2028Enabled } from "@/lib/featureFlags";
 import { PATHS } from "../paths";
+import { SOON_SCREENS } from "../hub2028/soon";
 import { EARLY_VOTE_PATH } from "./paths";
 import { WarRoomScreen } from "./WarRoomScreen";
 
@@ -13,6 +15,11 @@ const PlaceScreen = lazy(() => import("../screens/PlaceScreen"));
 const ScorecardScreen = lazy(() => import("../screens/ScorecardScreen"));
 const HomeScreen = lazy(() => import("../screens/HomeScreen"));
 const RaceScreen = lazy(() => import("../screens/RaceScreen"));
+
+const Hub2028Screen = lazy(() => import("../screens/Hub2028Screen"));
+const YourMapScreen = lazy(() => import("../screens/YourMapScreen"));
+const PrimariesScreen = lazy(() => import("../screens/PrimariesScreen"));
+const ForecastSoonScreen = lazy(() => import("../screens/ForecastSoonScreen"));
 
 // From the War Room.
 const SignalsView = named(() => import("@/features/war-room/signals/SignalsView"), "SignalsView");
@@ -38,6 +45,14 @@ const raceName = ({ code }: Params) => {
 };
 const placeName = ({ id = "" }: Params) => STATE_NAMES[id] ?? (/^[A-Z]{2}-\d{2}$/.test(id) ? raceLabel(id) : "Places");
 
+/** The 2028 view. Without its flag these addresses do not exist. */
+const ROUTES_2028: ScreenRoute[] = view2028Enabled ? [
+  { path: PATHS.hub2028, title: "2028 hub", element: <Hub2028Screen /> },
+  { path: PATHS.yourMap, title: "Your map", element: <YourMapScreen /> },
+  { path: PATHS.primaries, title: "Primaries", element: <PrimariesScreen /> },
+  ...SOON_SCREENS.map((screen) => ({ path: screen.path, title: screen.title, element: <ForecastSoonScreen key={screen.path} screen={screen} /> })),
+] : [];
+
 /** Every screen in Whitehall's frame: its address, its title, and what it shows. */
 export const WHITEHALL_ROUTES: ScreenRoute[] = [
   { path: PATHS.home, title: "The result", element: <HomeScreen /> },
@@ -55,4 +70,5 @@ export const WHITEHALL_ROUTES: ScreenRoute[] = [
   { path: PATHS.simulator, title: "Midterm simulator", element: old(<SimScreen kind="midterms" />) },
   { path: PATHS.simulatorElectoral, title: "Electoral college simulator", element: old(<SimScreen kind="electoral" />) },
   { path: EARLY_VOTE_PATH, title: "Early vote", element: old(<EarlyVoteScreen />) },
+  ...ROUTES_2028,
 ];

@@ -8,7 +8,8 @@ import { removeSkin, useTheme, wearSkin } from "../theme";
 import { addAppHead } from "./appHead";
 import { AppBar, TabStrip } from "./AppBar";
 import { testDataNote } from "./feeds";
-import { StalePrices, StatusBar } from "./StatusBar";
+import { StalePrices, StatusBar, StatusBar2028 } from "./StatusBar";
+import { viewOf } from "./tabs";
 import "../whitehall.css";
 import "@/features/war-room/warRoom.css";
 
@@ -55,7 +56,9 @@ export function Shell({ children }: { children: ReactNode }) {
   useScreenChange(main);
   const results = useLiveResults();
   const flags = useWarRoomFlags();
-  const testData = testDataNote(results);
+  const in2028 = viewOf(useLocation().pathname) === "2028";
+  // The note is about the 2026 results, which the 2028 view does not show.
+  const testData = in2028 ? null : testDataNote(results);
   return (
     <>
       <div className="wh shell">
@@ -64,10 +67,10 @@ export function Shell({ children }: { children: ReactNode }) {
         <AppBar results={results} />
         <TabStrip />
         <main id="main" className="wrap" tabIndex={-1} ref={main}>
-          <StalePrices on={flags.stale_prices} />
+          <StalePrices on={flags.stale_prices} shown={!in2028} />
           <Suspense fallback={<p className="nodata" role="status" style={{ marginTop: 14 }}>Loading screen…</p>}>{children}</Suspense>
         </main>
-        <StatusBar results={results} />
+        {in2028 ? <StatusBar2028 /> : <StatusBar results={results} />}
       </div>
       <div className="wh wr-alert-stack">
         <CallWatcher alerts={flags.watchlist_alerts} />
