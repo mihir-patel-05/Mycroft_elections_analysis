@@ -5,7 +5,7 @@ import { prisma } from '../config/database.js';
 import { getPredictionMarkets, isStateCode, knownStateCode } from '../services/prediction-markets.service.js';
 import { kalshiLiveFeed, type FeedStatus, type PriceDelta } from '../services/kalshi/live-feed.js';
 import { getMarketHistory, getMovers, parseRaceKey, type RaceRef } from '../services/kalshi/history.js';
-import { cache } from '../utils/v1-http.js';
+import { CACHE_POLICIES, cache } from '../utils/v1-http.js';
 
 const router = Router();
 const MAX_STREAM_CLIENTS = 2000;
@@ -25,8 +25,9 @@ router.get('/kalshi/board', cache('live'), (_req, res) => {
 /**
  * Server-Sent Events: `snapshot` (full board) on connect and whenever the catalog
  * gains markets, `quotes` (changed prices, at most once a second), and `status`.
+ * Never cached, compressed or buffered: a CDN or proxy holding it would freeze the prices.
  */
-router.get('/kalshi/stream', (req, res) => {
+router.get('/kalshi/stream', cache('stream'), (req, res) => {
   if (streamClients >= MAX_STREAM_CLIENTS) return res.status(503).json({ error: 'Too many live connections' });
   const ip = req.ip ?? 'unknown';
   const fromIp = streamClientsByIp.get(ip) ?? 0;
@@ -35,7 +36,7 @@ router.get('/kalshi/stream', (req, res) => {
   streamClientsByIp.set(ip, fromIp + 1);
   res.writeHead(200, {
     'Content-Type': 'text/event-stream',
-    'Cache-Control': 'no-cache, no-transform',
+    'Cache-Control': CACHE_POLICIES.stream,
     Connection: 'keep-alive',
     'X-Accel-Buffering': 'no',
   });
