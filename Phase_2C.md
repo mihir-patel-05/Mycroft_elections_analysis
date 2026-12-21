@@ -1,6 +1,6 @@
 # Phase 2C: Whitehall as a 2028 forecasting tool
 
-Written Dec 21, 2026. Everything in this file is **proposed**. Nothing here is decided, dated in `PLAN.md` or specified yet.
+Written Dec 21, 2026. **The direction was decided on Dec 21** (`PLAN.md` section 0.2): Whitehall forecasts 2028 as well as analysing 2026. The features, their order and their dates here are still **proposed**, and none has a spec yet.
 
 **Clickable prototype:** [Mycroft Whitehall 2028 forecast prototype](https://claude.ai/artifact/QkV54n7swuVwcvFjceEg7G). It shows these features in Whitehall's own look, with invented data. It is private until shared from the page's Share menu. Its screens are listed in section 4.6, and its sources are in `docs/prototypes/whitehall-forecast/`.
 
@@ -11,12 +11,12 @@ Written Dec 21, 2026. Everything in this file is **proposed**. Nothing here is d
 | File | What it holds |
 |---|---|
 | `PLAN.md` section 0 | The decisions and the feature list. **If this file and PLAN.md disagree, PLAN.md wins** until it is updated |
-| `Phase_dev.md` | The build phases 0 to 6. Phase 2C isn't in it yet. In its terms, 2C starts when Phase 4 (the Python model layer, March to April 2027) ends and runs beside Phase 5 |
+| `Phase_dev.md` | The build phases 0 to 6. Phase 2C is its section 10.1. In its terms, 2C starts when Phase 4 (the Python model layer, March to April 2027) ends and runs beside Phase 5 |
 | `docs/plans/polling-data.md` | The polls pipeline we already built |
 | `docs/plans/phase-1b-national-polls.md` | Phase 1B (proposed): national polls from VoteHub, including 2028 primary polls. The forecast's first polling input |
 | **This file** | The forecasting features, what they build on, and a proposed order |
 
-**One change of direction to confirm.** `PLAN.md` section 4.13 says to keep the forecast model (#149) "simple and transparent, as one scored signal among many", because forecasting is crowded and a new model has no track record until 2028. This file gives forecasting a much bigger place. It keeps the reasoning, though: our edge is not a cleverer model. It is that our forecast is **open, reproducible, and scored in public next to everyone else's**, on a scorecard we already planned. Section 3 turns that into rules.
+**One change of direction, confirmed Dec 21.** `PLAN.md` section 4.13 says to keep the forecast model (#149) "simple and transparent, as one scored signal among many", because forecasting is crowded and a new model has no track record until 2028. This file gives forecasting a much bigger place. It keeps the reasoning, though: our edge is not a cleverer model. It is that our forecast is **open, reproducible, and scored in public next to everyone else's**, on a scorecard we already planned. Section 3 turns that into rules.
 
 ---
 
@@ -281,7 +281,7 @@ flowchart LR
 
 | # | Decision | Needed by |
 |---|---|---|
-| 1 | **Confirm the change of direction:** forecasting becomes a headline of Whitehall, not one scored signal among many. If yes, update `PLAN.md` sections 0.1 and 0.4 and add 2C to `Phase_dev.md` | Before any 2C spec |
+| 1 | ~~Confirm the change of direction.~~ **Decided Dec 21:** forecasting is a headline of Whitehall. `PLAN.md` sections 0.1, 0.2 and 0.4 and `Phase_dev.md` section 10.1 carry it | Done |
 | 2 | **F-80:** the owner's polling design, and what it returns to the model (section 4.1) | Before F-83's spec |
 | 3 | **Historical polls for backtests and F-91.** VoteHub's polls and averages start in January 2025 (`phase-1b-national-polls.md`), so they don't cover 2018 to 2024. The FiveThirtyEight archive is frozen at March 2025 but covers those years; its terms need checking. Without historical polls, backtests can cover fundamentals only | Before F-89 |
 | 4 | **Which outside models and ratings appear on the signal board,** and under what terms. Already an open question for F-50 | Now, because the archive can't be backfilled |
