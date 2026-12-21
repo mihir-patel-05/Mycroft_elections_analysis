@@ -7,7 +7,6 @@ const envSchema = z.object({
   DATABASE_URL: z.string(),
   // The mock election dashboard must boot before external credentials exist.
   FEC_API_KEY: z.string().trim().optional(),
-  GEMINI_API_KEY: z.string().trim().optional(),
   FEC_API_BASE_URL: z.string().default('https://api.open.fec.gov/v1'),
   // Address → 2026 congressional district lookup. Without a key the lookup returns 503.
   GEOCODIO_API_KEY: z.string().trim().optional(),
