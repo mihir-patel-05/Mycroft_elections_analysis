@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
-import { StaticRouter } from "react-router-dom/server";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AccountSession } from "./api";
 import { signInRequired } from "./flags";
@@ -17,9 +17,9 @@ function render(location: string, { required, account }: { required?: boolean; a
   if (account !== undefined) client.setQueryData(ACCOUNT_QUERY_KEY, account);
   return renderToStaticMarkup(
     <QueryClientProvider client={client}>
-      <StaticRouter location={location}>
+      <MemoryRouter initialEntries={[location]}>
         <SignInGate required={required}><p>Whitehall</p></SignInGate>
-      </StaticRouter>
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
