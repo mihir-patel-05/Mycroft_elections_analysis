@@ -12,8 +12,9 @@ const db = new PrismaClient({ datasources: { db: { url: testDatabaseUrl ?? 'post
 // The real files, moved to years no real file has, so the test never touches real rows.
 const YEAR = 1901;
 const PRESIDENT_YEAR = 1902;
+const STATE_YEAR = 1903;
 const folder = new URL('../../../../CODE/public/data/past-results/', import.meta.url);
-const meta = JSON.parse(readFileSync(new URL('meta.json', folder), 'utf8')) as { offices: Record<PastOffice, PastDataset> };
+const meta = JSON.parse(readFileSync(new URL('meta.json', folder), 'utf8')) as { offices: Record<PastOffice, PastDataset> & { president: { earlier: PastDataset } } };
 
 const moved = (name: string, year: number) => {
   const file = JSON.parse(readFileSync(new URL(`${name}.json`, folder), 'utf8'));
@@ -23,9 +24,9 @@ const load = (file: PastFile) => importPastResults(db, file, meta.offices[file.o
 const changes = ({ inserted, updated, removed, unchanged }: Awaited<ReturnType<typeof load>>) => ({ inserted, updated, removed, unchanged });
 
 async function clean() {
-  const where = { year: { in: [YEAR, PRESIDENT_YEAR] } };
+  const where = { year: { in: [YEAR, PRESIDENT_YEAR, STATE_YEAR] } };
   await db.historicalResult.deleteMany({ where });
-  await db.ingestionRun.deleteMany({ where: { source: { key: { in: Object.values(PAST_SOURCE_KEYS) } }, OR: [YEAR, PRESIDENT_YEAR].map((year) => ({ metadata: { path: ['year'], equals: year } })) } });
+  await db.ingestionRun.deleteMany({ where: { source: { key: { in: Object.values(PAST_SOURCE_KEYS) } }, OR: [YEAR, PRESIDENT_YEAR, STATE_YEAR].map((year) => ({ metadata: { path: ['year'], equals: year } })) } });
 }
 after(async () => {
   if (!skip) await clean();
@@ -78,11 +79,23 @@ test('the database adds up to the file, and nothing is written when a load fails
 
   // The database refuses the last batch, after the changed rows were already deleted and the first batches written.
   if (file.office !== 'president') throw new Error('unreachable');
-  const broken = structuredClone(file);
+  const broken = structuredClone({ ...file, counties: file.counties! });
   for (const state of Object.values(broken.states)) state.votes[0] += 1;
   const last = Object.keys(broken.counties).at(-1)!;
   for (const county of Object.values(broken.counties)) county[0] += 1;
   broken.counties[last][0] = 3_000_000_000;
   await assert.rejects(load(broken));
   assert.deepEqual(await storedTotals(db, 'PRESIDENT', PRESIDENT_YEAR), result.totals);
+});
+
+test('a state-only election has its own source, and leaves the county dataset\'s name and version alone', { skip }, async () => {
+  await load(moved('president-2020', PRESIDENT_YEAR));
+  const file = moved('president-1996', STATE_YEAR);
+  const early = (item: PastFile) => importPastResults(db, item, meta.offices.president.earlier, { text: JSON.stringify(item), storageKey: 'test:past-results-early', contentType: 'application/json' });
+  const first = await early(file);
+  assert.deepEqual(Object.keys(first.totals), ['STATE']);
+  assert.deepEqual(changes(await early(file)), { inserted: 0, updated: 0, removed: 0, unchanged: first.read });
+  const source = async (year: number) => (await db.historicalResult.findFirstOrThrow({ where: { year }, include: { source: true } })).source;
+  assert.deepEqual([(await source(STATE_YEAR)).key, (await source(STATE_YEAR)).homepageUrl], [PAST_SOURCE_KEYS.presidentState, 'https://doi.org/10.7910/DVN/42MVDX']);
+  assert.deepEqual([(await source(PRESIDENT_YEAR)).key, (await source(PRESIDENT_YEAR)).homepageUrl], [PAST_SOURCE_KEYS.president, 'https://doi.org/10.7910/DVN/VOQCHQ']);
 });

@@ -5,13 +5,17 @@
  *
  *   npm run build:past-results                      # reads ../backend/data/medsl
  *   npm run build:past-results -- --src=/path/to/medsl
+ *   npm run build:past-results -- --only=president-state   # just the presidential elections before 2000
  *
  * Inputs (not committed; see backend/data/medsl/README.md):
  *   Presidental_county_2024/countypres_2000-2024.csv   County Presidential Election Returns 2000–2024
+ *   President_state_1976-2024/1976-2024-president.csv  U.S. President 1976–2024, by state (read for 1976–1996 only)
  *   Senate/1976-2024-senate-state.csv                  U.S. Senate Statewide 1976–2024
  *   USHOUSE_1976-2024/1976-2024-house.tab              U.S. House 1976–2024
  *
  * Output: public/data/past-results/{meta,president-YYYY,president-series,senate-YYYY,house-YYYY}.json
+ *
+ * Presidential elections before 2000 come from MIT's state-level file, so those years have no `counties` at all.
  *
  * Only vote counts are stored. Shares, margins, and shifts are computed in the
  * browser from them. Every rule below is applied in code, and a check report is
@@ -26,19 +30,24 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const srcArg = process.argv.find((arg) => arg.startsWith("--src="));
 const SRC = resolve(srcArg ? srcArg.slice(6) : join(root, "../backend/data/medsl"));
 const OUT = join(root, "public/data/past-results");
+/** Rebuilds only the presidential elections before 2000, and leaves every other file and its load date alone. */
+const ONLY_EARLIER = process.argv.includes("--only=president-state");
 
 const FILES = {
   president: "Presidental_county_2024/countypres_2000-2024.csv",
+  presidentState: "President_state_1976-2024/1976-2024-president.csv",
   senate: "Senate/1976-2024-senate-state.csv",
   house: "USHOUSE_1976-2024/1976-2024-house.tab",
 };
 const HEADERS = {
   president: ["state", "county_name", "year", "state_po", "county_fips", "office", "candidate", "party", "candidatevotes", "totalvotes", "version", "mode"],
+  presidentState: ["year", "state_po", "office", "candidate", "party_detailed", "writein", "candidatevotes", "totalvotes", "version", "party_simplified"],
   senate: ["year", "state", "state_po", "stage", "special", "candidate", "party_detailed", "writein", "mode", "candidatevotes", "totalvotes", "unofficial", "version", "party_simplified"],
   house: ["year", "state", "state_po", "district", "stage", "runoff", "special", "candidate", "party", "writein", "mode", "candidatevotes", "totalvotes", "unofficial", "version", "fusion_ticket"],
 };
 const SOURCES = {
   president: { dataset: "County Presidential Election Returns 2000–2024", doi: "https://doi.org/10.7910/DVN/VOQCHQ" },
+  presidentState: { dataset: "U.S. President 1976–2024", doi: "https://doi.org/10.7910/DVN/42MVDX" },
   senate: { dataset: "U.S. Senate Statewide 1976–2024", doi: "https://doi.org/10.7910/DVN/PEJ5QU" },
   house: { dataset: "U.S. House 1976–2024", doi: "https://doi.org/10.7910/DVN/IG0UN2" },
 };
@@ -155,9 +164,37 @@ const CERTIFIED_STATE_TOTALS = {
       ["JAMES HARRIS", "SOCIALIST WORKERS", 562],
       ["WRITE-INS", "OTHER", 40],
     ],
+    maxChange: 0.001,
     note: "Florida's total is the certified canvass, Bush 2,912,790 to Gore 2,912,253 (537 votes). Its county returns add up to Gore by 202; the 2,450 certified votes they lack are in the state total only.",
   },
+  // MIT's state file has Clinton 525,514 and Perot 119,257. The FEC (Federal Elections 92, pages 10, 26 and 27) and the
+  // American Presidency Project both have these counts, which add up to the FEC's total of 1,202,527.
+  "1992|SC": {
+    d: 479514,
+    r: 577507,
+    others: [
+      ["ROSS PEROT", "INDEPENDENT", 138872],
+      ["ANDRE MARROU", "LIBERTARIAN", 2719],
+      ["HOWARD PHILLIPS", "AMERICAN", 2680],
+      ["LENORA FULANI", "UNITED CITIZENS", 1235],
+    ],
+    maxChange: 0.025,
+    note: "South Carolina's total is the FEC's official count. MIT's file has 46,000 more votes for Clinton and 19,615 fewer for Perot.",
+  },
 };
+
+/** The certified canvass in place of the file's own total. `filed` is [D, R, other] as the file adds up. */
+function certify(year, state, filed) {
+  const certified = CERTIFIED_STATE_TOTALS[`${year}|${state}`];
+  if (!certified) return null;
+  const others = certified.others.reduce((sum, [, , n]) => sum + n, 0);
+  const certifiedTotal = certified.d + certified.r + others;
+  const filedTotal = filed[0] + filed[1] + filed[2];
+  // A guard against a mistyped override: the canvass may add or correct ballots, not replace the file.
+  check(Math.abs(certifiedTotal - filedTotal) / filedTotal < certified.maxChange, `President ${year} ${state}: certified total ${certifiedTotal} is not within ${certified.maxChange * 100}% of the file's ${filedTotal}`);
+  report.push(`President ${year} ${state}: certified canvass D ${certified.d.toLocaleString()} R ${certified.r.toLocaleString()} other ${others.toLocaleString()} replaces the file's D ${filed[0].toLocaleString()} R ${filed[1].toLocaleString()} other ${filed[2].toLocaleString()}`);
+  return { ...certified, o: others };
+}
 
 /**
  * Kansas City, Missouri reports apart from Jackson County (FIPS 2938000 through 2020, 36000 in 2024).
@@ -175,6 +212,13 @@ function countyCode(row) {
   if (fips === "46113") return "46102";
   return fips;
 }
+
+// Margin series for the detail panel: D share minus R share, in points, per year. One decimal, or
+// two under a tenth of a point so a race like Florida 2000 (R+0.01) keeps its winner.
+const margin = ([d, r, o]) => {
+  const value = ((d - r) / (d + r + o)) * 100;
+  return Math.abs(value) < 0.1 ? Math.round(value * 100) / 100 : Math.round(value * 10) / 10;
+};
 
 function buildPresident() {
   const rows = readTable("president");
@@ -258,17 +302,10 @@ function buildPresident() {
       states[state][pk] += n;
       if (pk === "o") { stateOthers[state] ??= {}; stateOthers[state][candidate] = (stateOthers[state][candidate] ?? 0) + n; }
     }
-    for (const [key, certified] of Object.entries(CERTIFIED_STATE_TOTALS)) {
-      const [y, state] = key.split("|");
-      if (y !== year) continue;
-      const filed = states[state];
-      const others = certified.others.reduce((sum, [, , n]) => sum + n, 0);
-      const certifiedTotal = certified.d + certified.r + others;
-      const filedTotal = filed.d + filed.r + filed.o;
-      // A guard against a mistyped override: the canvass may add or correct ballots, not replace the file.
-      check(Math.abs(certifiedTotal - filedTotal) / filedTotal < 0.001, `President ${year} ${state}: certified total ${certifiedTotal} is not within 0.1% of the file's ${filedTotal}`);
-      report.push(`President ${year} ${state}: certified canvass D ${certified.d.toLocaleString()} R ${certified.r.toLocaleString()} other ${others.toLocaleString()} replaces the file's D ${filed.d.toLocaleString()} R ${filed.r.toLocaleString()} other ${filed.o.toLocaleString()}`);
-      states[state] = { d: certified.d, r: certified.r, o: others };
+    for (const state of Object.keys(states)) {
+      const certified = certify(year, state, [states[state].d, states[state].r, states[state].o]);
+      if (!certified) continue;
+      states[state] = { d: certified.d, r: certified.r, o: certified.o };
       stateOthers[state] = Object.fromEntries(certified.others.map(([candidate, party, n]) => {
         partyOf.set(`${year}|${candidate}`, partyOf.get(`${year}|${candidate}`) ?? party);
         return [candidate, n];
@@ -290,20 +327,111 @@ function buildPresident() {
     check(Object.keys(states).length === 51, `President ${year} has ${Object.keys(states).length} states and DC, expected 51`);
   }
 
-  // Margin series for the detail panel: D share minus R share, in points, per year. One decimal, or
-  // two under a tenth of a point so a race like Florida 2000 (R+0.01) keeps its winner.
-  const margin = ([d, r, o]) => {
-    const value = ((d - r) / (d + r + o)) * 100;
-    return Math.abs(value) < 0.1 ? Math.round(value * 100) / 100 : Math.round(value * 10) / 10;
-  };
   const compact = (byYear) => years.map((year) => (byYear[year] ? margin(byYear[year]) : null));
-  write("president-series.json", {
+  const seriesFile = {
     years: years.map(Number),
     states: Object.fromEntries(Object.entries(series.states).map(([state, byYear]) => [state, compact(byYear)])),
     counties: Object.fromEntries(Object.entries(series.counties).map(([fips, byYear]) => [fips, compact(byYear)])),
-  });
-  return { years: years.map(Number), version: latestVersion(versions), countyMeta };
+  };
+  return { years: years.map(Number), version: latestVersion(versions), countyMeta, series: seriesFile };
 }
+
+// ---------------------------------------------------------------------------
+// President before 2000 (state file; it has no counties)
+// ---------------------------------------------------------------------------
+
+const FIRST_COUNTY_YEAR = 2000;
+/** "CARTER, JIMMY" → "JIMMY CARTER", as the county file writes names. The file doubles the quotes around nicknames. */
+function firstNameFirst(raw) {
+  const name = raw.replace(/""/g, '"');
+  const at = name.indexOf(", ");
+  if (at < 0) return name;
+  const [first, ...suffix] = name.slice(at + 2).split(", ");
+  return [first, name.slice(0, at), ...suffix].join(" ");
+}
+
+/** Rows that are write-ins, by any of the names the file uses. */
+const isScattering = (row) => row.candidate === "SCATTERING" || row.candidate === "BLANK VOTE/SCATTERING" || (row.candidate === "" && isTrue(row.writein));
+
+function buildEarlierPresident() {
+  const rows = readTable("presidentState").filter((row) => Number(row.year) < FIRST_COUNTY_YEAR);
+  const versions = new Set(rows.map((row) => row.version));
+  const years = [...new Set(rows.map((row) => Number(row.year)))].sort((a, b) => a - b);
+  const series = {}; // state → margins, one per year
+  for (const year of years) {
+    const mine = rows.filter((row) => Number(row.year) === year);
+    // The nominees, by the file's own spelling. New York lists each again under its other party lines (Liberal, Conservative),
+    // which the file calls "other"; every line of a nominee is that nominee's vote.
+    const nominee = (party) => {
+      const found = [...new Set(mine.filter((row) => row.party_simplified === party).map((row) => row.candidate))];
+      check(found.length === 1, `President ${year} has ${found.length} ${party} nominees: ${found.join("; ")}`);
+      return found[0];
+    };
+    const [dem, rep] = [nominee("DEMOCRAT"), nominee("REPUBLICAN")];
+    const tally = new Map(); // state → { votes, filed, stated, others }
+    for (const row of mine) {
+      const n = votes(row.candidatevotes);
+      if (n === null) { skip("president before 2000", "vote count not reported (NA)"); continue; }
+      const state = tally.get(row.state_po) ?? { votes: [0, 0, 0], filed: 0, stated: votes(row.totalvotes), others: new Map() };
+      tally.set(row.state_po, state);
+      state.filed += n;
+      // Nevada's "none" line elects no one, as in the other files. New York's line is nearly all blank ballots (152,951 in 1992),
+      // which the official total leaves out; Iowa's and Wisconsin's lines of the same name are write-ins.
+      if (NOT_CANDIDATES.has(row.candidate) || row.candidate === "NONE OF THE ABOVE" || (row.candidate === "BLANK VOTE/SCATTERING" && row.state_po === "NY")) {
+        skip("president before 2000", `ballot accounting row (${row.candidate}, ${row.state_po})`);
+        continue;
+      }
+      const slot = row.candidate === dem ? 0 : row.candidate === rep ? 1 : 2;
+      state.votes[slot] += n;
+      if (slot !== 2) continue;
+      const name = isScattering(row) ? "WRITE-INS" : row.candidate === "" ? "OTHER" : firstNameFirst(row.candidate);
+      const label = name === "WRITE-INS" ? "WRITE-IN" : row.party_detailed || (isTrue(row.writein) ? "WRITE-IN" : "OTHER");
+      const other = state.others.get(name) ?? { labels: new Set(), votes: 0 };
+      other.labels.add(label);
+      other.votes += n;
+      state.others.set(name, other);
+    }
+    const states = Object.fromEntries([...tally].sort(([a], [b]) => a.localeCompare(b)).map(([state, { votes: filedVotes, filed, stated, others }]) => {
+      check(filed === stated, `President ${year} ${state}: the candidates add up to ${filed}, not the file's total of ${stated}`);
+      const certified = certify(year, state, filedVotes);
+      if (certified) return [state, { votes: [certified.d, certified.r, certified.o], others: certified.others }];
+      return [state, {
+        votes: filedVotes,
+        others: [...others].sort(([a, x], [b, y]) => y.votes - x.votes || a.localeCompare(b)).map(([name, { labels, votes: n }]) => [name, [...labels].join(", "), n]),
+      }];
+    }));
+    check(Object.keys(states).length === 51 && Object.keys(states).every((state) => STATES.has(state) || state === "DC"), `President ${year} has ${Object.keys(states).length} states and DC, expected 51`);
+    const candidates = { D: firstNameFirst(dem), R: firstNameFirst(rep) };
+    // No `counties` key: absent, not empty and not zero.
+    write(`president-${year}.json`, { office: "president", year, candidates, states });
+    for (const [state, { votes: triple }] of Object.entries(states)) (series[state] ??= []).push(margin(triple));
+    const national = Object.values(states).reduce((sum, { votes: triple }) => sum.map((n, i) => n + triple[i]), [0, 0, 0]);
+    report.push(`President ${year}: ${Object.keys(states).length} states + DC, no counties; D ${national[0].toLocaleString()} (${candidates.D}), R ${national[1].toLocaleString()} (${candidates.R}), other ${national[2].toLocaleString()}`);
+  }
+  return { years, version: latestVersion(versions), series };
+}
+
+/** One margin series for all years. Counties have only the years in `countyYears`, so their lists stay as short as they were. */
+function writeSeries(earlier, recent) {
+  write("president-series.json", {
+    years: [...earlier.years, ...recent.years],
+    countyYears: recent.years,
+    states: Object.fromEntries(Object.entries(recent.states).map(([state, margins]) => [state, [...earlier.series[state], ...margins]])),
+    counties: recent.counties,
+  });
+}
+
+/** The president entry in meta.json: the county dataset, with the older state-only one beside it under its own name and DOI. */
+const withEarlier = (recent, earlier) => ({
+  ...recent,
+  years: [...earlier.years, ...recent.years],
+  countyYears: recent.years,
+  earlier: { generatedAt: new Date().toISOString(), years: earlier.years, levels: ["state"], ...SOURCES.presidentState, version: earlier.version, attribution: attribution("presidentState", earlier.version) },
+});
+const stateNotes = () => Object.fromEntries(Object.entries(CERTIFIED_STATE_TOTALS).map(([key, { note }]) => {
+  const [year, state] = key.split("|");
+  return [`president|${year}|${state}`, note];
+}));
 
 // ---------------------------------------------------------------------------
 // Senate and House races
@@ -409,10 +537,41 @@ function write(name, data) {
   writeFileSync(join(OUT, name), JSON.stringify(data));
 }
 
+const today = new Date().toISOString().slice(0, 10);
+const attribution = (office, version) =>
+  `MIT Election Data and Science Lab, ${SOURCES[office].dataset}, Harvard Dataverse, version ${version}, loaded ${today}.`;
+
+/** Prints the report and leaves with an error if a hard check failed. */
+function finish() {
+  console.log(report.join("\n"));
+  console.log("\nRows left out, by reason:");
+  for (const [office, reasons] of Object.entries(skipped)) for (const [reason, n] of Object.entries(reasons)) console.log(`  ${office}: ${reason}: ${n}`);
+  if (hardFailures.length) {
+    console.error(`\n${hardFailures.length} check(s) failed:\n  ${hardFailures.join("\n  ")}`);
+    process.exit(1);
+  }
+  console.log("\nAll checks passed.");
+  process.exit(0);
+}
+
+if (ONLY_EARLIER) {
+  const read = (name) => JSON.parse(readFileSync(join(OUT, name), "utf8"));
+  const [meta, series] = [read("meta.json"), read("president-series.json")];
+  const earlier = buildEarlierPresident();
+  // Drop what an earlier run of this step added, so running it twice gives the same files.
+  const { countyYears = meta.offices.president.years, earlier: _replaced, ...recent } = meta.offices.president;
+  const states = Object.fromEntries(Object.entries(series.states).map(([state, margins]) => [state, margins.slice(-countyYears.length)]));
+  writeSeries(earlier, { years: countyYears, states, counties: series.counties });
+  write("meta.json", { ...meta, offices: { ...meta.offices, president: withEarlier({ ...recent, years: countyYears }, earlier) }, stateNotes: stateNotes() });
+  finish();
+}
+
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 
 const president = buildPresident();
+const earlierPresident = buildEarlierPresident();
+writeSeries(earlierPresident, president.series);
 const senate = buildRaces("senate");
 const house = buildRaces("house");
 
@@ -427,23 +586,17 @@ const shapes = new Set(feature(atlas, atlas.objects.counties).features.map((item
 const unmatched = [...president.countyMeta].filter(([fips]) => !shapes.has(fips));
 const unmatchedByState = unmatched.reduce((acc, [, meta]) => ({ ...acc, [meta.state]: (acc[meta.state] ?? 0) + 1 }), {});
 
-const today = new Date().toISOString().slice(0, 10);
-const attribution = (office, version) =>
-  `MIT Election Data and Science Lab, ${SOURCES[office].dataset}, Harvard Dataverse, version ${version}, loaded ${today}.`;
 write("meta.json", {
   generatedAt: new Date().toISOString(),
   offices: {
-    president: { years: president.years, levels: ["state", "county"], ...SOURCES.president, version: president.version, attribution: attribution("president", president.version) },
+    president: withEarlier({ years: president.years, levels: ["state", "county"], ...SOURCES.president, version: president.version, attribution: attribution("president", president.version) }, earlierPresident),
     senate: { years: senate.years, levels: ["state"], ...SOURCES.senate, version: senate.version, attribution: attribution("senate", senate.version) },
     // The map draws 119th Congress districts (first used in 2024). Other years list races instead of coloring a map.
     house: { years: house.years, levels: ["district"], mapYears: [2024], ...SOURCES.house, version: house.version, attribution: attribution("house", house.version) },
   },
   // County results the map cannot place on a county shape, by state.
   // Where a state's total is not the sum of its county returns, and why.
-  stateNotes: Object.fromEntries(Object.entries(CERTIFIED_STATE_TOTALS).map(([key, { note }]) => {
-    const [year, state] = key.split("|");
-    return [`president|${year}|${state}`, note];
-  })),
+  stateNotes: stateNotes(),
   countyNotes: {
     AK: "Alaska reports presidential results by state house district, not by borough, so it has no county results; its districts count toward the state total.",
     ...(unmatchedByState.CT && { CT: "Connecticut results are reported by its former counties." }),
@@ -452,13 +605,6 @@ write("meta.json", {
 
 const sizes = readdirSync(OUT).map((name) => readFileSync(join(OUT, name)).length);
 console.log(`\nWrote ${sizes.length} files to ${OUT} (${(sizes.reduce((a, b) => a + b, 0) / 1e6).toFixed(1)} MB before compression)\n`);
-console.log(report.join("\n"));
-console.log("\nRows left out, by reason:");
-for (const [office, reasons] of Object.entries(skipped)) for (const [reason, n] of Object.entries(reasons)) console.log(`  ${office}: ${reason}: ${n}`);
-console.log(`\nCounties with no map shape: ${unmatched.length} (${Object.entries(unmatchedByState).map(([s, n]) => `${s} ${n}`).join(", ") || "none"})`);
+console.log(`Counties with no map shape: ${unmatched.length} (${Object.entries(unmatchedByState).map(([s, n]) => `${s} ${n}`).join(", ") || "none"})`);
 for (const [fips, meta] of unmatched.filter(([, meta]) => meta.state !== "AK")) console.log(`  ${fips} ${meta.name}, ${meta.state}`);
-if (hardFailures.length) {
-  console.error(`\n${hardFailures.length} check(s) failed:\n  ${hardFailures.join("\n  ")}`);
-  process.exit(1);
-}
-console.log("\nAll checks passed.");
+finish();

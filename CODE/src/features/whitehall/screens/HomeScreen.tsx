@@ -8,6 +8,7 @@ import { Chambers } from "../home/Chambers";
 import { CertificationPane } from "../home/CertificationPane";
 import { CountStatusPane } from "../home/CountStatus";
 import { Doors } from "../home/Doors";
+import { NationalPane } from "../home/NationalPane";
 import { liveSeats } from "../home/seats";
 import { countStatus, openRaces } from "../home/status";
 import { chamberClause, statusSentence } from "../home/words";
@@ -32,7 +33,7 @@ function absent(state: LiveResultsState): string | null {
   return null;
 }
 
-/** The result of the 2026 midterms: both chambers, the map, where every race stands, certification, and the other tools. */
+/** The result of the 2026 midterms: both chambers, the map, where every race stands, certification, national polls, and the other tools. */
 export default function HomeScreen() {
   const results = useLiveResults();
   const queryClient = useQueryClient();
@@ -80,6 +81,7 @@ export default function HomeScreen() {
         </>
       ) : null}
 
+      <NationalPane />
       <Doors />
     </>
   );

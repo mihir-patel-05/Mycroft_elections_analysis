@@ -3,9 +3,11 @@
 export type MarketScope = 'NATIONAL_HOUSE' | 'NATIONAL_SENATE' | 'STATE_SENATE' | 'HOUSE_DISTRICT';
 /**
  * Scopes for followed events (KALSHI_TRACKED_EVENTS, F-20). They live only on the board and in market_ticks;
- * followed House and Senate control reuse the national scopes with a race key that carries the year.
+ * CODE/src/features/election-monitor/useKalshiLive.ts repeats this list; change both together.
+ * Followed House and Senate control reuse the national scopes with a race key that carries the year.
  */
-export type FollowedScope = 'NATIONAL_PRESIDENT' | 'NATIONAL_POPULAR_VOTE' | 'STATE_PRESIDENT' | 'PRESIDENTIAL_NOMINEE' | 'OTHER';
+export type FollowedScope = 'NATIONAL_PRESIDENT' | 'NATIONAL_POPULAR_VOTE' | 'STATE_PRESIDENT' | 'DISTRICT_PRESIDENT'
+  | 'PRESIDENTIAL_NOMINEE' | 'PRESIDENTIAL_PRIMARY' | 'PRESIDENTIAL_MATCHUP' | 'PRESIDENTIAL_OUTCOME' | 'OTHER';
 export type BoardScope = MarketScope | FollowedScope;
 const SNAPSHOT_SCOPES: readonly string[] = ['NATIONAL_HOUSE', 'NATIONAL_SENATE', 'STATE_SENATE', 'HOUSE_DISTRICT'] satisfies MarketScope[];
 export function isSnapshotScope(scope: BoardScope): scope is MarketScope { return SNAPSHOT_SCOPES.includes(scope); }

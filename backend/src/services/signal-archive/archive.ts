@@ -6,6 +6,10 @@
  *   Only while the socket is live, so a stale board is never archived as the day's price.
  * - Polls: each candidate in a race whose `polls-avg-v1` average has the status `average`, `polls-avg-v1:<key>`, in
  *   percent. `too_few`, `stale` and `none` write nothing, as the site shows no average for them.
+ * - National polls (spec 020): one row per series, `US-NATIONAL` and `polls-avg-v1:<poll type>:<subject>`, while its
+ *   average has that status too. The value is the series' one-number summary in points: approve minus disapprove,
+ *   favorable minus unfavorable, or Democratic minus Republican; both shares are in `detail`. The 2028 primary polls
+ *   have no average, so they have no row.
  *
  * The day is New York's calendar date. Rows are inserted with skipDuplicates, so the first value of a day stays and a
  * second run that day adds only what is missing (a market added since, prices after the feed came back).
@@ -14,9 +18,11 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import type { PrismaClient as PollsPrismaClient } from '@prisma-polls/client';
 import { quoteFraction, validPrice } from '../kalshi/shared.js';
 import type { PollAverage } from '../polls/average.js';
+import { APPROVAL_SUBJECT, GENERIC_BALLOT_CYCLE, readNationalSeries, type AveragedSeries, type NationalSeries } from '../polls/national.js';
 import { getRaceAverages, PollsNotLoadedError } from '../polls/poll-read.js';
 
 export const ARCHIVE_TIME_ZONE = 'America/New_York';
+export const NATIONAL_KEY = 'US-NATIONAL';
 
 export interface ArchiveRow {
   raceKey: string;
@@ -24,7 +30,8 @@ export interface ArchiveRow {
   /** Midnight UTC of the New York date; stored as a DATE. */
   day: Date;
   value: number;
-  unit: 'usd' | 'pct';
+  /** A price in dollars, a share in percent, or the difference between two shares in points (it can be negative). */
+  unit: 'usd' | 'pct' | 'pts';
   source: 'kalshi' | 'votehub';
   detail: Prisma.InputJsonObject;
   capturedAt: Date;
@@ -102,6 +109,34 @@ export function pollRows(averages: Record<string, PollAverage>, day: string, cap
   })));
 }
 
+/** One row per national series with a real average, valued at the difference between its two shares. */
+export function nationalRows(national: NationalSeries, day: string, capturedAt: Date): ArchiveRow[] {
+  const row = (type: string, subject: string, answers: [string, string], { average, first, second, net }: AveragedSeries): ArchiveRow[] =>
+    average.status !== 'average' || net === null ? [] : [{
+      raceKey: NATIONAL_KEY,
+      signal: `${average.method}:${type}:${subject.toLowerCase().replace(/\s+/g, '-')}`,
+      day: asDate(day),
+      value: net,
+      unit: 'pts',
+      source: 'votehub',
+      detail: {
+        subject,
+        [answers[0]]: first,
+        [answers[1]]: second,
+        pollsterCount: average.pollsterCount,
+        newestEndDate: average.newestEndDate,
+        windowDays: average.windowDays,
+        asOf: average.asOf,
+      },
+      capturedAt,
+    }];
+  return [
+    ...row('approval', APPROVAL_SUBJECT, ['approve', 'disapprove'], national.approval),
+    ...national.favorability.flatMap(({ subject, series }) => row('favorability', subject, ['favorable', 'unfavorable'], series)),
+    ...row('generic-ballot', GENERIC_BALLOT_CYCLE, ['dem', 'rep'], national.genericBallot),
+  ];
+}
+
 const BATCH = 1_000;
 
 /** Inserts only; rows the day already has are skipped. Returns rows added. */
@@ -129,6 +164,7 @@ export interface ArchiveRun {
   /** Rows offered from each source; `written` is how many the day did not have yet. */
   kalshi: number;
   polls: number;
+  national: number;
   written: number;
   /** Why a source gave nothing, in words for the log. */
   skipped: string[];
@@ -159,8 +195,18 @@ export async function runSignalArchive(deps: ArchiveDeps): Promise<ArchiveRun> {
     }
   }
 
-  const written = await writeArchive(deps.db, [...kalshi, ...polls]);
-  return { day, kalshi: kalshi.length, polls: polls.length, written, skipped };
+  let national: ArchiveRow[] = [];
+  if (deps.pollsDb) {
+    try {
+      national = nationalRows(await readNationalSeries(deps.pollsDb, day, deps.pollSource), day, now);
+      if (national.length === 0) skipped.push('National polls: no series has a current average');
+    } catch (error) {
+      skipped.push(`National polls: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  const written = await writeArchive(deps.db, [...kalshi, ...polls, ...national]);
+  return { day, kalshi: kalshi.length, polls: polls.length, national: national.length, written, skipped };
 }
 
 async function readPollRows(pollsDb: PollsPrismaClient, day: string, capturedAt: Date, source?: string): Promise<ArchiveRow[]> {

@@ -98,7 +98,10 @@ export function useLayer({ layer, geography, moment, extra, pastYear, censusMetr
   const pastMeta = usePastMeta(past);
   const pastOffice = geography === "district" ? ("house" as const) : ("president" as const);
   const officeMeta = pastMeta.data?.offices[pastOffice];
-  const years = useMemo(() => (pastOffice === "house" ? officeMeta?.mapYears ?? [] : officeMeta?.years.filter((year) => year >= 2000) ?? []), [pastOffice, officeMeta]);
+  // Presidential results before 2000 are by state only, so the county map doesn't offer those years.
+  const years = useMemo(() => (
+    pastOffice === "house" ? officeMeta?.mapYears : geography === "state" ? officeMeta?.years : officeMeta?.countyYears
+  ) ?? [], [pastOffice, geography, officeMeta]);
   const year = pastYear !== null && years.includes(pastYear) ? pastYear : years.at(-1) ?? null;
   const pastData = usePastYear<PresidentYear | HouseYear>(pastOffice, past ? year : null);
 

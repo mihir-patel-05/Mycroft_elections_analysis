@@ -126,7 +126,8 @@ export function findBigMoves(history: ReadonlyMap<string, PriceSample[]>, market
   const out: BigMove[] = [];
   for (const [ticker, samples] of history) {
     const market = markets.get(ticker);
-    if (!market || market.pricePercent === null || samples.length < 2) continue;
+    // Followed markets (2028) are not races being counted.
+    if (!market || market.followed || market.pricePercent === null || samples.length < 2) continue;
     const current = market.pricePercent;
     const inWindow = samples.filter((sample) => sample.at >= now - MOVE_WINDOW_MS);
     if (inWindow.length === 0) continue;

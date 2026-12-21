@@ -1,0 +1,22 @@
+/* The 2028 view's own pieces. Everything else is whitehall.css. */
+.wh .h28-gap { margin-top: 10px; }
+.wh .h28-tight { margin: 2px 0 8px; }
+.wh .h28-soon { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; max-width: 640px; }
+.wh .h28-stats { display: grid; gap: 0 32px; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); margin: 14px 0 0; border-top: 1px solid var(--ink-3); }
+.wh .h28-stats > div { padding: 10px 0; border-bottom: 1px solid var(--hair); }
+.wh .h28-stats dd { margin: 2px 0 0; }
+.wh .h28-group { margin-top: 10px; }
+.wh .h28-people { margin-top: 4px; }
+.wh .h28-people > li, .wh .h28-poll { display: flex; flex-wrap: wrap; gap: 0 12px; justify-content: space-between; align-items: baseline; }
+.wh .h28-name { font-weight: 600; }
+.wh .h28-answers { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.wh .h28-kv { display: contents; }
+.wh .h28-cal > li { display: grid; grid-template-columns: 116px 1fr; gap: 10px; }
+.wh .h28-cal .num { font-weight: 600; white-space: normal; }
+.wh .h28-note { display: block; margin-top: 2px; }
+.wh .h28-rules td:nth-child(-n+2) { white-space: nowrap; }
+@container (max-width: 640px) {
+  .wh .h28-stats { grid-template-columns: 1fr 1fr; gap: 0 20px; }
+  .wh .h28-rules td, .wh .h28-rules th { white-space: normal !important; }
+  .wh .h28-people .small a, .wh .h28-answers .lnk, .wh .h28-poll a, .wh .h28-note a { display: inline-block; padding: 8px 0; }
+}

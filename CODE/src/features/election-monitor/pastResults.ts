@@ -13,15 +13,21 @@ export type Party = "D" | "R" | "O";
 export const PAST_OFFICES: PastOffice[] = ["president", "senate", "house"];
 export const pastOfficeLabels: Record<PastOffice, string> = { president: "President", senate: "U.S. Senate", house: "U.S. House" };
 
-export interface PastOfficeMeta {
-  years: number[];
-  levels: string[];
-  /** House only: the years whose district lines match the outlines the map draws. */
-  mapYears?: number[];
+export interface PastDataset {
   dataset: string;
   doi: string;
   version: string;
   attribution: string;
+}
+export interface PastOfficeMeta extends PastDataset {
+  years: number[];
+  levels: string[];
+  /** President only: the years with results by county. Before 2000 the source has states only. */
+  countyYears?: number[];
+  /** President only: the years that come from a second dataset, and that dataset. */
+  earlier?: PastDataset & { years: number[]; levels: string[]; generatedAt: string };
+  /** House only: the years whose district lines match the outlines the map draws. */
+  mapYears?: number[];
 }
 export interface PastMeta {
   generatedAt: string;
@@ -41,6 +47,15 @@ export interface Race {
   status?: "unopposed";
   candidates: RaceCandidate[];
 }
+/** The dataset one year's results come from: president has two, before and from 2000. */
+export const datasetFor = (office: PastOfficeMeta, year: number | null) => (year !== null && office.earlier?.years.includes(year) ? office.earlier : office);
+
+/** Why a presidential year can't be shown by county. */
+export function noCountiesNote(meta: PastMeta | undefined, year: number | null) {
+  const first = meta?.offices.president.countyYears?.[0];
+  return `Our source has ${year} by state only.${first ? ` County results start in ${first}.` : ""}`;
+}
+
 /** `[Democratic, Republican, everyone else]` votes. */
 export type VoteTriple = [number, number, number];
 export interface PresidentYear {
@@ -48,12 +63,25 @@ export interface PresidentYear {
   year: number;
   candidates: { D: string; R: string };
   states: Record<string, { votes: VoteTriple; others: Array<[string, string, number]> }>;
-  counties: Record<string, VoteTriple>;
+  /** Absent before 2000, when the source has states only. */
+  counties?: Record<string, VoteTriple>;
 }
 export interface SenateYear { office: "senate"; year: number; states: Record<string, Race[]> }
 export interface HouseYear { office: "house"; year: number; districts: Record<string, Race[]> }
 export type PastYear = PresidentYear | SenateYear | HouseYear;
-export interface PresidentSeries { years: number[]; states: Record<string, Array<number | null>>; counties: Record<string, Array<number | null>> }
+export interface PresidentSeries {
+  years: number[];
+  /** One margin for each of `years`. */
+  states: Record<string, Array<number | null>>;
+  countyYears: number[];
+  /** One margin for each of `countyYears`, which start later than `years`. */
+  counties: Record<string, Array<number | null>>;
+}
+
+/** The years and margins of a county, or of its state when no county is chosen. */
+export function marginHistory(series: PresidentSeries, state: string | null, county: string | null): { years: number[]; margins: Array<number | null> | undefined } {
+  return county ? { years: series.countyYears, margins: series.counties[county] } : { years: series.years, margins: state ? series.states[state] : undefined };
+}
 
 const BASE = `${import.meta.env.BASE_URL}data/past-results`;
 
@@ -234,7 +262,7 @@ export const BIN_COLORS: Record<string, string> = {
 export function personName(raw: string) {
   if (raw !== raw.toUpperCase()) return raw;
   return raw.toLowerCase()
-    .replace(/(^|[\s'"(-])(\p{L})/gu, (_, sep: string, ch: string) => sep + ch.toUpperCase())
+    .replace(/(^|[\s'"(.-])(\p{L})/gu, (_, sep: string, ch: string) => sep + ch.toUpperCase())
     .replace(/\b(Ii|Iii|Iv)\b/g, (numeral) => numeral.toUpperCase())
     .replace(/\bMc(\p{L})/gu, (_, ch: string) => `Mc${ch.toUpperCase()}`);
 }

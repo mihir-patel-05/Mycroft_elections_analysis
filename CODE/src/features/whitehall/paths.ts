@@ -18,6 +18,16 @@ export const PATHS = {
   news: "/news",
   simulator: "/simulator/midterms",
   simulatorElectoral: "/simulator",
+  // The 2028 view (docs/plans/phase-2c-contracts.md).
+  hub2028: "/2028",
+  yourMap: "/2028/map",
+  primaries: "/2028/primaries",
+  forecast: "/2028/forecast",
+  scenarios: "/2028/scenarios",
+  pathsTo270: "/2028/paths",
+  signalBoard: "/2028/signals",
+  trackRecord: "/2028/track-record",
+  night2028: "/2028/night",
 } as const;
 
 const query = (params: Record<string, string | number | null | undefined>) => {

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { API_BASE_URL } from "@/lib/apiBase";
 import type {
-  CompareData, CountData, ElectionId, ElectionsData, Geography, PlaceData, PlaceId, RaceCode, ReplayData,
+  CompareData, CountData, ElectionId, ElectionsData, FieldData, Geography, PlaceData, PlaceId, RaceCode, ReplayData,
   ReplayPricesData, ReplayRaceData, ScorecardData, V1Meta,
 } from "./types";
 
@@ -41,3 +41,4 @@ export const useReplayPrices = (year = 2026) => useV1<ReplayPricesData>(`/replay
 export const useReplayRace = (code: RaceCode | null, year = 2026) => useV1<ReplayRaceData>(code ? `/replay/${year}/races/${encodeURIComponent(code)}` : null);
 export const useCount = (office: "senate" | "house", state?: string | null, year = 2026) => useV1<CountData>(`/replay/${year}/count`, { office, state });
 export const useScorecard = (year = 2026, cutoff?: string | null) => useV1<ScorecardData>(`/scorecard/${year}`, { cutoff });
+export const useField = () => useV1<FieldData>("/field/2028");

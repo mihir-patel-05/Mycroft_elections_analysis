@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import { districtLabel, numberFormat } from "./constants";
 import { useCountyNames } from "./demographics";
 import {
-  BIN_COLORS, decisiveRace, describeResult, describeShift, formatPts, partyLabel, pastOfficeLabels, personName, presidentResult, raceResult, shiftResult,
+  BIN_COLORS, datasetFor, decisiveRace, describeResult, describeShift, formatPts, marginHistory, noCountiesNote, partyLabel, pastOfficeLabels, personName, presidentResult, raceResult, shiftResult,
   usePresidentSeries, type HouseYear, type PresidentYear, type Race, type SenateYear,
 } from "./pastResults";
 import type { PastResultsView } from "./usePastResultsView";
@@ -90,11 +90,12 @@ function PresidentPanel({ view, stateCode, stateName, county }: { view: PastResu
   const countyNames = useCountyNames(county ? stateCode : null);
   const year = view.year!;
   const names = data.candidates;
+  const history = series.data && marginHistory(series.data, stateCode, county);
 
   let votes: [number, number, number] | undefined;
   let place: string;
   if (county) {
-    votes = data.counties[county];
+    votes = data.counties?.[county];
     place = countyNames.get(county) ?? `County ${county}`;
   } else if (stateCode) {
     votes = data.states[stateCode]?.votes;
@@ -112,7 +113,7 @@ function PresidentPanel({ view, stateCode, stateName, county }: { view: PastResu
       <section className="em-card">
         <h3>{place} · President {year}</h3>
         {note && <p className="em-past-fine">{note}</p>}
-        {result.status !== "ok" || !votes ? <p className="em-past-fine">{county ? "No county result reported for this place." : "Not reported."}</p> : (
+        {result.status !== "ok" || !votes ? <p className="em-past-fine">{!county ? "Not reported." : view.hasCounties ? "No county result reported for this place." : noCountiesNote(view.meta, view.year)}</p> : (
           <>
             <p className="em-past-headline">{describeResult(result, "president", year)[0]}</p>
             <table className="em-past-table">
@@ -129,12 +130,12 @@ function PresidentPanel({ view, stateCode, stateName, county }: { view: PastResu
           </>
         )}
       </section>
-      {view.metric === "shift" && view.from !== null && <ShiftCard view={view} stateCode={stateCode} county={county} place={place} />}
+      {view.metric === "shift" && view.from !== null && (!county || view.hasCounties) && <ShiftCard view={view} stateCode={stateCode} county={county} place={place} />}
       <section className="em-card">
         <MarginHistory
           title="Presidential margin by year"
-          years={series.data?.years ?? []}
-          series={!series.data ? undefined : county ? series.data.counties[county] : stateCode ? series.data.states[stateCode] : undefined}
+          years={history?.years ?? []}
+          series={history?.margins}
         />
         {!stateCode && <p className="em-past-fine">Select a state or county for its margin history.</p>}
         {county && series.data && !series.data.counties[county] && <p className="em-past-fine">No margin history for this county.</p>}
@@ -257,7 +258,7 @@ export function PastResultsTab({ view, stateCode, stateName, district, county }:
   if (view.error) return <section className="em-card"><p className="em-past-fine">Past results could not be loaded.</p></section>;
   if (view.loading || !view.data || view.year === null) return <section className="em-card"><p className="em-past-fine" role="status">Loading past results…</p></section>;
   const office = view.data.office;
-  const source = view.meta?.offices[office];
+  const source = view.meta && datasetFor(view.meta.offices[office], view.year);
   return (
     <div className="em-past-tab">
       <p className="em-note" role="note">{pastOfficeLabels[office]} results from MIT Election Lab files. These are past elections, not 2026 results or predictions.</p>

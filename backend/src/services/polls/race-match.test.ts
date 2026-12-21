@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { indexCandidates, isOtherAnswer, matchRace } from './race-match.js';
 import { CANDIDATES, votehubPoll } from './test-fixtures.js';
-import { parseVoteHubPoll, type ParsedPoll } from './votehub-client.js';
+import { isRacePoll, parseVoteHubPoll, type ParsedRacePoll } from './votehub-client.js';
 
 const races = indexCandidates(CANDIDATES);
-const poll = (overrides: Record<string, unknown> = {}): ParsedPoll => {
+const poll = (overrides: Record<string, unknown> = {}): ParsedRacePoll => {
   const parsed = parseVoteHubPoll(votehubPoll(overrides));
-  assert.ok(parsed.ok);
+  assert.ok(parsed.ok && isRacePoll(parsed.poll));
   return parsed.poll;
 };
 

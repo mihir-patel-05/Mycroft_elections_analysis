@@ -1,6 +1,6 @@
 # Phase 1B: national polls from VoteHub
 
-**Status:** proposed on Dec 21, 2026. Nothing here is built. It needs a feature ID in `PLAN.md` section 0.4 and its own spec (`specs/NNN-national-polls/`) before work starts.
+**Status:** built on Dec 21, 2026, not deployed. The spec, its decisions and the owner steps are in `specs/020-national-polls/`. It still needs a feature ID in `PLAN.md` section 0.4. The poll counts in section 1 are out of date: VoteHub's totals later on Dec 21 were 3,252 approval, 1,213 favorability, 751 generic ballot and 330 primary polls, 1,920 of them from before 2025.
 
 **Dates:** Jan 4 to Jan 15, 2027 *(proposed)*, alongside the rest of Phase 1 (`Phase_dev.md` section 6). About 3 to 4 days of work.
 

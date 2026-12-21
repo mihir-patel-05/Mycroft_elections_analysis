@@ -19,12 +19,18 @@ import { stateNames } from '../kalshi/shared.js';
 
 export const VOTEHUB_SOURCE = 'votehub';
 /** Bump when the parser's output changes, so a sync rewrites every stored row. */
-export const VOTEHUB_PARSER_VERSION = 'votehub-v1';
+export const VOTEHUB_PARSER_VERSION = 'votehub-v2';
 export const VOTEHUB_ATTRIBUTION = 'Polls via VoteHub, licensed CC BY 4.0';
 export const VOTEHUB_LICENSE_URL = 'https://creativecommons.org/licenses/by/4.0/';
 export const VOTEHUB_HOMEPAGE_URL = 'https://votehub.com/polls/';
+/** The product's name only: no address, repository or person. */
+export const VOTEHUB_USER_AGENT = 'Mycroft-Whitehall/1.0';
 /** VoteHub's names for Senate and House polls. */
 export const RACE_POLL_TYPES = ['us-senator', 'us-representative'] as const;
+/** VoteHub's names for polls that have a subject and no race. They skip the race matcher and the review queue. */
+export const SUBJECT_POLL_TYPES = ['approval', 'favorability', 'generic-ballot', 'presidential-primary'] as const;
+export type SubjectPollType = (typeof SUBJECT_POLL_TYPES)[number];
+export const PRIMARY_POLL_TYPE = 'presidential-primary' satisfies SubjectPollType;
 /** The most polls VoteHub returns in one request. */
 export const VOTEHUB_PAGE_SIZE = 500;
 
@@ -41,7 +47,8 @@ export interface ParsedAnswer {
 export interface ParsedPoll {
   externalId: string;
   pollType: string;
-  office: PollOfficeCode;
+  /** Null for a poll with a subject and no race (`SUBJECT_POLL_TYPES`). */
+  office: PollOfficeCode | null;
   subject: string | null;
   pollster: string;
   sponsors: string[];
@@ -51,16 +58,30 @@ export interface ParsedPoll {
   sampleSize: number | null;
   population: PollPopulationCode;
   isInternal: boolean;
+  /** The party a sponsor works for ("DEM", "REP"), or null when VoteHub marks none. */
+  partisan: string | null;
   url: string | null;
-  /** State and district when the record names them. The race matcher uses them only to break ties. */
+  /**
+   * State and district when the record names them. The race matcher uses them only to break ties. On a poll without a
+   * race, the state whose presidential primary it asks about; null when it is national.
+   */
   stateHint: string | null;
   districtHint: string | null;
   answers: ParsedAnswer[];
 }
 
+/** A poll of a Senate or House race. */
+export type ParsedRacePoll = ParsedPoll & { office: PollOfficeCode };
+
+export const isRacePoll = (poll: ParsedPoll): poll is ParsedRacePoll => poll.office !== null;
+
 export type ParseResult = { ok: true; poll: ParsedPoll } | { ok: false; reason: string };
 
-/** Senate or House for a VoteHub poll type, or null for one we don't ingest (approval, generic ballot, governor). */
+export function isSubjectPollType(pollType: string): pollType is SubjectPollType {
+  return (SUBJECT_POLL_TYPES as readonly string[]).includes(pollType);
+}
+
+/** Senate or House for a VoteHub poll type, or null for one that is neither (approval, generic ballot, governor). */
 export function classifyPollType(pollType: string): PollOfficeCode | null {
   const type = pollType.toLowerCase();
   if (/governor|gubernatorial|generic|approval|favorab|president/.test(type)) return null;
@@ -91,6 +112,28 @@ export function raceHintFromText(text: string | null): { state: string | null; d
   const lower = text.toLowerCase();
   const named = [...NAME_TO_STATE.entries()].sort((a, b) => b[0].length - a[0].length).find(([name]) => lower.includes(name));
   return { state: named?.[1] ?? null, district: null };
+}
+
+const PLACES = new Map([...NAME_TO_STATE, ['district of columbia', 'DC'], ['washington dc', 'DC'], ['washington, d.c.', 'DC']]);
+
+export interface PrimarySubject {
+  cycle: number;
+  party: 'D' | 'R';
+  /** Null is national. */
+  state: string | null;
+}
+
+/**
+ * "2028 Democratic" or "2028 New Hampshire Democratic". Null for anything else, so a place we don't know is never
+ * taken for a national poll.
+ */
+export function parsePrimarySubject(subject: string | null): PrimarySubject | null {
+  const match = /^(\d{4})\s+(?:(.+?)\s+)?(Democratic|Republican)$/i.exec(subject ?? '');
+  if (!match) return null;
+  const place = match[2]?.toLowerCase().replace(/\s+/g, ' ');
+  const state = place ? PLACES.get(place) ?? null : null;
+  if (place && !state) return null;
+  return { cycle: Number(match[1]), party: match[3].toLowerCase() === 'democratic' ? 'D' : 'R', state };
 }
 
 const PARTY_CODES: Array<[RegExp, string]> = [
@@ -141,6 +184,12 @@ function httpUrl(value: unknown): string | null {
   return candidate && /^https?:\/\//i.test(candidate) ? candidate : null;
 }
 
+/** "DEM" or "REP" as VoteHub marks a sponsor. The feed has also sent the text "[null]", which marks nothing. */
+function partisanOf(value: unknown): string | null {
+  const party = text(value);
+  return party && !/^\[?null\]?$/i.test(party) ? normalizeParty(party) : null;
+}
+
 /** A stable ID for a record without one, from the fields that identify a poll. */
 function derivedId(record: Record<string, unknown>): string {
   const key = [record.pollster, record.poll_type, record.subject, record.start_date, record.end_date, record.population, record.sample_size]
@@ -155,7 +204,7 @@ export function parseVoteHubPoll(raw: unknown, fallbackPollType?: string): Parse
   const pollType = text(record.poll_type) ?? fallbackPollType ?? null;
   if (!pollType) return { ok: false, reason: 'no poll_type' };
   const office = classifyPollType(pollType);
-  if (!office) return { ok: false, reason: `poll type ${pollType} is not a Senate or House race` };
+  if (!office && !isSubjectPollType(pollType)) return { ok: false, reason: `poll type ${pollType} is not one we store` };
   const pollster = text(record.pollster);
   if (!pollster) return { ok: false, reason: 'no pollster' };
   const endDate = isoDate(record.end_date);
@@ -166,7 +215,9 @@ export function parseVoteHubPoll(raw: unknown, fallbackPollType?: string): Parse
   const seen = new Set<string>();
   for (const answer of Array.isArray(record.answers) ? record.answers : []) {
     const item = (answer ?? {}) as Record<string, unknown>;
-    const choice = text(item.choice) ?? text(item.answer) ?? text(item.name);
+    const given = text(item.choice) ?? text(item.answer) ?? text(item.name);
+    // VoteHub has entered a few approval polls with the answer "Dissaprove"; `raw` keeps its spelling.
+    const choice = !office && given && /^diss?app?rove$/i.test(given) ? 'Disapprove' : given;
     const pct = number(item.pct ?? item.percent ?? item.value);
     if (!choice || pct === null || pct < 0 || pct > 100) continue;
     // Answer names are unique per poll in the database; keep the first.
@@ -178,13 +229,18 @@ export function parseVoteHubPoll(raw: unknown, fallbackPollType?: string): Parse
 
   const sample = number(record.sample_size);
   const subject = text(record.subject);
-  const fromText = raceHintFromText(subject);
-  const stateHint = stateCode(record.state) ?? fromText.state;
+  const primary = pollType === PRIMARY_POLL_TYPE ? parsePrimarySubject(subject) : null;
+  if (!office && !subject) return { ok: false, reason: `${pollType} poll without a subject` };
+  if (pollType === PRIMARY_POLL_TYPE && !primary) return { ok: false, reason: `primary subject "${subject}" names no party, or a place we don't know` };
+  const fromText = office ? raceHintFromText(subject) : { state: primary?.state ?? null, district: null };
+  const stateHint = (office ? stateCode(record.state) : null) ?? fromText.state;
   const districtValue = number(record.district ?? record.seat_number);
   const districtHint = office === 'HOUSE'
     ? (districtValue !== null && Number.isInteger(districtValue) && districtValue >= 0 && districtValue < 100 ? String(districtValue).padStart(2, '0') : fromText.district)
     : null;
 
+  const partisan = partisanOf(record.partisan);
+  const internal = record.internal === true || record.internal === 'true' || record.partisan === true;
   const id = record.id ?? record.poll_id;
   return {
     ok: true,
@@ -199,13 +255,49 @@ export function parseVoteHubPoll(raw: unknown, fallbackPollType?: string): Parse
       endDate,
       sampleSize: sample !== null && Number.isInteger(sample) && sample > 0 ? sample : null,
       population: population(record.population),
-      isInternal: record.internal === true || record.internal === 'true' || record.partisan === true,
+      // Outside races, a party committee's poll is an internal too: listed, never averaged.
+      isInternal: internal || (!office && partisan !== null),
+      partisan,
       url: httpUrl(record.url ?? record.source_url ?? record.source),
       stateHint,
       districtHint,
       answers,
     },
   };
+}
+
+/** One answer's value on one day of a series VoteHub averages itself. */
+export interface VoteHubAveragePoint {
+  /** YYYY-MM-DD */
+  day: string;
+  choice: string;
+  pct: number;
+  lower: number | null;
+  upper: number | null;
+}
+
+/**
+ * /averages/{key}/values: `{ "2025-01-21": { "approve": { "average": 56, "lower"?, "upper"? }, ... }, ... }`.
+ * A day or an answer that can't be read is left out; a response with nothing readable is an error, not an empty series.
+ */
+export function parseVoteHubAverage(body: unknown): VoteHubAveragePoint[] {
+  const percent = (value: unknown) => {
+    const parsed = number(value);
+    return parsed === null || parsed < 0 || parsed > 100 ? null : Math.round(parsed * 100) / 100;
+  };
+  const object = (value: unknown) => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
+  const points = Object.entries(object(body)).flatMap(([key, answers]) => {
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(key) ? isoDate(key) : null;
+    if (!day) return [];
+    return Object.entries(object(answers)).flatMap(([name, value]) => {
+      const choice = text(name);
+      const item = object(value);
+      const pct = percent(item.average);
+      return choice && pct !== null ? [{ day, choice, pct, lower: percent(item.lower), upper: percent(item.upper) }] : [];
+    });
+  });
+  if (points.length === 0) throw new VoteHubRequestError('VoteHub response has no daily averages');
+  return points.sort((a, b) => a.day.localeCompare(b.day));
 }
 
 /**
@@ -284,6 +376,11 @@ export class VoteHubClient {
     return pollPage(await this.getJson(this.pollsUrl(pollType))).polls;
   }
 
+  /** Every day of one of VoteHub's own averages. The endpoint is not in VoteHub's documentation. */
+  async getAverage(series: string): Promise<VoteHubAveragePoint[]> {
+    return parseVoteHubAverage(await this.getJson(`${this.baseUrl}/averages/${encodeURIComponent(series)}/values`));
+  }
+
   private async getJson(url: string): Promise<unknown> {
     let lastError: unknown;
     for (let attempt = 0; attempt <= this.retries; attempt++) {
@@ -293,7 +390,7 @@ export class VoteHubClient {
       try {
         const response = await this.fetchImpl(url, {
           signal: AbortSignal.timeout(30_000),
-          headers: { Accept: 'application/json', 'User-Agent': 'VoteInformed-polls-sync/1.0 (+https://github.com/mihir-patel-05/2026Midterms)' },
+          headers: { Accept: 'application/json', 'User-Agent': VOTEHUB_USER_AGENT },
         });
         const body = await response.text();
         if (response.ok) {

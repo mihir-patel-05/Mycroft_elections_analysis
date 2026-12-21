@@ -13,11 +13,14 @@ const WRITE_BATCH = 2_000;
 /** A remote database can take minutes for the first load. */
 const TRANSACTION = { maxWait: 30_000, timeout: 600_000 };
 
-export const PAST_SOURCE_KEYS: Record<PastOffice, string> = {
+export const PAST_SOURCE_KEYS = {
   president: 'mit-election-lab-president',
+  /** Presidential elections before 2000, from MIT's state file: a dataset of its own, with its own DOI and version. */
+  presidentState: 'mit-election-lab-president-state',
   senate: 'mit-election-lab-senate',
   house: 'mit-election-lab-house',
-};
+} as const;
+const sourceKey = (file: PastFile) => PAST_SOURCE_KEYS[file.office === 'president' && !file.counties ? 'presidentState' : file.office];
 
 /** What meta.json says about an office's dataset. */
 export interface PastDataset {
@@ -139,9 +142,10 @@ async function recordSource(tx: Prisma.TransactionClient, file: PastFile, datase
     lastCheckedAt: now,
     lastSuccessfulAt: now,
   };
+  const key = sourceKey(file);
   const source = await tx.dataSource.upsert({
-    where: { key: PAST_SOURCE_KEYS[file.office] },
-    create: { key: PAST_SOURCE_KEYS[file.office], type: 'OTHER', authority: 'MIT Election Data and Science Lab', ...described },
+    where: { key },
+    create: { key, type: 'OTHER', authority: 'MIT Election Data and Science Lab', ...described },
     update: described,
   });
   const run = await tx.ingestionRun.create({

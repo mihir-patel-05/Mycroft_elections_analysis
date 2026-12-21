@@ -12,6 +12,7 @@ Written Dec 21, 2026. **The direction was decided on Dec 21** (`PLAN.md` section
 |---|---|
 | `PLAN.md` section 0 | The decisions and the feature list. **If this file and PLAN.md disagree, PLAN.md wins** until it is updated |
 | `Phase_dev.md` | The build phases 0 to 6. Phase 2C is its section 10.1. In its terms, 2C starts when Phase 4 (the Python model layer, March to April 2027) ends and runs beside Phase 5 |
+| `docs/plans/phase-2c-implementation.md` | How these features get built, in what order, and what has started |
 | `docs/plans/polling-data.md` | The polls pipeline we already built |
 | `docs/plans/phase-1b-national-polls.md` | Phase 1B (proposed): national polls from VoteHub, including 2028 primary polls. The forecast's first polling input |
 | **This file** | The forecasting features, what they build on, and a proposed order |
@@ -51,7 +52,7 @@ Phase 2 shipped a working Whitehall on Dec 20 (specs 001 to 010 in `specs/`). It
 | **Races** | A page per race and the list of all 470 | Spec 010 |
 | **Scorecard** | Market prices and poll averages scored against the 2026 results (F-12) | Spec 006 |
 | **Signals**, **Election night** | The War Room's signal and night screens, moved into Whitehall's shell | Spec 003, `Phase_dev.md` section 4.4 |
-| **Past results** | President by state and county, Senate by state, House by district, **1976 to 2024** (#137) | Spec 001, `historical_results` |
+| **Past results** | President by state and county **2000 to 2024**; Senate by state and House by district **1976 to 2024** (#137) | Spec 001, `historical_results` |
 | **Read APIs** | Replay, compare, places, scorecard (#138) | Spec 002, `docs/plans/phase-2-contracts.md` |
 | **The 2026 record** | The locked Nov 3 record, confirmed in Mycroft's database | `docs/plans/lock-2026-record.md` |
 
@@ -70,9 +71,8 @@ Built earlier and still running underneath:
 
 | ID | Feature | Planned for |
 |---|---|---|
-| F-20, F-50 | Market price ticks and the daily signal archive | Dec 29. Every day without them is lost |
-| F-04 | Monitoring, analytics and stale-data alerts | Jan 1 |
-| — | Phase 1: run cheaply, Google sign-in before Whitehall opens | Jan 4 to 15 |
+| F-20, F-50, F-04 | Market price ticks, the daily signal archive, and monitoring | Built and merged Dec 21 |
+| — | Phase 1: run cheaply, Google sign-in before Whitehall opens | Built and merged Dec 21; sign-in is off until the owner sets it up |
 | — | **Phase 1B (proposed): national polls.** Store approval, favorability, the generic ballot and the 2028 primary polls; feed the archive; show approval on the home page | Jan 4 to 15 |
 | F-15, F-03, F-07, F-05 | CSV export, the `/data` page, dataset versions, trust pages | Mid-February |
 | F-09 | **The public release** | Feb 26, 2027 |
@@ -93,7 +93,7 @@ Most of a forecast's inputs are things we already collect or have scheduled. The
 | A forecast needs | We have | Gap |
 |---|---|---|
 | Polls | The VoteHub sync and `polls-avg-v1`. Phase 1B would store national and 2028 primary polls | 2028 general-election polls by state, matched to states not races. **The owner has a design for this; see F-80** |
-| Fundamentals: how each place usually votes | Past results from 1976 to 2024, already loaded; the compare screen's two-election diffs | A partisan lean per state and district (F-81) |
+| Fundamentals: how each place usually votes | Past results, already loaded (Senate and House from 1976, president from 2000; older presidential results are spec 019); the compare screen's two-election diffs | A partisan lean per state and district (F-81) |
 | The national environment | Approval and favorability on the home page (Phase 1B); the special elections index (F-14) | One combined, versioned estimate (F-82) |
 | The economy | FRED indicators | A fixed, published way to use them (F-81) |
 | Correlated uncertainty | F-60's simulation engine (shared national swing, regional and demographic error) | Extending it from seats to electoral votes (F-83) |
@@ -176,7 +176,7 @@ A forecast needs a place to live between now and the first votes. These are most
 | ID | Feature | What it does | Builds on | Effort |
 |---|---|---|---|---|
 | **F-94** | **2028 hub** | The landing page for the cycle: the presidential map, the Senate seats up and retirements (#148), every race in the universe (#161), a calendar of filing deadlines, primaries and conventions, and the countdown the shell used to show for Nov 3 | #148, #161, `Deadline` table | M |
-| **F-95** | **Primary tracker and delegate math** | Who has filed or formed a committee (from the FEC sync we already run), money raised, primary polls, the calendar and each party's delegate rules. Once voting starts: delegates won, delegates left, and a delegate simulator ("what share does a candidate need from here"). A delegate *forecast* comes last and only if the tracker is solid. This is #172, started earlier because candidates file in 2027 | FEC sync, F-80, #172 | M, then L for the forecast |
+| **F-95** | **Primary tracker and delegate math** | Who is running (kept in the admin dashboard, with FEC filings as suggestions; the FEC sync itself covers only House and Senate), money raised, primary polls, the calendar and each party's delegate rules. Once voting starts: delegates won, delegates left, and a delegate simulator ("what share does a candidate need from here"). A delegate *forecast* comes last and only if the tracker is solid. This is #172, started earlier because candidates file in 2027 | FEC sync, F-80, #172 | M, then L for the forecast |
 | **F-96** | **The changing electorate** | What has changed in each state and county since 2024: population and migration, age, education and race from the newest ACS, voter registration by party where states publish it, and turnout by group (#158). On the map as layers, and available to the scenario studio as starting points | ACS demographics, #158, F-17 | M |
 | — | **Redistricting tracker** (#162) | Already in Phase 5. A House forecast for 2028 is wrong without it, so it moves ahead of F-84 | PostGIS, Python | L (planned) |
 | — | **Weekly 2028 brief** (#174) | Already in the backlog. With a forecast it has a spine: what moved this week, and why (F-90) | F-90, the updates sign-up (#196) | S |
