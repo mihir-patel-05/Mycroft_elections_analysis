@@ -135,7 +135,7 @@ This adds four things, all on free tiers, for one user, and **all off and harmle
 | `api` | `SENTRY_ENVIRONMENT` | `RAILWAY_ENVIRONMENT_NAME`, else `NODE_ENV` | Environment tag |
 | `api` | `STALE_DATA_ALERTS_ENABLED` | `true` | The whole stale-data check |
 | `api` | `STALE_TICKS_MAX_HOURS` | `6` | Hours without a tick before alerting; `off` disables |
-| `api` | `SIGNAL_ARCHIVE_DUE_HOUR_ET` | `12` | Hour (0 to 23, Eastern) by which today's archive must exist; `off` disables |
+| `api` | `SIGNAL_ARCHIVE_DUE_HOUR_ET` | `12` | Hour (1 to 23, Eastern) by which today's archive must exist; `off` disables |
 | `api` | `DB_SIZE_ALERT_MB` | `3584` | Database size that alerts; `off` disables |
 | `web` | `VITE_SENTRY_DSN` | empty (off) | Turns Sentry on (build time) |
 | `web` | `VITE_SENTRY_RELEASE` | `RAILWAY_GIT_COMMIT_SHA` at build | Release tag |
