@@ -16,10 +16,10 @@ const testDatabaseUrl = process.env.TEST_DATABASE_URL;
 const skip = !testDatabaseUrl;
 const db = new PrismaClient({ datasources: { db: { url: testDatabaseUrl ?? 'postgresql://unused' } } });
 const folder = new URL('../../../../CODE/public/data/past-results/', import.meta.url);
-const meta = JSON.parse(readFileSync(new URL('meta.json', folder), 'utf8')) as { offices: Record<PastOffice, PastDataset> };
+const meta = JSON.parse(readFileSync(new URL('meta.json', folder), 'utf8')) as { offices: Record<PastOffice, PastDataset> & { president: { earlier: PastDataset } } };
 
 // The real files, moved to years no real file has, so the test never touches real rows.
-const FILES = { 'president-2020': 1904, 'president-2024': 1908, 'house-2022': 1906, 'house-2024': 1910, 'senate-2014': 1905, 'senate-2020': 1911 };
+const FILES = { 'president-1996': 1900, 'president-2020': 1904, 'president-2024': 1908, 'house-2022': 1906, 'house-2024': 1910, 'senate-2014': 1905, 'senate-2020': 1911 };
 const years = Object.values(FILES);
 const current = results2026(savedResults2026());
 const deps: HistoryDeps = { db, current: async () => current, acsYear: 1899 };
@@ -37,7 +37,7 @@ before(async () => {
   for (const [name, year] of Object.entries(FILES)) {
     const raw = JSON.parse(readFileSync(new URL(`${name}.json`, folder), 'utf8'));
     const file = checkPastFile({ ...raw, year }, { office: raw.office, year });
-    await importPastResults(db, file, meta.offices[file.office], { text: JSON.stringify(file), storageKey: `test:history-${name}`, contentType: 'application/json' });
+    await importPastResults(db, file, name === 'president-1996' ? meta.offices.president.earlier : meta.offices[file.office], { text: JSON.stringify(file), storageKey: `test:history-${name}`, contentType: 'application/json' });
   }
   loaded = await loadElections(deps);
 });
@@ -58,6 +58,8 @@ test('the list names every election, its levels and its source', { skip }, () =>
   const { data, meta: info } = envelopeSchema(ElectionsDataSchema).parse(JSON.parse(JSON.stringify(electionsAnswer(loaded))));
   const find = (id: string) => data.elections.find((election) => election.id === id)!;
   assert.deepEqual(find('1908-president').geographies, ['state', 'county']);
+  assert.deepEqual(find('1900-president').geographies, ['state'], 'before 2000 there are no counties');
+  assert.match(find('1900-president').source.name, /U\.S\. President 1976–2024/);
   assert.deepEqual(find('1906-house').geographies, ['state', 'district']);
   assert.deepEqual(find('2026-house').geographies, ['state', 'district', 'county']);
   assert.equal(find('1908-president').status, 'final');
@@ -82,6 +84,14 @@ test('president compares by state and by county', { skip }, async () => {
   assert.ok(county.meta.limitations.some((note) => note.includes('Alaska')));
   const one = await compare('1904-president', '1908-president', 'county', 'DE');
   assert.deepEqual([...one.rows.keys()], ['10001', '10003', '10005']);
+});
+
+test('president compares across 2000 by state, and says there are no counties before it', { skip }, async () => {
+  const { data, row } = await compare('1900-president', '1904-president', 'state');
+  assert.equal(data.counts.compared, 51);
+  // Pennsylvania, 1996 and 2020.
+  assert.deepEqual(row('PA').from, { d: 2215819, r: 1801169, o: 484319, total: 4501307 });
+  assert.throws(() => parseCompare({ from: '1900-president', to: '1904-president', geography: 'county' }, loaded.elections), /no 1900 President results by county.*by state/);
 });
 
 test('House districts compare when their lines match, and states when both parties ran everywhere', { skip }, async () => {
@@ -128,7 +138,7 @@ test('a place lists every election it has a result for', { skip }, async () => {
   const ours = georgia.elections.filter((entry) => years.includes(entry.election.year));
   assert.deepEqual(ours.map((entry) => `${entry.election.id} ${entry.stage}${entry.special ? ' special' : ''}`), [
     '1911-senate runoff', '1911-senate general', '1911-senate runoff special', '1911-senate general special',
-    '1910-house general', '1908-president general', '1906-house general', '1905-senate general', '1904-president general',
+    '1910-house general', '1908-president general', '1906-house general', '1905-senate general', '1904-president general', '1900-president general',
   ]);
   assert.equal(ours[0].candidates[0].name, 'Jon Ossoff');
   assert.equal(ours[0].raceCode, null, 'only 2026 races have a page');

@@ -40,7 +40,8 @@ const PresidentFile = z.strictObject({
   year: Year,
   candidates: z.strictObject({ D: z.string().min(1), R: z.string().min(1) }),
   states: z.record(StateCode, z.strictObject({ votes: Triple, others: z.array(z.tuple([z.string().min(1), z.string(), Votes])) })),
-  counties: z.record(z.string().regex(/^\d{5}$/), Triple),
+  // Absent before 2000: MIT's state file has no counties, and no counties is not the same as counties with no votes.
+  counties: z.record(z.string().regex(/^\d{5}$/), Triple).optional(),
 });
 const SenateFile = z.strictObject({ office: z.literal('senate'), year: Year, states: z.record(StateCode, z.array(Race).min(1)) });
 const HouseFile = z.strictObject({ office: z.literal('house'), year: Year, districts: z.record(z.string().regex(/^[A-Z]{2}-\d{2}$/), z.array(Race).min(1)) });
@@ -108,6 +109,9 @@ export function countedParty(filed: PartyLetter, label: string, race: { office: 
   return 'O';
 }
 
+/** MIT's county file starts here. Earlier presidential elections come from its state file. */
+export const FIRST_COUNTY_YEAR = 2000;
+
 /** Fewer places than this and the file was cut short. */
 const COMPLETE = { president: { states: 51, counties: 3_100 }, senate: { states: 30 }, house: { districts: 435 } };
 
@@ -139,7 +143,7 @@ export function checkPastFile(json: unknown, expected: { office: PastOffice; yea
   };
   if (file.office === 'president') {
     short('states', Object.keys(file.states).length, COMPLETE.president.states);
-    short('counties', Object.keys(file.counties).length, COMPLETE.president.counties);
+    if (file.counties || file.year >= FIRST_COUNTY_YEAR) short('counties', Object.keys(file.counties ?? {}).length, COMPLETE.president.counties);
   } else if (file.office === 'senate') short('states', Object.keys(file.states).length, COMPLETE.senate.states);
   else short('districts', Object.keys(file.districts).length, COMPLETE.house.districts);
   return file;
@@ -158,7 +162,7 @@ function presidentRows(file: Extract<PastFile, { office: 'president' }>): PastRo
     add('STATE', state, state, candidates.R, 'R', 'REPUBLICAN', r);
     for (const [name, label, n] of others) add('STATE', state, state, name, 'O', label, n);
   }
-  for (const [fips, [d, r, o]] of Object.entries(file.counties)) {
+  for (const [fips, [d, r, o]] of Object.entries(file.counties ?? {})) {
     const state = STATE_FIPS_TO_POSTAL[fips.slice(0, 2)];
     if (!state) throw new PastFileError(`County ${fips} is in no state. Nothing was written.`);
     add('COUNTY', fips, state, candidates.D, 'D', 'DEMOCRAT', d);

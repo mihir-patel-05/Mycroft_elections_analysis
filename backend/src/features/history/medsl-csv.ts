@@ -4,7 +4,7 @@
  *
  *   President  countypres_2000-2024.csv     Senate  1976-2024-senate-state.csv     House  1976-2024-house.tab
  */
-import { PastFileError, type PartyLetter, type PastOffice, type PastRace } from './past-file.js';
+import { FIRST_COUNTY_YEAR, PastFileError, type PartyLetter, type PastOffice, type PastRace } from './past-file.js';
 
 type Row = Record<string, string>;
 
@@ -63,6 +63,9 @@ function readRows(text: string, office: PastOffice): Row[] {
 
 /** The same object the JSON files hold, and MIT's version of the rows used. It still has to pass `checkPastFile`. */
 export function pastFileFromCsv(text: string, office: PastOffice, year: number): { file: unknown; version: string } {
+  if (office === 'president' && year < FIRST_COUNTY_YEAR) {
+    throw new PastFileError(`We can't read President ${year} from a CSV. Load the repo's president-${year}.json, which CODE/scripts/build-past-results.mjs makes from MIT's state file. Nothing was written.`);
+  }
   const rows = readRows(text, office).filter((row) => (office === 'president' ? Number(row.year) : cycleOf(row.year)) === year);
   if (rows.length === 0) throw new PastFileError(`The CSV has no ${office} rows for ${year}. Nothing was written.`);
   const version = rows.map((row) => versionOf(row.version)).sort().at(-1)!;

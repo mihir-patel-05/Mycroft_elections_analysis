@@ -18,7 +18,11 @@ const GEOGRAPHIES = { state: 'STATE', district: 'DISTRICT', county: 'COUNTY' } a
 const MIXED_ROUNDS = new Set(['SENATE|2002|LA', 'SENATE|2014|LA', 'SENATE|2016|LA', 'HOUSE|2006|LA-02', 'HOUSE|2014|LA-05', 'HOUSE|2014|LA-06', 'HOUSE|2016|LA-03', 'HOUSE|2016|LA-04', 'HOUSE|2020|LA-05']);
 const MIXED_NOTE = 'This race went to a runoff, and our source mixes the votes from both rounds, so we show no result.';
 
-const FLORIDA_2000 = 'The certified statewide count. Florida\'s counties add up to 2,450 fewer votes.';
+/** Presidential state totals that are the official count and not our source's own number, as in build-past-results.mjs. */
+const CERTIFIED_NOTES: Record<string, string> = {
+  '2000|FL': 'The certified statewide count. Florida\'s counties add up to 2,450 fewer votes.',
+  '1992|SC': 'The FEC\'s official count. Our source has 46,000 more votes for Clinton and 19,615 fewer for Perot.',
+};
 
 const SELECT = {
   office: true, year: true, geography: true, placeId: true, stateCode: true, stage: true, special: true, candidateName: true, party: true,
@@ -60,7 +64,7 @@ function toRaces(rows: Row[]): RaceResult[] {
         ...(first.heldInYear ? [`Held in ${first.heldInYear}`] : []),
         ...(group.some((row) => row.isFirstRound) ? ['First-choice votes, before the ranked-choice count'] : []),
         ...(group.some((row) => row.isUnofficial) ? ['Our source collected these votes before they were certified'] : []),
-        ...(first.office === 'PRESIDENT' && first.year === 2000 && first.placeId === 'FL' ? [FLORIDA_2000] : []),
+        ...(first.office === 'PRESIDENT' && CERTIFIED_NOTES[`${first.year}|${first.placeId}`] ? [CERTIFIED_NOTES[`${first.year}|${first.placeId}`]] : []),
       ],
     };
   });

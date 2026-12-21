@@ -20,6 +20,36 @@ test('a president file becomes a row for each candidate, by state and by county'
   assert.equal(rows.some((row) => row.geography === 'COUNTY' && row.stateCode === 'AK'), false, 'Alaska has no county results');
 });
 
+test('a presidential election before 2000 has states and no counties, not counties with zero votes', () => {
+  // National totals as the files add them up. How they differ from the official count: docs/plans/past-results-import.md.
+  const national = Object.fromEntries([1976, 1980, 1984, 1988, 1992, 1996].map((year) => {
+    const rows = rowsOf(load('president', year));
+    assert.ok(rows.every((row) => row.geography === 'STATE'), `${year} has states only`);
+    assert.equal(new Set(rows.map((row) => row.placeId)).size, 51);
+    return [year, (['D', 'R'] as const).map((party) => rows.filter((row) => row.party === party).reduce((sum, row) => sum + row.votes!, 0))];
+  }));
+  assert.deepEqual(national, {
+    1976: [40_825_839, 39_145_771], 1980: [35_480_948, 43_898_770], 1984: [37_568_137, 54_455_073],
+    1988: [41_809_074, 48_886_097], 1992: [44_908_303, 39_103_872], 1996: [47_401_898, 39_198_482],
+  });
+  // The FEC's count, not MIT's.
+  const carolina = rowsOf(load('president', 1992)).filter((row) => row.placeId === 'SC');
+  assert.deepEqual(carolina.slice(0, 3).map((row) => [row.candidateName, row.votes]), [['BILL CLINTON', 479_514], ['GEORGE H.W. BUSH', 577_507], ['ROSS PEROT', 138_872]]);
+  assert.equal(carolina.reduce((sum, row) => sum + row.votes!, 0), 1_202_527);
+  // New York adds each nominee's Liberal and Conservative lines to the major-party one, and counts no blank ballots.
+  const york = rowsOf(load('president', 1996)).filter((row) => row.placeId === 'NY');
+  assert.equal(york.filter((row) => row.candidateName === 'BILL CLINTON').length, 1);
+  assert.ok(!york.some((row) => /BLANK/.test(row.candidateName)));
+});
+
+test('only an election before 2000 may come without counties', () => {
+  const { counties: _gone, ...file } = JSON.parse(read('president-2000.json'));
+  assert.throws(() => checkPastFile(file, { office: 'president', year: 2000 }), /0 counties; a complete one has at least 3100/);
+  const early = JSON.parse(read('president-1996.json'));
+  assert.throws(() => checkPastFile({ ...early, counties: {} }, { office: 'president', year: 1996 }), /0 counties/);
+  assert.throws(() => pastFileFromCsv('year\n1996', 'president', 1996), /can't read President 1996 from a CSV/);
+});
+
 test('an unopposed candidate has no votes, not zero votes', () => {
   const row = rowsOf(load('house', 2024)).find((item) => item.placeId === 'FL-20')!;
   assert.equal(row.isUnopposed, true);
@@ -72,7 +102,7 @@ function toCsv(file: PastFile): string {
     const add = (state: string, fips: string, name: string, party: string, votes: number) => lines.push([file.year, state, 'X', fips, name, party, votes, '20260225', 'TOTAL']);
     const inCounties = new Map<string, number[]>();
     const stateOf = new Map(rowsOf(file).map((row) => [row.placeId, row.stateCode]));
-    for (const [fips, [d, r]] of Object.entries(file.counties)) {
+    for (const [fips, [d, r]] of Object.entries(file.counties ?? {})) {
       const state = stateOf.get(fips)!;
       add(state, String(Number(fips)), file.candidates.D, 'DEMOCRAT', d);
       add(state, String(Number(fips)), file.candidates.R, 'REPUBLICAN', r);
