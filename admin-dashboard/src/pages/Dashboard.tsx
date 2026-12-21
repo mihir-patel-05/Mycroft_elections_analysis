@@ -23,6 +23,7 @@ import { formatCalendarDate } from '../lib/calendarDate';
 import { LiveCoverageAdmin } from '../components/LiveCoverageAdmin';
 import { WarRoomFlagsAdmin } from '../components/WarRoomFlagsAdmin';
 import { CertificationAdmin } from '../components/CertificationAdmin';
+import { PresidentialFieldAdmin } from '../components/PresidentialFieldAdmin';
 
 interface DashboardProps {
   onLogout: () => void;
@@ -557,6 +558,7 @@ export default function Dashboard({ onLogout }: DashboardProps) {
           </div>
         </div>
 
+        <PresidentialFieldAdmin />
         <CertificationAdmin />
         <LiveCoverageAdmin />
         <WarRoomFlagsAdmin />
