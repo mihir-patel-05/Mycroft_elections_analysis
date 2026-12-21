@@ -67,7 +67,6 @@ jobs:
           docker run -d --name backend-smoke \
             -e DATABASE_URL="postgresql://dummy:dummy@localhost:5432/dummy" \
             -e FEC_API_KEY="dummy" \
-            -e GEMINI_API_KEY="dummy" \
             -e NODE_ENV="test" \
             -p 3001:3001 \
             "$IMAGE:${{ github.sha }}"

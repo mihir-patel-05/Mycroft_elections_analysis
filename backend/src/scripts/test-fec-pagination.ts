@@ -4,7 +4,6 @@ export {};
 
 process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test';
 process.env.FEC_API_KEY ??= 'test-key';
-process.env.GEMINI_API_KEY ??= 'test-key';
 
 const { FECClient } = await import('../config/fec-client.js');
 

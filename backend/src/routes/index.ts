@@ -4,7 +4,6 @@ import syncRoutes from './sync.routes.js';
 import electionsRoutes from './elections.routes.js';
 import adminRoutes from './admin.routes.js';
 import deadlinesRoutes from './deadlines.routes.js';
-import chatRoutes from './chat.routes.js';
 import researcherAuthRoutes from './researcher-auth.routes.js';
 import researchRoutes from './research.routes.js';
 import resultsV1Routes from './results-v1.routes.js';
@@ -40,7 +39,6 @@ router.use('/admin/certification', adminCertificationRouter);
 router.use('/admin/war-room/flags', adminWarRoomFlagsRouter);
 router.use('/admin', adminRoutes);
 router.use('/deadlines', deadlinesRoutes);
-router.use('/chat', chatRoutes);
 router.use('/auth/researcher', researcherAuthRoutes);
 router.use('/research', researchRoutes);
 // Before the results routes, which answer 404 to everything under /v1 while no results source is on.
