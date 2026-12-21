@@ -37,7 +37,7 @@ export type FieldData = z.infer<typeof FieldDataSchema>;
 /** Empty form fields mean "not given". */
 const blankToNull = (value: unknown) => (typeof value === 'string' && value.trim() === '' ? null : value);
 
-const name = z.string().trim().max(100, 'Use 100 characters or fewer')
+const name = z.string().trim().max(80, 'Use 80 characters or fewer')
   .transform((value) => value.replace(/\s+/g, ' '))
   .refine((value) => slugOf(value) !== '', 'Give a name')
   .refine((value) => !value.replace(/,\s*(jr|sr|ii|iii|iv)\.?$/i, '').includes(','), 'Write the first name first, such as Jane Doe');

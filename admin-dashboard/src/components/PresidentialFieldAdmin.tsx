@@ -168,7 +168,7 @@ export function PresidentialFieldAdmin() {
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label htmlFor="field-name" className={LABEL}>Name</label>
-                <input id="field-name" name="name" required maxLength={100} value={draft.name} onChange={(event) => set({ name: event.target.value })}
+                <input id="field-name" name="name" required maxLength={80} value={draft.name} onChange={(event) => set({ name: event.target.value })}
                   aria-describedby="field-name-help" className={INPUT} />
                 <p id="field-name-help" className="text-xs text-slate-400 mt-1">First name first, spelled as polls spell it.</p>
               </div>

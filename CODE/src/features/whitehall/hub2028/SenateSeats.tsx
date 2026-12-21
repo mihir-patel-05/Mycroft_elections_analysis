@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import type { Side } from "@/features/simulator/model";
 import { PARTY_PLURALS } from "../format";
 import { placePath } from "../paths";
-import type { SenateSeat2028 } from "../seats2028";
+import { SENATE_SEAT_NOTES, type SenateSeat2028 } from "../seats2028";
 import { Chip, NoData, Pane, PartyMark } from "../ui/parts";
 import { webLink } from "./field";
 import { seatsHeldBy } from "./senate";
@@ -47,6 +47,9 @@ export function SenateSeats({ seats }: { seats: Record<string, SenateSeat2028> }
       {Object.keys(seats).length ? (
         <>
           <div className="cols"><Holder seats={seats} holder="D" /><Holder seats={seats} holder="R" /></div>
+          {Object.entries(SENATE_SEAT_NOTES).filter(([code]) => seats[code]).map(([code, note]) => (
+            <p key={code} className="small h28-gap"><b>{seats[code].senator} ({code}):</b> {note.text} <a href={note.source} target="_blank" rel="noreferrer">Source<span className="wh-sr"> for the {code} note</span></a></p>
+          ))}
           <p className="small h28-gap">A dash means no retirement is recorded. An independent is counted with the party they caucus with.</p>
           <p className="src"><b>Source</b><a href="https://www.senate.gov/senators/Class_III.htm" target="_blank" rel="noreferrer">U.S. Senate, Class III</a>, and the report linked beside each senator who is not running</p>
         </>
