@@ -236,6 +236,8 @@ const model = env.GEMINI_API_KEY ? new GoogleGenerativeAI(env.GEMINI_API_KEY).ge
 
 **How to verify.** Send "write me a poem about cats" and confirm a refusal; exhaust the daily budget in staging and confirm 503.
 
+**Status (Dec 21).** Fixed by removing the chat, on branch `phase0/remove-gemini-chat` (`Phase_dev.md` task 0.7). `/api/chat` is no longer mounted; the chat controller, its router and rate limiter, the `@google/generative-ai` dependency, `GEMINI_API_KEY`, the floating chat button (`CODE/src/components/chat/`) and its API client are gone. The chat kept its history in memory, so there are no tables to drop. Once deployed, `POST /api/chat` should return 404, and any `GEMINI_API_KEY` left on a Railway service can be deleted. The planned Claude chat (`PLAN.md` section 4.12) will need its own review.
+
 ### M5. Researcher login has no dedicated rate limit or lockout
 
 **Description.** `POST /api/auth/researcher/login` runs `bcrypt.compare` (cost 10, roughly 100 ms of CPU) for every request with a known email, and is covered only by the general 600-requests-per-15-minutes limiter. The admin login, by contrast, has a 10-attempt limiter. There is no account lockout and no JWT revocation (7-day tokens; `isActive` is checked on each request, which is the only kill switch).
@@ -557,7 +559,7 @@ if (top.length > 1 && poll.stateHint) { ... }   // hint consulted only on a tie
 - [ ] **M1** Collapse the admin sync path onto `triggerManualSync()`
 - [ ] **M10** Fix the deadline cut-off so today's deadline shows all day
 - [ ] **M5** Rate-limit the researcher login and shorten or revoke JWTs
-- [ ] **M4** Add a system prompt, daily budget and session gate to chat (or switch it off until grounded), and update the model id
+- [x] **M4** Add a system prompt, daily budget and session gate to chat (or switch it off until grounded), and update the model id. *Chat removed instead (Dec 21, branch `phase0/remove-gemini-chat`).*
 - [ ] **M6** `npm audit fix`; schedule the breaking upgrades (`maplibre-gl`, `zod`, `csv-parse`, `react-router`); allow-list GovTrack CSV headers meanwhile
 - [ ] **M8** Replace hard deletes in primary pruning with a flag before enabling `NOMINEES_ONLY`
 - [ ] **M9** Add Redis for rate-limit, Geocodio counter, market cache and Kalshi fan-out; pin `api` to one replica until then
