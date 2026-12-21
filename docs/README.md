@@ -11,8 +11,6 @@ Mycroft is the suite of political and policy analysis tools. Whitehall is its U.
 | 3 | [`prototypes/whitehall/README.md`](prototypes/whitehall/README.md) | The Whitehall prototype: the design canvas, the clickable prototype, and the design rules | ~140 lines |
 | 4 | [`plans/mycroft-tech-stack-options.md`](plans/mycroft-tech-stack-options.md) | Why Option B, and what each tool is. Read a section when a tool is new to you | ~1,060 lines |
 | 5 | [`REVIEW-NOTES.md`](REVIEW-NOTES.md) | A review of the setup (Dec 15): gaps, contradictions and suggestions | short |
-| 6 | [`../Phase_2C.md`](../Phase_2C.md) | Whitehall as a 2028 forecasting tool (direction decided Dec 21; features and dates proposed). What we have, the new forecasting features (F-80 to F-99) and an order to build them in | ~300 lines |
-| 7 | [`prototypes/whitehall-forecast/README.md`](prototypes/whitehall-forecast/README.md) | The clickable prototype of the Phase 2C forecast screens, in Whitehall's look, with invented data | short |
 
 ## Reference: how the existing pieces work
 
