@@ -49,6 +49,9 @@ const envSchema = z.object({
   ),
   // Every price change from the live feed, in market_ticks (F-20).
   KALSHI_TICKS_ENABLED: z.enum(['true', 'false']).default('true'),
+  // Daily signal archive (F-50): each day's Kalshi prices and poll averages per race in signal_archive, hourly from
+  // 12:05 to 11:05 PM New York time; each run adds only what the day is missing.
+  SIGNAL_ARCHIVE_ENABLED: z.enum(['true', 'false']).default('true'),
   // Daily read of how each stored 2026 race market settled (#136). Needs no Kalshi key.
   KALSHI_SETTLEMENTS_ENABLED: z.enum(['true', 'false']).default('true'),
   // Read APIs over market_snapshots: price history and biggest movers.
@@ -224,6 +227,7 @@ export const env = {
     .map((ticker) => ticker.trim().toUpperCase())
     .filter(Boolean))],
   KALSHI_TICKS_ENABLED: parsed.data.KALSHI_TICKS_ENABLED === 'true',
+  SIGNAL_ARCHIVE_ENABLED: parsed.data.SIGNAL_ARCHIVE_ENABLED === 'true',
   KALSHI_SETTLEMENTS_ENABLED: parsed.data.KALSHI_SETTLEMENTS_ENABLED === 'true',
   MARKET_HISTORY_ENABLED: parsed.data.MARKET_HISTORY_ENABLED === 'true',
   NEWS_ENABLED: parsed.data.NEWS_ENABLED === 'true',
