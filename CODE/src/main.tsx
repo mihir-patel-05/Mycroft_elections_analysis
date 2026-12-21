@@ -3,10 +3,12 @@ import App from "./App.tsx";
 import { newFrontendEnabled } from "./lib/featureFlags";
 import { ErrorBoundary, reloadOnStaleChunks } from "./components/ErrorBoundary";
 import { startSentry } from "./lib/monitoring/sentry";
+import { analyticsFromEnv, startAnalytics } from "./lib/monitoring/analytics";
 import "./index.css";
 
-// Loads Sentry only when VITE_SENTRY_DSN is set (specs/014-monitoring).
+// Loads Sentry only when VITE_SENTRY_DSN is set, and Umami only when VITE_UMAMI_WEBSITE_ID is (specs/014-monitoring).
 void startSentry();
+startAnalytics(analyticsFromEnv);
 
 reloadOnStaleChunks();
 

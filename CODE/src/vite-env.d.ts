@@ -9,6 +9,9 @@ interface ImportMetaEnv {
   readonly VITE_SENTRY_DSN?: string;
   readonly VITE_SENTRY_RELEASE?: string;
   readonly VITE_SENTRY_ENVIRONMENT?: string;
+  readonly VITE_UMAMI_WEBSITE_ID?: string;
+  readonly VITE_UMAMI_SCRIPT_URL?: string;
+  readonly VITE_UMAMI_DOMAINS?: string;
   readonly VITE_FEATURE_DEMOGRAPHICS?: string;
   readonly VITE_FEATURE_MARKET_HISTORY?: string;
   readonly VITE_FEATURE_MOVERS?: string;
