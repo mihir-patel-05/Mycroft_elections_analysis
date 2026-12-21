@@ -39,6 +39,7 @@
     "sync:ballot": "tsx src/scripts/sync-ballot.ts",
     "sync:settlements": "tsx src/scripts/sync-settlements.ts",
     "check:finals": "tsx src/scripts/check-finals.ts",
+    "legacy:copy": "tsx src/scripts/copy-legacy-archive.ts",
     "sync:polls": "tsx src/scripts/sync-polls.ts",
     "sync:news": "tsx src/scripts/sync-news.ts",
     "prune:primary-losers": "tsx src/scripts/prune-primary-losers.ts",
