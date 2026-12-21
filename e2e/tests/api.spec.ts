@@ -222,3 +222,24 @@ test.describe('outside providers down', () => {
     expect(response.status()).toBe(200);
   });
 });
+
+// Google sign-in (specs/015-google-sign-in) is switched off here, as it ships: nothing is written and nothing cached.
+test.describe('Google sign-in while switched off', () => {
+  test('each route answers 503, no-store, and sets no cookie', async () => {
+    for (const response of [
+      await api.post('/api/auth/google', { data: { credential: 'a.b.c' } }),
+      await api.get('/api/auth/me'),
+      await api.post('/api/auth/logout', { data: {} }),
+    ]) {
+      expect(response.status()).toBe(503);
+      expect(response.headers()['cache-control']).toBe('no-store');
+      expect(response.headers()['set-cookie']).toBeUndefined();
+      expect(await response.json()).toEqual({ error: 'Sign-in is not configured' });
+    }
+  });
+
+  test('the researcher login beside it is unchanged', async () => {
+    const response = await api.get('/api/auth/researcher/me');
+    expect(response.status()).toBe(401);
+  });
+});
