@@ -38,8 +38,11 @@ This adds four things, all on free tiers, for one user, and **all off and harmle
   `RAILWAY_GIT_COMMIT_SHA`. Environment from `SENTRY_ENVIRONMENT`, else `RAILWAY_ENVIRONMENT_NAME`, else `NODE_ENV`. It
   captures uncaught exceptions, unhandled rejections and every error that reaches Express's error handler. No tracing.
 - **FR-3** Every event sent from `api` or `web` is scrubbed before it leaves: no request body, cookies, headers, IP address or
-  user; query strings and fragments are removed from every URL (request, breadcrumbs); values of parameters named like
-  secrets (`api_key`, `token`, `key`, `password`, `secret`, `signature`) are masked in messages and exception text.
+  user; query strings and fragments are removed from every URL, including URLs quoted in messages, exception text and
+  breadcrumb text; values of parameters named like secrets (`api_key`, `token`, `key`, `password`, `secret`,
+  `signature`) are masked. Console calls are never recorded as breadcrumbs (Sentry's `Console` integration is left out,
+  and any `console` breadcrumb is dropped), because a log line can quote a URL that holds an address. The web API
+  client logs request paths without their query strings.
 - **FR-4** `web` Sentry: `@sentry/react`, imported lazily only when `VITE_SENTRY_DSN` is set (a DSN is public), so the main
   bundle doesn't grow. Release from `VITE_SENTRY_RELEASE`, else `RAILWAY_GIT_COMMIT_SHA` at build time. An error boundary at
   the app's root reports render errors; errors before Sentry has loaded are queued, at most 10.
