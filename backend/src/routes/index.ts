@@ -4,8 +4,8 @@ import syncRoutes from './sync.routes.js';
 import electionsRoutes from './elections.routes.js';
 import adminRoutes from './admin.routes.js';
 import deadlinesRoutes from './deadlines.routes.js';
-import chatRoutes from './chat.routes.js';
 import researcherAuthRoutes from './researcher-auth.routes.js';
+import { createAuthRouter } from './auth.routes.js';
 import researchRoutes from './research.routes.js';
 import resultsV1Routes from './results-v1.routes.js';
 import historyV1Routes from './history-v1.routes.js';
@@ -24,8 +24,10 @@ import earlyVoteRoutes from './early-vote.routes.js';
 import adminPollsRoutes from './admin-polls.routes.js';
 import newsRoutes from './news.routes.js';
 import { candidateController } from '../controllers/candidate.controller.js';
+import { checkDatabase } from '../services/monitoring/readiness.js';
 import { prisma } from '../config/database.js';
 import { env } from '../config/env.js';
+import { cache } from '../utils/v1-http.js';
 
 const router = Router();
 
@@ -39,8 +41,18 @@ router.use('/admin/certification', adminCertificationRouter);
 router.use('/admin/war-room/flags', adminWarRoomFlagsRouter);
 router.use('/admin', adminRoutes);
 router.use('/deadlines', deadlinesRoutes);
-router.use('/chat', chatRoutes);
 router.use('/auth/researcher', researcherAuthRoutes);
+// Google sign-in (specs/015-google-sign-in): /auth/google, /auth/me, /auth/logout. 503 until switched on.
+router.use('/auth', createAuthRouter({
+  db: prisma,
+  settings: {
+    enabled: env.ACCOUNTS_ENABLED,
+    googleClientId: env.GOOGLE_CLIENT_ID,
+    sessionTtlDays: env.USER_SESSION_TTL_DAYS,
+    cookie: { sameSite: env.AUTH_COOKIE_SAME_SITE, domain: env.AUTH_COOKIE_DOMAIN },
+    rateLimitMax: env.AUTH_RATE_LIMIT_MAX,
+  },
+}));
 router.use('/research', researchRoutes);
 // Before the results routes, which answer 404 to everything under /v1 while no results source is on.
 if (env.WHITEHALL_API_ENABLED) {
@@ -61,11 +73,11 @@ router.use('/cost-of-living', costOfLivingRoutes);
 router.use('/early-vote', earlyVoteRoutes);
 
 // Static catalog of supported lobbies (for UI legends/filters)
-router.get('/lobbies', (req, res) => candidateController.getLobbyCatalog(req, res));
+router.get('/lobbies', cache('stable'), (req, res) => candidateController.getLobbyCatalog(req, res));
 
 // Liveness intentionally avoids database/provider calls. Railway and container
 // smoke tests can use this to determine whether the HTTP process is running.
-router.get('/health/live', (_req, res) => {
+router.get('/health/live', cache('private'), (_req, res) => {
   res.json({
     status: 'ok',
     timestamp: new Date().toISOString(),
@@ -74,18 +86,18 @@ router.get('/health/live', (_req, res) => {
 });
 
 const readinessHandler = async (_req: Request, res: Response) => {
-  try {
-    await prisma.$queryRaw`SELECT 1`;
-
+  // A query that fails or takes over 5 seconds is a 503, so an uptime check sees the database is down (specs/014-monitoring).
+  const database = await checkDatabase(prisma);
+  if (database.ok) {
     res.json({
       status: 'ok',
       timestamp: new Date().toISOString(),
       service: '2026 Midterms API',
       database: 'connected',
     });
-  } catch (error) {
+  } else {
     // The driver error can name hosts and credentials; keep it in the logs, not the response.
-    console.error('Readiness check failed:', error instanceof Error ? error.message : error);
+    console.error('Readiness check failed:', database.reason);
     res.status(503).json({
       status: 'error',
       timestamp: new Date().toISOString(),
@@ -97,9 +109,10 @@ const readinessHandler = async (_req: Request, res: Response) => {
 
 // Readiness is database-aware but deliberately independent of upstream result
 // providers so the API can continue serving a last-known-good snapshot.
-router.get('/health/ready', readinessHandler);
+// Health checks are never cached: a CDN answering for a dead server would hide it.
+router.get('/health/ready', cache('private'), readinessHandler);
 
 // Preserve the original endpoint for existing deployments and monitors.
-router.get('/health', readinessHandler);
+router.get('/health', cache('private'), readinessHandler);
 
 export default router;

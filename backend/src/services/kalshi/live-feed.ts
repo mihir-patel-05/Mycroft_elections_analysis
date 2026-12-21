@@ -1,7 +1,8 @@
 /**
  * One authenticated Kalshi WebSocket for the whole process. It subscribes to the
  * `ticker` channel for every market in the catalog, keeps the latest price per
- * market in memory, and emits coalesced changes for the SSE route to fan out.
+ * market in memory, emits coalesced changes for the SSE route to fan out, and
+ * queues every price change for market_ticks (F-20).
  */
 import { EventEmitter } from 'node:events';
 import type { KeyObject } from 'node:crypto';
@@ -13,6 +14,7 @@ import { loadRaceCandidates } from './race-candidates.js';
 import { isStateCode, quotePrice, type PriceType } from './shared.js';
 import { ballotRaces } from '../../utils/races.js';
 import { hourStart, writeMarketSnapshots, type SnapshotWriter } from './snapshots.js';
+import { marketTickWriter, TickBuffer, tickRow, type TickerFields } from './ticks.js';
 
 export type FeedStatus = 'disabled' | 'connecting' | 'live' | 'degraded';
 
@@ -29,13 +31,7 @@ export interface BoardSnapshot {
   markets: BoardMarket[];
 }
 
-interface TickerMessage {
-  market_ticker?: string;
-  price_dollars?: string;
-  yes_bid_dollars?: string;
-  yes_ask_dollars?: string;
-  ts_ms?: number;
-}
+type TickerMessage = TickerFields;
 interface RawPrice { bid?: string; ask?: string; last?: string; delta: PriceDelta }
 
 const SUBSCRIBE_CHUNK = 200;
@@ -46,6 +42,8 @@ const BROADCAST_MS = 1_000;
 const MAX_BACKOFF_MS = 60_000;
 // Checked often so an hour is still captured soon after a restart or reconnect.
 const SNAPSHOT_CHECK_MS = 5 * 60_000;
+// market_ticks is written this often, or sooner when a batch fills.
+const TICK_FLUSH_MS = 2_000;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -124,6 +122,8 @@ export class KalshiLiveFeed extends EventEmitter {
   constructor(
     private readonly writeSnapshots: SnapshotWriter | null = writeMarketSnapshots,
     private readonly raceCandidates: () => Promise<Map<string, RaceCandidateName[]>> = loadRaceCandidates,
+    /** Where price changes go; null when KALSHI_TICKS_ENABLED is off. */
+    private readonly ticks: TickBuffer | null = env.KALSHI_TICKS_ENABLED ? new TickBuffer(marketTickWriter()) : null,
   ) {
     super();
     // Every SSE client adds listeners.
@@ -148,6 +148,7 @@ export class KalshiLiveFeed extends EventEmitter {
     this.every(BROADCAST_MS, () => this.flush());
     this.every(HEARTBEAT_MS, () => this.heartbeat());
     if (env.KALSHI_SNAPSHOTS_ENABLED) this.every(SNAPSHOT_CHECK_MS, () => void this.captureHour());
+    if (this.ticks) this.every(TICK_FLUSH_MS, () => void this.ticks?.flush());
     await this.refreshCatalog();
     this.connect();
   }
@@ -159,6 +160,11 @@ export class KalshiLiveFeed extends EventEmitter {
     this.socket?.close();
     this.socket = null;
     this.setStatus('disabled');
+  }
+
+  /** Writes the ticks still queued; for shutdown, after stop(). Never throws. */
+  async flushTicks(): Promise<number> {
+    return this.ticks ? this.ticks.flush() : 0;
   }
 
   snapshot(): BoardSnapshot {
@@ -182,7 +188,10 @@ export class KalshiLiveFeed extends EventEmitter {
   /** Applies one ticker update; exported for tests. Returns the change, if the shown price moved. */
   applyTicker(message: TickerMessage, now = Date.now()): PriceDelta | null {
     const ticker = message.market_ticker;
-    if (!ticker || !this.catalog.has(ticker)) return null;
+    const market = ticker ? this.catalog.get(ticker) : undefined;
+    if (!ticker || !market) return null;
+    // Queued only: the socket never waits on the database.
+    this.ticks?.push(tickRow(message, market.eventTicker, new Date(now)));
     const previous = this.prices.get(ticker);
     const raw = {
       bid: message.yes_bid_dollars ?? previous?.bid,
@@ -219,17 +228,26 @@ export class KalshiLiveFeed extends EventEmitter {
   }
 
   /**
-   * Writes this hour's prices to market_snapshots once per hour, only while the
+   * Every catalog market with the raw prices the feed holds for it (dollar strings, as Kalshi sent them) and when they
+   * last changed. For the hourly snapshot and the daily archive; check `status` first, since a board that isn't live is stale.
+   */
+  priceInputs(): Array<{ market: Omit<CatalogMarket, 'seed'>; bid?: string; ask?: string; last?: string; updatedAt: string | null }> {
+    return [...this.catalog.values()].map(({ seed: _seed, ...market }) => {
+      const price = this.prices.get(market.ticker);
+      return { market, bid: price?.bid, ask: price?.ask, last: price?.last, updatedAt: price?.delta.updatedAt ?? null };
+    });
+  }
+
+  /**
+   * Writes this hour's prices for the 2026 markets to market_snapshots once per hour, only while the
    * socket is live so a stale board is never recorded as current. Returns rows written.
    */
   async captureHour(now = new Date()): Promise<number> {
     const hour = hourStart(now);
     if (!this.writeSnapshots || this.status !== 'live' || this.capturedHour >= hour.getTime()) return 0;
     this.capturedHour = hour.getTime();
-    const inputs = [...this.catalog.values()].map(({ seed: _seed, ...market }) => {
-      const { bid, ask, last } = this.prices.get(market.ticker) ?? {};
-      return { market, bid, ask, last };
-    });
+    // Followed events (2028 and later) go to market_ticks only, so hourly history and movers stay the 2026 record.
+    const inputs = this.priceInputs().filter(({ market }) => !market.followed);
     try {
       const written = await this.writeSnapshots(inputs, hour, now);
       // 0 after a restart mid-hour just means this hour was already stored.
@@ -249,7 +267,7 @@ export class KalshiLiveFeed extends EventEmitter {
         if (this.catalogNotes.has(note)) return;
         this.catalogNotes.add(note);
         console.log(`📈 Kalshi: ${note}; skipped`);
-      });
+      }, env.KALSHI_TRACKED_EVENTS);
       const candidates = await this.raceCandidates().catch((error) => {
         console.warn('⚠️  Could not load candidates for Kalshi party matching:', error instanceof Error ? error.message : error);
         return new Map<string, RaceCandidateName[]>();

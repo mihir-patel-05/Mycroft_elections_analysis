@@ -1,0 +1,371 @@
+{
+ "_recorded": "GET /trade-api/v2/events/{ticker}?with_nested_markets=true on 2026-12-21. Markets trimmed to the fields the catalog reads; events over 6 markets keep their first 5 plus any that are not active.",
+ "events": {
+  "KXPRESPERSON-28": {
+   "event": {
+    "event_ticker": "KXPRESPERSON-28",
+    "series_ticker": "KXPRESPERSON",
+    "title": "2028 U.S. Presidential Election winner?",
+    "markets_total": 54,
+    "markets": [
+     {
+      "ticker": "KXPRESPERSON-28-GNEWS",
+      "event_ticker": "KXPRESPERSON-28",
+      "yes_sub_title": "Gavin Newsom",
+      "title": "Who will win the next presidential election?",
+      "status": "active",
+      "yes_bid_dollars": "0.0870",
+      "yes_ask_dollars": "0.0880",
+      "last_price_dollars": "0.0880",
+      "volume_fp": "6055339.32"
+     },
+     {
+      "ticker": "KXPRESPERSON-28-AOCA",
+      "event_ticker": "KXPRESPERSON-28",
+      "yes_sub_title": "Alexandria Ocasio-Cortez",
+      "title": "Who will win the next presidential election?",
+      "status": "active",
+      "yes_bid_dollars": "0.0060",
+      "yes_ask_dollars": "0.0070",
+      "last_price_dollars": "0.0060",
+      "volume_fp": "7895216.87"
+     },
+     {
+      "ticker": "KXPRESPERSON-28-PBUT",
+      "event_ticker": "KXPRESPERSON-28",
+      "yes_sub_title": "Pete Buttigieg",
+      "title": "Who will win the next presidential election?",
+      "status": "active",
+      "yes_bid_dollars": "0.0470",
+      "yes_ask_dollars": "0.0480",
+      "last_price_dollars": "0.0480",
+      "volume_fp": "3776947.03"
+     },
+     {
+      "ticker": "KXPRESPERSON-28-JSHA",
+      "event_ticker": "KXPRESPERSON-28",
+      "yes_sub_title": "Josh Shapiro",
+      "title": "Who will win the next presidential election?",
+      "status": "active",
+      "yes_bid_dollars": "0.0310",
+      "yes_ask_dollars": "0.0320",
+      "last_price_dollars": "0.0320",
+      "volume_fp": "3235347.54"
+     },
+     {
+      "ticker": "KXPRESPERSON-28-KHAR",
+      "event_ticker": "KXPRESPERSON-28",
+      "yes_sub_title": "Kamala Harris",
+      "title": "Who will win the next presidential election?",
+      "status": "active",
+      "yes_bid_dollars": "0.0420",
+      "yes_ask_dollars": "0.0430",
+      "last_price_dollars": "0.0420",
+      "volume_fp": "4624355.38"
+     }
+    ]
+   }
+  },
+  "KXPRESPARTY-2028": {
+   "event": {
+    "event_ticker": "KXPRESPARTY-2028",
+    "series_ticker": "KXPRESPARTY",
+    "title": "2028 Presidential Election winner? (Party)",
+    "markets_total": 2,
+    "markets": [
+     {
+      "ticker": "KXPRESPARTY-2028-D",
+      "event_ticker": "KXPRESPARTY-2028",
+      "yes_sub_title": "Democratic party",
+      "title": "Will Democratic win the Presidency in 2028?",
+      "status": "active",
+      "yes_bid_dollars": "0.6800",
+      "yes_ask_dollars": "0.6900",
+      "last_price_dollars": "0.6900",
+      "volume_fp": "668967.47"
+     },
+     {
+      "ticker": "KXPRESPARTY-2028-R",
+      "event_ticker": "KXPRESPARTY-2028",
+      "yes_sub_title": "Republican party",
+      "title": "Will Republican win the Presidency in 2028?",
+      "status": "active",
+      "yes_bid_dollars": "0.3100",
+      "yes_ask_dollars": "0.3200",
+      "last_price_dollars": "0.3100",
+      "volume_fp": "491300.46"
+     }
+    ]
+   }
+  },
+  "KXPOPVOTE-28": {
+   "event": {
+    "event_ticker": "KXPOPVOTE-28",
+    "series_ticker": "KXPOPVOTE",
+    "title": "Popular vote winner? (2028)",
+    "markets_total": 2,
+    "markets": [
+     {
+      "ticker": "KXPOPVOTE-28-D",
+      "event_ticker": "KXPOPVOTE-28",
+      "yes_sub_title": "Democratic party",
+      "title": "Will the Democratic Party win the 2028 popular vote?",
+      "status": "active",
+      "yes_bid_dollars": "0.8100",
+      "yes_ask_dollars": "0.9030",
+      "last_price_dollars": "0.8200",
+      "volume_fp": "171.50"
+     },
+     {
+      "ticker": "KXPOPVOTE-28-R",
+      "event_ticker": "KXPOPVOTE-28",
+      "yes_sub_title": "Republican party",
+      "title": "Will the Republican Party win the 2028 popular vote?",
+      "status": "active",
+      "yes_bid_dollars": "0.0970",
+      "yes_ask_dollars": "0.1900",
+      "last_price_dollars": "0.2300",
+      "volume_fp": "6.27"
+     }
+    ]
+   }
+  },
+  "KXPRESSTATE-TX-28": {
+   "event": {
+    "event_ticker": "KXPRESSTATE-TX-28",
+    "series_ticker": "KXPRESSTATE",
+    "title": "Texas presidential election winner?",
+    "markets_total": 2,
+    "markets": [
+     {
+      "ticker": "KXPRESSTATE-TX-28-D",
+      "event_ticker": "KXPRESSTATE-TX-28",
+      "yes_sub_title": "Democratic party",
+      "title": "Will the Democratic Party win Texas in the 2028 presidential election?",
+      "status": "active",
+      "yes_bid_dollars": "0.4200",
+      "yes_ask_dollars": "0.4300",
+      "last_price_dollars": "0.4300",
+      "volume_fp": "5716.25"
+     },
+     {
+      "ticker": "KXPRESSTATE-TX-28-R",
+      "event_ticker": "KXPRESSTATE-TX-28",
+      "yes_sub_title": "Republican party",
+      "title": "Will the Republican Party win Texas in the 2028 presidential election?",
+      "status": "active",
+      "yes_bid_dollars": "0.5400",
+      "yes_ask_dollars": "0.5600",
+      "last_price_dollars": "0.5600",
+      "volume_fp": "28580.80"
+     }
+    ]
+   }
+  },
+  "KXPRESNOMD-28": {
+   "event": {
+    "event_ticker": "KXPRESNOMD-28",
+    "series_ticker": "KXPRESNOMD",
+    "title": "2028 Democratic presidential nominee",
+    "markets_total": 88,
+    "markets": [
+     {
+      "ticker": "KXPRESNOMD-28-HBID",
+      "event_ticker": "KXPRESNOMD-28",
+      "yes_sub_title": "Hunter Biden",
+      "title": "Will Hunter Biden be the Democratic Presidential nominee in 2028?",
+      "status": "active",
+      "yes_bid_dollars": "0.0030",
+      "yes_ask_dollars": "0.0040",
+      "last_price_dollars": "0.0040",
+      "volume_fp": "10465658.27"
+     },
+     {
+      "ticker": "KXPRESNOMD-28-JTAL",
+      "event_ticker": "KXPRESNOMD-28",
+      "yes_sub_title": "James Talarico",
+      "title": "Will James Talarico be the Democratic Presidential nominee in 2028?",
+      "status": "active",
+      "yes_bid_dollars": "0.0120",
+      "yes_ask_dollars": "0.0130",
+      "last_price_dollars": "0.0130",
+      "volume_fp": "12164515.37"
+     },
+     {
+      "ticker": "KXPRESNOMD-28-RGAL",
+      "event_ticker": "KXPRESNOMD-28",
+      "yes_sub_title": "Ruben Gallego",
+      "title": "Will Ruben Gallego be the Democratic Presidential nominee in 2028?",
+      "status": "active",
+      "yes_bid_dollars": "0.0060",
+      "yes_ask_dollars": "0.0070",
+      "last_price_dollars": "0.0070",
+      "volume_fp": "5244914.69"
+     },
+     {
+      "ticker": "KXPRESNOMD-28-RKHA",
+      "event_ticker": "KXPRESNOMD-28",
+      "yes_sub_title": "Ro Khanna",
+      "title": "Will Ro Khanna be the Democratic Presidential nominee in 2028?",
+      "status": "active",
+      "yes_bid_dollars": "0.0300",
+      "yes_ask_dollars": "0.0310",
+      "last_price_dollars": "0.0310",
+      "volume_fp": "9830341.42"
+     },
+     {
+      "ticker": "KXPRESNOMD-28-CMUR",
+      "event_ticker": "KXPRESNOMD-28",
+      "yes_sub_title": "Chris Murphy",
+      "title": "Will Chris Murphy be the Democratic Presidential nominee in 2028?",
+      "status": "active",
+      "yes_bid_dollars": "0.0030",
+      "yes_ask_dollars": "0.0040",
+      "last_price_dollars": "0.0030",
+      "volume_fp": "5035583.92"
+     },
+     {
+      "ticker": "KXPRESNOMD-28-PJAY",
+      "event_ticker": "KXPRESNOMD-28",
+      "yes_sub_title": "Pramila Jayapal",
+      "title": "Will Pramila Jayapal be the nominee for the Presidency for the Democratic party?",
+      "status": "inactive",
+      "yes_bid_dollars": "0.0000",
+      "yes_ask_dollars": "0.0000",
+      "last_price_dollars": "0.0000",
+      "volume_fp": "0.00"
+     }
+    ]
+   }
+  },
+  "KXPRESNOMR-28": {
+   "event": {
+    "event_ticker": "KXPRESNOMR-28",
+    "series_ticker": "KXPRESNOMR",
+    "title": "2028 Republican presidential nominee",
+    "markets_total": 67,
+    "markets": [
+     {
+      "ticker": "KXPRESNOMR-28-TMAS",
+      "event_ticker": "KXPRESNOMR-28",
+      "yes_sub_title": "Thomas Massie",
+      "title": "Will Thomas Massie be the nominee for the Presidency for the Republican party?",
+      "status": "active",
+      "yes_bid_dollars": "0.0230",
+      "yes_ask_dollars": "0.0250",
+      "last_price_dollars": "0.0250",
+      "volume_fp": "5696099.59"
+     },
+     {
+      "ticker": "KXPRESNOMR-28-NH",
+      "event_ticker": "KXPRESNOMR-28",
+      "yes_sub_title": "Nikki Haley",
+      "title": "Will Nikki Haley be the nominee for the Presidency for the Republican party?",
+      "status": "active",
+      "yes_bid_dollars": "0.0060",
+      "yes_ask_dollars": "0.0070",
+      "last_price_dollars": "0.0070",
+      "volume_fp": "3871028.82"
+     },
+     {
+      "ticker": "KXPRESNOMR-28-SHS",
+      "event_ticker": "KXPRESNOMR-28",
+      "yes_sub_title": "Sarah Huckabee Sanders",
+      "title": "Will Sarah Huckabee Sanders be the nominee for the Presidency for the Republican party?",
+      "status": "active",
+      "yes_bid_dollars": "0.0120",
+      "yes_ask_dollars": "0.0130",
+      "last_price_dollars": "0.0130",
+      "volume_fp": "3167990.83"
+     },
+     {
+      "ticker": "KXPRESNOMR-28-GA",
+      "event_ticker": "KXPRESNOMR-28",
+      "yes_sub_title": "Greg Abbott",
+      "title": "Will Greg Abbott be the nominee for the Presidency for the Republican party?",
+      "status": "active",
+      "yes_bid_dollars": "0.0010",
+      "yes_ask_dollars": "0.0020",
+      "last_price_dollars": "0.0020",
+      "volume_fp": "1871632.88"
+     },
+     {
+      "ticker": "KXPRESNOMR-28-JDV",
+      "event_ticker": "KXPRESNOMR-28",
+      "yes_sub_title": "J.D. Vance",
+      "title": "Will J.D. Vance be the nominee for the Presidency for the Republican party?",
+      "status": "active",
+      "yes_bid_dollars": "0.2800",
+      "yes_ask_dollars": "0.2900",
+      "last_price_dollars": "0.2800",
+      "volume_fp": "8716898.92"
+     }
+    ]
+   }
+  },
+  "CONTROLS-2028": {
+   "event": {
+    "event_ticker": "CONTROLS-2028",
+    "series_ticker": "CONTROLS",
+    "title": "2028 U.S. Senate winner?",
+    "markets_total": 2,
+    "markets": [
+     {
+      "ticker": "CONTROLS-2028-D",
+      "event_ticker": "CONTROLS-2028",
+      "yes_sub_title": "Democratic party",
+      "title": "Will the Democratic party win the Senate in 2028?",
+      "status": "active",
+      "yes_bid_dollars": "0.8800",
+      "yes_ask_dollars": "0.8900",
+      "last_price_dollars": "0.8800",
+      "volume_fp": "172821.09"
+     },
+     {
+      "ticker": "CONTROLS-2028-R",
+      "event_ticker": "CONTROLS-2028",
+      "yes_sub_title": "Republican party",
+      "title": "Will the Republican party win the Senate in 2028?",
+      "status": "active",
+      "yes_bid_dollars": "0.1000",
+      "yes_ask_dollars": "0.1100",
+      "last_price_dollars": "0.1100",
+      "volume_fp": "85268.83"
+     }
+    ]
+   }
+  },
+  "CONTROLH-2028": {
+   "event": {
+    "event_ticker": "CONTROLH-2028",
+    "series_ticker": "CONTROLH",
+    "title": "2028 U.S. House winner?",
+    "markets_total": 2,
+    "markets": [
+     {
+      "ticker": "CONTROLH-2028-D",
+      "event_ticker": "CONTROLH-2028",
+      "yes_sub_title": "Democratic party",
+      "title": "Will the Democratic party win the House in 2028?",
+      "status": "active",
+      "yes_bid_dollars": "0.7800",
+      "yes_ask_dollars": "0.8100",
+      "last_price_dollars": "0.7800",
+      "volume_fp": "63506.48"
+     },
+     {
+      "ticker": "CONTROLH-2028-R",
+      "event_ticker": "CONTROLH-2028",
+      "yes_sub_title": "Republican party",
+      "title": "Will the Republican party win the House in 2028?",
+      "status": "active",
+      "yes_bid_dollars": "0.1900",
+      "yes_ask_dollars": "0.2000",
+      "last_price_dollars": "0.2000",
+      "volume_fp": "31550.53"
+     }
+    ]
+   }
+  }
+ }
+}

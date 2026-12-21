@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../config/database.js';
 import { env } from '../config/env.js';
 import { getIndicators, IndicatorsNotLoadedError } from '../services/fred/indicator-read.js';
+import { cache } from '../utils/v1-http.js';
 
 const router = Router();
 
@@ -24,7 +25,8 @@ export const indicatorsQuery = z.object({
  * series (`supported: false` for a code FRED has none for). Context only, never
  * a forecast.
  */
-router.get('/', async (req, res) => {
+// Syncs run twice a day; a short browser cache keeps a fresh run visible soon after it lands.
+router.get('/', cache('standard'), async (req, res) => {
   if (!env.ECON_INDICATORS_ENABLED) {
     res.status(404).json({ error: 'Economic indicators are turned off' });
     return;
@@ -38,8 +40,6 @@ router.get('/', async (req, res) => {
   try {
     const { days, state } = parsed.data;
     const data = await getIndicators(prisma, { days, state, includeRestricted: env.FRED_RESTRICTED_SERIES_ENABLED });
-    // Syncs run twice a day; 15 minutes keeps a fresh run visible soon after it lands.
-    res.set('Cache-Control', 'public, max-age=900');
     res.json({ data });
   } catch (error) {
     if (error instanceof IndicatorsNotLoadedError) {

@@ -3,16 +3,16 @@ import { z } from 'zod';
 import { prisma } from '../config/database.js';
 import { verifyAdminAuth } from '../controllers/admin.controller.js';
 import { isWarRoomFlag, readWarRoomFlags, setWarRoomFlag, WAR_ROOM_FLAGS, type WarRoomFlag } from '../services/war-room-flags.service.js';
+import { cache } from '../utils/v1-http.js';
 
 /** GET /api/war-room/flags: which War Room extras are on. Cached 30 seconds; every flag reads as on if the database is down. */
 export const warRoomFlagsRouter = Router();
 const CACHE_MS = 30_000;
 let cached: { at: number; body: { flags: Record<WarRoomFlag, boolean> } } | null = null;
 
-warRoomFlagsRouter.get('/', async (_req, res) => {
+warRoomFlagsRouter.get('/', cache('short'), async (_req, res) => {
   try {
     if (!cached || Date.now() - cached.at > CACHE_MS) cached = { at: Date.now(), body: { flags: await readWarRoomFlags(prisma) } };
-    res.set('Cache-Control', 'public, max-age=30');
     return res.json(cached.body);
   } catch (error) {
     console.error('[war-room-flags] Read failed:', error instanceof Error ? error.message : error);

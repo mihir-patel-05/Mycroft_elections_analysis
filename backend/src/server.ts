@@ -1,3 +1,6 @@
+// First: Sentry, when SENTRY_DSN is set (specs/014-monitoring).
+import './instrument.js';
+import { reportError } from './services/monitoring/sentry.js';
 import express, { Application, Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import rateLimit from 'express-rate-limit';
@@ -7,10 +10,15 @@ import routes from './routes/index.js';
 import { initializeScheduler } from './jobs/scheduler.js';
 import { kalshiLiveFeed } from './services/kalshi/live-feed.js';
 import { skipPublicRateLimit } from './middleware/public-rate-limit.js';
+import { cacheDefaults } from './utils/v1-http.js';
 
 const app: Application = express();
 
 app.disable('x-powered-by');
+
+// First, so every answer has a Cache-Control: no-store unless a public GET names a policy, and always no-store
+// for an error, a refusal or a rate-limit answer (Phase 1 step 1.2; policies in utils/v1-http.ts).
+app.use(cacheDefaults);
 
 // Railway terminates TLS at one proxy hop. Trust it so req.ip is the visitor's address,
 // otherwise every visitor shares the proxy's IP and one rate-limit bucket.
@@ -140,6 +148,8 @@ app.use((req: Request, res: Response) => {
 // Error handling middleware
 app.use((err: Error, req: Request, res: Response, next: NextFunction) => {
   console.error('❌ Unhandled error:', err);
+  // The route pattern when Express matched one, else the path; never the query string.
+  reportError(err, { method: req.method, route: req.route?.path ? `${req.baseUrl}${req.route.path}` : req.path });
 
   res.status(500).json({
     error: 'Internal Server Error',
@@ -189,6 +199,7 @@ process.on('unhandledRejection', (reason) => {
 process.on('SIGINT', async () => {
   console.log('\n🛑 Shutting down gracefully...');
   kalshiLiveFeed.stop();
+  await kalshiLiveFeed.flushTicks();
   await prisma.$disconnect();
   process.exit(0);
 });
@@ -196,6 +207,7 @@ process.on('SIGINT', async () => {
 process.on('SIGTERM', async () => {
   console.log('\n🛑 Shutting down gracefully...');
   kalshiLiveFeed.stop();
+  await kalshiLiveFeed.flushTicks();
   await prisma.$disconnect();
   process.exit(0);
 });

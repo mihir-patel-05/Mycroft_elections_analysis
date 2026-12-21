@@ -5,7 +5,7 @@ import { env } from '../config/env.js';
 import { dbBootstrapPayload } from '../features/election-results/read-model.js';
 import { CURRENT_YEAR, results2026, type Results2026 } from '../features/history/results-2026.js';
 import { compareAnswer, electionsAnswer, HistoryInputError, loadElections, parseCompare, parsePlaceId, placeAnswer, type HistoryDeps } from '../features/history/service.js';
-import { respondV1 } from '../utils/v1-http.js';
+import { cache, respondV1, setCache } from '../utils/v1-http.js';
 
 /**
  * Past results and comparisons under /api/v1 (#137, #138): /elections, /compare and /places/:id.
@@ -15,8 +15,8 @@ const router = Router();
 router.use(['/elections', '/compare', '/places'], compression());
 
 /** Past elections change only when a file is loaded; 2026 changes as states finish and certify. */
-const PAST = { ttlMs: 3_600_000, maxAgeSeconds: 3_600 };
-const CURRENT = { ttlMs: 60_000, maxAgeSeconds: 60 };
+const PAST = { ttlMs: 3_600_000, cache: 'stable' } as const;
+const CURRENT = { ttlMs: 60_000, cache: 'standard' } as const;
 
 /** Keeps the newest answer for a minute, so asking for many pairs of elections reads each thing once. */
 function kept<T>(load: () => Promise<T>): () => Promise<T> {
@@ -58,7 +58,7 @@ async function checked<T>(res: Response, check: () => T | Promise<T>): Promise<T
   try {
     return await check();
   } catch (error) {
-    res.set('Cache-Control', 'no-store');
+    setCache(res, 'private');
     if (error instanceof HistoryInputError) res.status(400).json({ error: error.message });
     else {
       console.error('[v1] history request failed:', error instanceof Error ? error.message : error);
@@ -68,9 +68,10 @@ async function checked<T>(res: Response, check: () => T | Promise<T>): Promise<T
   }
 }
 
-router.get('/elections', (req, res) => respondV1(req, res, { key: 'elections', ...CURRENT, load: async () => electionsAnswer(await elections()) }));
+router.get('/elections', cache(CURRENT.cache), (req, res) => respondV1(req, res, { key: 'elections', ...CURRENT, load: async () => electionsAnswer(await elections()) }));
 
-router.get('/compare', async (req: Request, res: Response) => {
+// Stable when neither election is 2026, which respondV1 sets per request.
+router.get('/compare', cache(CURRENT.cache), async (req: Request, res: Response) => {
   const request = await checked(res, async () => parseCompare(req.query, (await elections()).elections));
   if (!request) return;
   const { from, to, geography, state } = request;
@@ -78,7 +79,7 @@ router.get('/compare', async (req: Request, res: Response) => {
   await respondV1(req, res, { key: `compare:${from.id}:${to.id}:${geography}:${state ?? 'all'}`, ...lifetime, load: () => compareAnswer(deps, request) });
 });
 
-router.get('/places/:id', async (req: Request<{ id: string }>, res: Response) => {
+router.get('/places/:id', cache(CURRENT.cache), async (req: Request<{ id: string }>, res: Response) => {
   const place = await checked(res, () => parsePlaceId(req.params.id));
   if (!place) return;
   await respondV1(req, res, { key: `place:${place.id}`, ...CURRENT, load: async () => placeAnswer(deps, place, await elections()), missing: 'We have no results for this place.' });

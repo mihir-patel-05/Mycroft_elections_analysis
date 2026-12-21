@@ -7,7 +7,6 @@ const envSchema = z.object({
   DATABASE_URL: z.string(),
   // The mock election dashboard must boot before external credentials exist.
   FEC_API_KEY: z.string().trim().optional(),
-  GEMINI_API_KEY: z.string().trim().optional(),
   FEC_API_BASE_URL: z.string().default('https://api.open.fec.gov/v1'),
   // Address → 2026 congressional district lookup. Without a key the lookup returns 503.
   GEOCODIO_API_KEY: z.string().trim().optional(),
@@ -42,6 +41,16 @@ const envSchema = z.object({
   KALSHI_REST_URL: z.string().url().default('https://external-api.kalshi.com/trade-api/v2'),
   // Hourly price history in market_snapshots, written while the live feed is connected.
   KALSHI_SNAPSHOTS_ENABLED: z.enum(['true', 'false']).default('true'),
+  // Kalshi events the live feed follows beyond the 2026 races (F-20), comma-separated event tickers. Adding a
+  // market is a change here, not in code. Empty follows none.
+  KALSHI_TRACKED_EVENTS: z.string().default(
+    'KXPRESPERSON-28,KXPRESPARTY-2028,KXPOPVOTE-28,KXPRESSTATE-TX-28,KXPRESNOMD-28,KXPRESNOMR-28,CONTROLS-2028,CONTROLH-2028',
+  ),
+  // Every price change from the live feed, in market_ticks (F-20).
+  KALSHI_TICKS_ENABLED: z.enum(['true', 'false']).default('true'),
+  // Daily signal archive (F-50): each day's Kalshi prices and poll averages per race in signal_archive, hourly from
+  // 12:05 to 11:05 PM New York time; each run adds only what the day is missing.
+  SIGNAL_ARCHIVE_ENABLED: z.enum(['true', 'false']).default('true'),
   // Daily read of how each stored 2026 race market settled (#136). Needs no Kalshi key.
   KALSHI_SETTLEMENTS_ENABLED: z.enum(['true', 'false']).default('true'),
   // Read APIs over market_snapshots: price history and biggest movers.
@@ -95,6 +104,18 @@ const envSchema = z.object({
   ITEMIZED_REFRESH_HOURS: z.string().default('72'),
   ADMIN_PASSWORD: z.string().optional(),
   RESEARCHER_JWT_SECRET: z.string().default('dev-researcher-secret-change-me'),
+  // Sign in with Google before Whitehall opens (specs/015-google-sign-in). Off until both are set: until then
+  // /api/auth/google, /logout and /me answer 503 and write nothing. The client ID is public; there is no secret.
+  ACCOUNTS_ENABLED: z.enum(['true', 'false']).default('false'),
+  GOOGLE_CLIENT_ID: z.string().trim().optional(),
+  // How long a sign-in lasts, from the moment of signing in.
+  USER_SESSION_TTL_DAYS: z.string().regex(/^[1-9]\d*$/).default('30'),
+  // `none` while web and api are on different sites (*.up.railway.app): a partitioned cookie. `lax` once they share a
+  // domain, with AUTH_COOKIE_DOMAIN set to it.
+  AUTH_COOKIE_SAME_SITE: z.enum(['none', 'lax']).default('none'),
+  AUTH_COOKIE_DOMAIN: z.string().trim().optional(),
+  // Google sign-in attempts per visitor IP per 15 minutes.
+  AUTH_RATE_LIMIT_MAX: z.string().regex(/^[1-9]\d*$/).default('20'),
   FRONTEND_URL: z.string().url().optional(),
   ADMIN_URL: z.string().url().optional(),
   // Injected by Railway as bare hosts; used as CORS fallbacks when FRONTEND_URL/ADMIN_URL are unset.
@@ -213,6 +234,11 @@ export const env = {
   IDEOLOGY_CONGRESS: parseInt(parsed.data.IDEOLOGY_CONGRESS, 10),
   KALSHI_LIVE_ENABLED: parsed.data.KALSHI_LIVE_ENABLED === 'true',
   KALSHI_SNAPSHOTS_ENABLED: parsed.data.KALSHI_SNAPSHOTS_ENABLED === 'true',
+  KALSHI_TRACKED_EVENTS: [...new Set(parsed.data.KALSHI_TRACKED_EVENTS.split(',')
+    .map((ticker) => ticker.trim().toUpperCase())
+    .filter(Boolean))],
+  KALSHI_TICKS_ENABLED: parsed.data.KALSHI_TICKS_ENABLED === 'true',
+  SIGNAL_ARCHIVE_ENABLED: parsed.data.SIGNAL_ARCHIVE_ENABLED === 'true',
   KALSHI_SETTLEMENTS_ENABLED: parsed.data.KALSHI_SETTLEMENTS_ENABLED === 'true',
   MARKET_HISTORY_ENABLED: parsed.data.MARKET_HISTORY_ENABLED === 'true',
   NEWS_ENABLED: parsed.data.NEWS_ENABLED === 'true',
@@ -259,4 +285,9 @@ export const env = {
   WHITEHALL_API_ENABLED: parsed.data.WHITEHALL_API_ENABLED === 'true',
   EARLY_VOTE_REFRESH_SECONDS: parseInt(parsed.data.EARLY_VOTE_REFRESH_SECONDS, 10),
   EARLY_VOTE_MAX_RPS: parseFloat(parsed.data.EARLY_VOTE_MAX_RPS),
+  ACCOUNTS_ENABLED: parsed.data.ACCOUNTS_ENABLED === 'true',
+  GOOGLE_CLIENT_ID: parsed.data.GOOGLE_CLIENT_ID || undefined,
+  AUTH_COOKIE_DOMAIN: parsed.data.AUTH_COOKIE_DOMAIN || undefined,
+  USER_SESSION_TTL_DAYS: parseInt(parsed.data.USER_SESSION_TTL_DAYS, 10),
+  AUTH_RATE_LIMIT_MAX: parseInt(parsed.data.AUTH_RATE_LIMIT_MAX, 10),
 };

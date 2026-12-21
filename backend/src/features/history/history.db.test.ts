@@ -210,13 +210,15 @@ test('over HTTP: 200 with caching, 304, 400 and 404', { skip }, async () => {
     const path = '/compare?from=1904-president&to=1908-president&geography=state';
     const first = await get(path);
     assert.equal(first.status, 200);
-    assert.match(first.headers.get('cache-control')!, /public, max-age=3600/);
+    const { CACHE_POLICIES } = await import('../../utils/v1-http.js');
+    assert.equal(first.headers.get('cache-control'), CACHE_POLICIES.stable, 'two past elections');
     envelopeSchema(CompareDataSchema).parse(await first.json());
     assert.equal((await get(path, { 'if-none-match': first.headers.get('etag')! })).status, 304);
     const list = await get('/elections');
-    assert.match(list.headers.get('cache-control')!, /max-age=60/);
+    assert.equal(list.headers.get('cache-control'), CACHE_POLICIES.standard, 'the list includes 2026');
     const bad = await get('/compare?from=1904-president&to=1908-president&geography=town');
     assert.deepEqual([bad.status, await bad.json()], [400, { error: 'geography must be state, district or county.' }]);
+    assert.equal(bad.headers.get('cache-control'), 'no-store');
     assert.equal((await get('/places/nowhere')).status, 400);
     assert.equal((await get('/places/42999')).status, 404);
     assert.equal((await get('/places/PA')).status, 200);

@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { reportError } from "@/lib/monitoring/sentry";
 
 /**
  * Catches a render error anywhere below it and shows a reload screen instead of a blank page. On election night a
@@ -14,6 +15,8 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error("[ErrorBoundary]", error, info.componentStack);
+    // To Sentry when VITE_SENTRY_DSN is set (specs/014-monitoring); otherwise nothing.
+    reportError(error, info.componentStack ?? undefined);
   }
 
   render() {

@@ -1,11 +1,12 @@
 /**
  * Discovers every open Kalshi market for the 2026 general election that we can tie to
  * a race on the monitor: national House/Senate control, each state's Senate winner
- * (regular and special), and each House district winner.
+ * (regular and special), and each House district winner. It also reads the events
+ * listed in KALSHI_TRACKED_EVENTS (F-20), such as the 2028 president and control markets.
  */
 import {
   isOpen, isStateCode, marketUrl, partyFromTicker, partyNames, stateNames,
-  type KalshiEvent, type KalshiMarket, type MarketScope,
+  type BoardScope, type KalshiEvent, type KalshiMarket, type MarketScope,
 } from './shared.js';
 import { HOUSE_SEATS } from '../../utils/house-seats.js';
 import { majorParty, matchName } from '../../utils/person-name.js';
@@ -15,14 +16,19 @@ export interface CatalogMarket {
   ticker: string;
   eventTicker: string;
   eventTitle: string;
-  scope: MarketScope;
-  /** `US-HOUSE`, `US-SENATE`, `GA-SEN`, or `PA-07` (`DE-00` for at-large). */
+  scope: BoardScope;
+  /**
+   * `US-HOUSE`, `US-SENATE`, `GA-SEN`, or `PA-07` (`DE-00` for at-large) for 2026; a followed event's key carries
+   * its year (`US-PRES-2028`, `TX-PRES-2028`, `US-SENATE-2028`), or is its own ticker when its shape is unknown.
+   */
   race: string;
   stateCode: string | null;
   district: string | null;
   outcome: string;
   party: 'D' | 'R' | null;
   url: string;
+  /** From KALSHI_TRACKED_EVENTS rather than the 2026 races. Followed markets are not written to market_snapshots. */
+  followed: boolean;
   /** Prices as Kalshi reported them when the catalog was built (dollar strings). */
   seed: { bid?: string; ask?: string; last?: string };
 }
@@ -83,11 +89,25 @@ export function eventMarkets(
   stateCode: string | null,
   district: string | null,
 ): CatalogMarket[] {
+  return marketsOf(event, { scope, race: raceKey(scope, stateCode, district), stateCode, district, party: 'ticker', followed: false });
+}
+
+interface EventPlace {
+  scope: BoardScope;
+  race: string;
+  stateCode: string | null;
+  district: string | null;
+  /** `ticker` reads `-D`/`-R` from each market's ticker; a party is every market's; null leaves party unknown. */
+  party: 'ticker' | 'D' | 'R' | null;
+  followed: boolean;
+}
+
+function marketsOf(event: KalshiEvent, place: EventPlace): CatalogMarket[] {
   const eventTicker = event.event_ticker;
   if (!eventTicker) return [];
   return (event.markets || []).flatMap((market: KalshiMarket) => {
     if (!market.ticker || !isOpen(market)) return [];
-    const party = partyFromTicker(market.ticker);
+    const party = place.party === 'ticker' ? partyFromTicker(market.ticker) : place.party;
     // House markets say "Democratic party"; normalise to the names used elsewhere.
     const subtitle = market.yes_sub_title?.trim();
     const outcome = party && (!subtitle || /^(democratic|republican) party$/i.test(subtitle))
@@ -98,16 +118,53 @@ export function eventMarkets(
       ticker: market.ticker,
       eventTicker,
       eventTitle: event.title || eventTicker,
-      scope,
-      race: raceKey(scope, stateCode, district),
-      stateCode,
-      district,
+      scope: place.scope,
+      race: place.race,
+      stateCode: place.stateCode,
+      district: place.district,
       outcome,
       party,
       url: marketUrl(eventTicker, market.ticker),
+      followed: place.followed,
       seed: { bid: market.yes_bid_dollars, ask: market.yes_ask_dollars, last: market.last_price_dollars },
     }];
   });
+}
+
+/** `28` or `2028` → 2028. */
+const fullYear = (year: string) => (year.length === 2 ? 2000 + Number(year) : Number(year));
+
+/**
+ * Where a followed event's markets go on the board. Known shapes get a race key with the year; any other event keeps its
+ * own ticker as the race key and scope OTHER, so adding an unfamiliar event to the setting still follows it.
+ * - `CONTROLH-2028` → `US-HOUSE-2028`, `CONTROLS-2028` → `US-SENATE-2028` (by party)
+ * - `KXPRESPARTY-2028` → `US-PRES-2028` (by party); `KXPRESPERSON-28` → `US-PRES-PERSON-2028` (by candidate, no party)
+ * - `KXPOPVOTE-28` → `US-POPVOTE-2028`; `KXPRESSTATE-TX-28` → `TX-PRES-2028`
+ * - `KXPRESNOMD-28` → `US-PRES-NOM-D-2028`, every contract a Democrat; `KXPRESNOMR-28` likewise for Republicans
+ */
+export function parseFollowedEvent(eventTicker: string): Omit<EventPlace, 'followed'> {
+  const ticker = eventTicker.trim().toUpperCase();
+  const national = (scope: BoardScope, race: string, party: EventPlace['party'] = 'ticker') => ({ scope, race, stateCode: null, district: null, party });
+  let match = /^CONTROL([HS])-(\d{4})$/.exec(ticker);
+  if (match) return match[1] === 'H' ? national('NATIONAL_HOUSE', `US-HOUSE-${match[2]}`) : national('NATIONAL_SENATE', `US-SENATE-${match[2]}`);
+  match = /^KXPRESPARTY-(\d{2}|\d{4})$/.exec(ticker);
+  if (match) return national('NATIONAL_PRESIDENT', `US-PRES-${fullYear(match[1])}`);
+  match = /^KXPRESPERSON-(\d{2}|\d{4})$/.exec(ticker);
+  if (match) return national('NATIONAL_PRESIDENT', `US-PRES-PERSON-${fullYear(match[1])}`, null);
+  match = /^KXPOPVOTE-(\d{2}|\d{4})$/.exec(ticker);
+  if (match) return national('NATIONAL_POPULAR_VOTE', `US-POPVOTE-${fullYear(match[1])}`);
+  match = /^KXPRESNOM([DR])-(\d{2}|\d{4})$/.exec(ticker);
+  if (match) return national('PRESIDENTIAL_NOMINEE', `US-PRES-NOM-${match[1]}-${fullYear(match[2])}`, match[1] as 'D' | 'R');
+  match = /^KXPRESSTATE-([A-Z]{2})-(\d{2}|\d{4})$/.exec(ticker);
+  if (match && isStateCode(match[1])) {
+    return { scope: 'STATE_PRESIDENT', race: `${match[1]}-PRES-${fullYear(match[2])}`, stateCode: match[1], district: null, party: 'ticker' };
+  }
+  return { scope: 'OTHER', race: ticker, stateCode: null, district: null, party: null };
+}
+
+/** A followed event's open markets, with their race key and party rule. */
+export function followedEventMarkets(event: KalshiEvent): CatalogMarket[] {
+  return event.event_ticker ? marketsOf(event, { ...parseFollowedEvent(event.event_ticker), followed: true }) : [];
 }
 
 async function mapLimit<T, R>(items: T[], limit: number, run: (item: T) => Promise<R>): Promise<R[]> {
@@ -148,6 +205,7 @@ export async function buildCatalog(
   restUrl: string,
   fetchJson: JsonFetcher,
   onNote: (note: string) => void = () => {},
+  followedEvents: readonly string[] = [],
 ): Promise<CatalogResult> {
   const markets: CatalogMarket[] = [];
   let failed = 0;
@@ -175,6 +233,23 @@ export async function buildCatalog(
   for (const [ticker, scope] of CONTROL_EVENTS) {
     const body = await getJson<{ event?: KalshiEvent }>(`${restUrl}/events/${ticker}?with_nested_markets=true`);
     if (body?.event) markets.push(...eventMarkets(body.event, scope, null, null));
+  }
+
+  // Followed events (KALSHI_TRACKED_EVENTS): read before the 2026 searches, which can stop early. A ticker the
+  // 2026 control events already gave is skipped, so the 2026 entry wins.
+  for (const ticker of followedEvents) {
+    if (CONTROL_EVENTS.some(([control]) => control === ticker)) continue;
+    const failedBefore = failed;
+    const body = await getJson<{ event?: KalshiEvent }>(`${restUrl}/events/${encodeURIComponent(ticker)}?with_nested_markets=true`);
+    if (!body?.event) {
+      // A failed lookup is already counted; a 404 means the ticker is wrong or the event was taken down.
+      if (failed === failedBefore) onNote(`followed event ${ticker} was not found`);
+      continue;
+    }
+    const found = followedEventMarkets(body.event);
+    if (found.length === 0) onNote(`${describe(body.event)} has no open market`);
+    const known = new Set(markets.map((market) => market.ticker));
+    markets.push(...found.filter((market) => !known.has(market.ticker)));
   }
 
   // A regular and a special Senate event for each state with a race this year; one of the two returns 404.

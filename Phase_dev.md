@@ -135,7 +135,7 @@ gantt
 - **CI passed may not be required yet.** It has to be made a required check in the branch protection rule on GitHub. This still wasn't checked on Dec 21.
 - **No monitoring (F-04):** no error tracking, analytics or uptime check.
 - **Security fixes are waiting to merge:** pull request #210 patches dependency advisories. Its branch, `claude/mycroft-security-fixes` (Dec 17), still isn't in `Mycroft_post_election_branch` on Dec 21.
-- **Security findings M4 and M5 are open.** M4: the anonymous Gemini chat is an open LLM proxy. Mycroft's `api` has no Gemini key, so the chat is off there, but the code remains. M5: the researcher login has no lockout.
+- **Security finding M5 is open:** the researcher login has no lockout. M4 (the anonymous Gemini chat, an open LLM proxy) is fixed: the chat was removed on Dec 21 (branch `phase0/remove-gemini-chat`, task 0.7).
 - **The legacy project still runs,** and still holds data Mycroft doesn't have (section 6.4). A `legacy-archive` Postgres service (Postgres 18, 5 GB volume) was added to the Mycroft project on Dec 20. What it holds isn't written down yet.
 
 **Today's architecture.** Everything on the server runs inside one Node process: the API, ten scheduled jobs, the Kalshi socket, the live price stream and the results ingestor. This is security findings H2 and M9, and it's why `api` can't run a second copy.
@@ -258,7 +258,7 @@ From PLAN.md §0.4:
 | 0.4 | **F-20: store every Kalshi price change** (#178, storage only) | A new `market_ticks` table, written by the existing Kalshi socket in `api`. No screens yet. First widen the list of markets the feed follows to 2027 specials and 2028, or the table stays empty | Dec 29 |
 | 0.5 | **F-50: daily signal archive** (#175, capture only) | A new `signal_archive` table, one row per race, signal and day. Start with signals we already store (Kalshi prices, poll averages). Add each ratings source once its terms are checked | Dec 29 |
 | 0.6 | **F-04: monitoring** (#193) | Sentry in `api` and `web` with release tags; cookieless analytics (Umami or Plausible) with query strings dropped; an uptime check on the site and `/api/health/ready`; a stale-data alert when ticks or the archive stop arriving. Free tiers are enough for one user | Jan 1 |
-| 0.7 | Decide on the Gemini chat (M4) | Recommended: remove it. Whitehall doesn't use it, and it's an open LLM proxy. It's off on Mycroft today because no Gemini key is set | Jan 1 |
+| 0.7 | ~~Decide on the Gemini chat (M4)~~ | **Removed Dec 21** (branch `phase0/remove-gemini-chat`): the `/api/chat` endpoint, its controller, `GEMINI_API_KEY`, the `@google/generative-ai` package and the chat button. Delete `GEMINI_API_KEY` from Railway if it's set | Done |
 
 ### 5.2 Design tip: make the new tables ready for TimescaleDB
 
@@ -342,15 +342,16 @@ The legacy project, `attractive-victory`, costs about $6 a month and repeats the
 
 ### 6.4a Step 1.4: Google sign-in (Jan 4 to 15)
 
-Decided Dec 20 (PLAN.md §0.2): visitors sign in with Google before Whitehall opens, instead of going straight to it. Only the plan is written; no work starts before Phase 1.
+Decided Dec 20 (PLAN.md §0.2): visitors sign in with Google before Whitehall opens, instead of going straight to it. **Built Dec 21 and switched off** (`specs/015-google-sign-in/`): it does nothing until the owner creates the OAuth client and sets `ACCOUNTS_ENABLED` and `GOOGLE_CLIENT_ID` on `api`, and `VITE_FEATURE_ACCOUNTS` and `VITE_GOOGLE_CLIENT_ID` on `web` (the spec's `plan.md`, "Owner steps").
 
 - **The flow** is PLAN.md section 4.12's: Google's "Sign in with Google" button, the ID token checked on the server (audience, issuer, `email_verified`), the user found or created by Google's `sub`, and our own session token back. We store only `sub`, email and name: no passwords, no profile photo, no Google tokens.
 - **Also:** sign-out, a session that ends after a set time, and a signed-out visitor sent to the sign-in page and then back to the address they asked for.
-- **Its own spec,** `specs/NNN-google-sign-in/`, through Spec Kit as usual. To decide there:
-  - which pages stay open without signing in: the trust pages, `/data` and the exports, shared links, and the public API itself
-  - how long a session lasts
-  - whether the researcher and admin logins stay separate (section 4.12 says yes)
-- **Owner steps:** create the Google OAuth client and set `GOOGLE_CLIENT_ID` on `api` and `web`.
+- **Its own spec,** `specs/015-google-sign-in/`. It proposes, for the owner to confirm:
+  - open without signing in: the sign-in page, the trust pages and `/data` once they exist, the researcher pages, the health checks and the whole public API. Only the web app is gated
+  - sessions last 30 days from sign-in
+  - the researcher and admin logins stay separate (section 4.12 says yes)
+  - the session is an `HttpOnly` cookie (partitioned while `web` and `api` are on different `*.up.railway.app` hosts), not a token in web storage
+- **Owner steps:** create the Google OAuth client and set the four variables (the spec's `plan.md`).
 - **Not in it:** API keys and accounts shared across Mycroft's apps (F-01's other parts), which stay deferred with the suite.
 
 ### 6.4b Phase 1B: national polls from VoteHub (Jan 4 to 15, proposed)
@@ -924,7 +925,7 @@ Recommended answers are in **bold**.
 | 2 | ~~Add a `staging` environment?~~ | Done | The service split, QA | **Decided Dec 20: only when a risky change needs it, then delete it** |
 | 3 | Which markets F-20 follows, now that all the 2026 ones have settled | Dec 28 | F-20 | **The 2027 specials and 2028 control and presidential markets Kalshi has open** |
 | 4 | Which ratings and models go into the archive (F-50)? | Dec 28 | F-50, F-12 | **Start with the prices and poll averages we store; add each rating source after its terms are checked** |
-| 5 | Remove the anonymous Gemini chat (M4)? | Jan 1 (Feb 19 at the latest) | #197 | **Remove it** |
+| 5 | ~~Remove the anonymous Gemini chat (M4)?~~ | Done | #197 | **Removed Dec 21** (task 0.7) |
 | 6 | Delete the legacy project, a week after stopping it | Jan 22 | Saving about $6 a month | **Yes, after the copies in section 6.4 are checked** |
 | 7 | The scorecard's cut-off time | Dec 22 | F-12 | The prototype uses **6:00 PM ET on Nov 3**; confirm it |
 | 8 | The domain | Jan 29 | Cloudflare, F-09 | Choose early: DNS, SSL and Cloudflare need a few days of slack |
