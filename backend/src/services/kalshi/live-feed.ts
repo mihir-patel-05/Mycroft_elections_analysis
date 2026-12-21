@@ -219,14 +219,15 @@ export class KalshiLiveFeed extends EventEmitter {
   }
 
   /**
-   * Writes this hour's prices to market_snapshots once per hour, only while the
+   * Writes this hour's prices for the 2026 markets to market_snapshots once per hour, only while the
    * socket is live so a stale board is never recorded as current. Returns rows written.
    */
   async captureHour(now = new Date()): Promise<number> {
     const hour = hourStart(now);
     if (!this.writeSnapshots || this.status !== 'live' || this.capturedHour >= hour.getTime()) return 0;
     this.capturedHour = hour.getTime();
-    const inputs = [...this.catalog.values()].map(({ seed: _seed, ...market }) => {
+    // Followed events (2028 and later) go to market_ticks only, so hourly history and movers stay the 2026 record.
+    const inputs = [...this.catalog.values()].filter((market) => !market.followed).map(({ seed: _seed, ...market }) => {
       const { bid, ask, last } = this.prices.get(market.ticker) ?? {};
       return { market, bid, ask, last };
     });

@@ -101,3 +101,15 @@ test('a followed event that fails is counted, so the previous catalog keeps its 
   assert.deepEqual(result.markets.map((market) => market.race), ['US-HOUSE-2028', 'US-HOUSE-2028']);
   assert.ok(!notes.some((note) => note.includes('CONTROLS-2028')), 'a failure is not reported as "not found"');
 });
+
+test('hourly snapshots keep only the 2026 markets; followed ones go to market_ticks', async () => {
+  const { KalshiLiveFeed } = await import('./live-feed.js');
+  const { eventMarkets } = await import('./catalog.js');
+  const written: string[] = [];
+  const feed = new KalshiLiveFeed(async (inputs) => { written.push(...inputs.map((input) => input.market.ticker)); return inputs.length; });
+  const live2026 = { event_ticker: 'CONTROLH-2026', markets: [{ ticker: 'CONTROLH-2026-D', yes_sub_title: 'Democratic Party', status: 'active', last_price_dollars: '0.5000' }] };
+  feed.setCatalog([...eventMarkets(live2026, 'NATIONAL_HOUSE', null, null), ...followedEventMarkets(event('CONTROLH-2028'))], 0);
+  feed.status = 'live';
+  assert.equal(await feed.captureHour(new Date('2026-12-21T15:05:00Z')), 1);
+  assert.deepEqual(written, ['CONTROLH-2026-D']);
+});
