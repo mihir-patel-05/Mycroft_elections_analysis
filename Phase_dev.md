@@ -340,15 +340,16 @@ The legacy project, `attractive-victory`, costs about $6 a month and repeats the
 
 ### 6.4a Step 1.4: Google sign-in (Jan 4 to 15)
 
-Decided Dec 20 (PLAN.md §0.2): visitors sign in with Google before Whitehall opens, instead of going straight to it. Only the plan is written; no work starts before Phase 1.
+Decided Dec 20 (PLAN.md §0.2): visitors sign in with Google before Whitehall opens, instead of going straight to it. **Built Dec 21 and switched off** (`specs/015-google-sign-in/`): it does nothing until the owner creates the OAuth client and sets `ACCOUNTS_ENABLED` and `GOOGLE_CLIENT_ID` on `api`, and `VITE_FEATURE_ACCOUNTS` and `VITE_GOOGLE_CLIENT_ID` on `web` (the spec's `plan.md`, "Owner steps").
 
 - **The flow** is PLAN.md section 4.12's: Google's "Sign in with Google" button, the ID token checked on the server (audience, issuer, `email_verified`), the user found or created by Google's `sub`, and our own session token back. We store only `sub`, email and name: no passwords, no profile photo, no Google tokens.
 - **Also:** sign-out, a session that ends after a set time, and a signed-out visitor sent to the sign-in page and then back to the address they asked for.
-- **Its own spec,** `specs/NNN-google-sign-in/`, through Spec Kit as usual. To decide there:
-  - which pages stay open without signing in: the trust pages, `/data` and the exports, shared links, and the public API itself
-  - how long a session lasts
-  - whether the researcher and admin logins stay separate (section 4.12 says yes)
-- **Owner steps:** create the Google OAuth client and set `GOOGLE_CLIENT_ID` on `api` and `web`.
+- **Its own spec,** `specs/015-google-sign-in/`. It proposes, for the owner to confirm:
+  - open without signing in: the sign-in page, the trust pages and `/data` once they exist, the researcher pages, the health checks and the whole public API. Only the web app is gated
+  - sessions last 30 days from sign-in
+  - the researcher and admin logins stay separate (section 4.12 says yes)
+  - the session is an `HttpOnly` cookie (partitioned while `web` and `api` are on different `*.up.railway.app` hosts), not a token in web storage
+- **Owner steps:** create the Google OAuth client and set the four variables (the spec's `plan.md`).
 - **Not in it:** API keys and accounts shared across Mycroft's apps (F-01's other parts), which stay deferred with the suite.
 
 ### 6.5 Architecture at the end of Phase 1
