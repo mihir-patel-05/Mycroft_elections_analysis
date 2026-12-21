@@ -646,6 +646,7 @@ model DataSource {
   indicatorSeries     IndicatorSeries[]
   districtProfiles    DistrictProfile[]
   areaDemographics    AreaDemographics[]
+  historicalResults   HistoricalResult[]
 
   @@index([type])
   @@index([healthStatus])
@@ -892,6 +893,7 @@ model IngestionRun {
   certificationEvents CertificationEvent[]
   areaDemographics    AreaDemographics[]
   newsStories         NewsStory[]
+  historicalResults   HistoricalResult[]
 
   @@index([sourceId, startedAt])
   @@index([status, createdAt])
@@ -918,10 +920,11 @@ model RawArtifact {
   createdAt       DateTime          @default(now()) @map("created_at")
   updatedAt       DateTime          @updatedAt @map("updated_at")
 
-  source       DataSource       @relation(fields: [sourceId], references: [id], onDelete: Restrict)
-  ingestionRun IngestionRun     @relation(fields: [ingestionRunId], references: [id], onDelete: Cascade)
-  snapshots    ResultSnapshot[]
-  errors       IngestionError[]
+  source            DataSource         @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  ingestionRun      IngestionRun       @relation(fields: [ingestionRunId], references: [id], onDelete: Cascade)
+  snapshots         ResultSnapshot[]
+  errors            IngestionError[]
+  historicalResults HistoricalResult[]
 
   @@unique([sourceId, contentSha256])
   @@index([ingestionRunId])
@@ -1512,4 +1515,74 @@ model MarketSettlement {
   @@index([contestId])
   @@index([scope, stateCode, districtCode])
   @@map("market_settlements")
+}
+
+// Past results (#137): MIT Election Lab's counts, loaded by `npm run import:past-results`
+// (docs/plans/past-results-import.md). 2026 is not here; it stays in contests and result_snapshots.
+enum HistoricalOffice {
+  PRESIDENT
+  SENATE
+  HOUSE
+}
+
+enum HistoricalGeography {
+  STATE
+  DISTRICT
+  COUNTY
+}
+
+enum HistoricalStage {
+  GENERAL
+  RUNOFF
+}
+
+enum HistoricalParty {
+  D
+  R
+  O
+}
+
+/// One candidate's votes in one place. Screens read it through /api/v1, so its name stays as it is.
+model HistoricalResult {
+  id             String              @id @default(uuid())
+  office         HistoricalOffice
+  /// The election the seat was filled in. Georgia's January 2021 runoffs are 2020.
+  year           Int
+  geography      HistoricalGeography
+  /// "PA", "PA-07" ("AK-00" at large) or a county's five-digit FIPS code.
+  placeId        String              @map("place_id")
+  stateCode      String              @map("state_code")
+  stage          HistoricalStage     @default(GENERAL)
+  special        Boolean             @default(false)
+  candidateName  String              @map("candidate_name")
+  party          HistoricalParty
+  /// The party as the source wrote it, every line of a fusion ticket included. Empty when it gave none.
+  partyDetail    String              @map("party_detail")
+  /// Null when the source gives no count. Never 0 for "unknown".
+  votes          Int?
+  isWriteIn      Boolean             @default(false) @map("is_write_in")
+  /// The source printed no count because nobody else ran.
+  isUnopposed    Boolean             @default(false) @map("is_unopposed")
+  /// The source marks these votes as unofficial.
+  isUnofficial   Boolean             @default(false) @map("is_unofficial")
+  /// Ranked-choice race: these are first-choice votes.
+  isFirstRound   Boolean             @default(false) @map("is_first_round")
+  /// The year the vote was held, when it isn't `year`.
+  heldInYear     Int?                @map("held_in_year")
+  sourceId       String              @map("source_id")
+  ingestionRunId String              @map("ingestion_run_id")
+  rawArtifactId  String              @map("raw_artifact_id")
+  createdAt      DateTime            @default(now()) @map("created_at")
+  updatedAt      DateTime            @updatedAt @map("updated_at")
+
+  source       DataSource   @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  ingestionRun IngestionRun @relation(fields: [ingestionRunId], references: [id], onDelete: Restrict)
+  rawArtifact  RawArtifact  @relation(fields: [rawArtifactId], references: [id], onDelete: Restrict)
+
+  @@unique([office, year, geography, placeId, stage, special, candidateName])
+  @@index([office, year, geography, stateCode])
+  @@index([placeId, year])
+  @@index([ingestionRunId])
+  @@index([rawArtifactId])
+  @@map("historical_results")
 }

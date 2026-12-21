@@ -8,7 +8,7 @@ import type { RaceCandidate } from './race-match.js';
 export function votehubPoll(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     id: 'vh-1001',
-    poll_type: 'us-senate',
+    poll_type: 'us-senator',
     subject: 'Ohio Senate',
     pollster: 'Emerson College',
     sponsors: ['The Hill'],
@@ -49,21 +49,21 @@ export const CANDIDATES: RaceCandidate[] = [
   { fecId: 'H6GA23001', name: 'NOBODY, PAT', party: 'DEM', office: 'HOUSE', state: 'GA', district: '23' },
 ];
 
-/** A fetch that serves VoteHub's /poll-types and /polls?poll_type= from a table. A number answers with that HTTP status. */
-export function fakeVoteHubFetch(
-  routes: { pollTypes: unknown; polls: Record<string, unknown[] | number> },
-  onRequest?: (url: URL) => void,
-): typeof fetch {
+/**
+ * A fetch that serves VoteHub's paged /polls?poll_type= from a table. As on the real service, a page
+ * holds at most 500 polls and an unknown type is an empty list. A number answers with that HTTP status.
+ */
+export function fakeVoteHubFetch(polls: Record<string, unknown[] | number>, onRequest?: (url: URL) => void): typeof fetch {
   return (async (input: string | URL | Request) => {
     const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
     onRequest?.(url);
     const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
-    if (url.pathname.endsWith('/poll-types')) return typeof routes.pollTypes === 'number' ? reply(routes.pollTypes, { error: 'down' }) : reply(200, routes.pollTypes);
-    if (url.pathname.endsWith('/polls')) {
-      const polls = routes.polls[url.searchParams.get('poll_type') ?? ''];
-      if (polls === undefined) return reply(400, { error: 'unknown poll_type' });
-      return typeof polls === 'number' ? reply(polls, { error: 'failed' }) : reply(200, polls);
-    }
-    return reply(404, { error: 'not found' });
+    if (!url.pathname.endsWith('/polls')) return reply(404, { detail: 'Not Found' });
+    const limit = Number(url.searchParams.get('limit') ?? 50);
+    if (limit > 500) return reply(422, { detail: [{ loc: ['query', 'limit'], msg: 'Input should be less than or equal to 500' }] });
+    const list = polls[url.searchParams.get('poll_type') ?? ''] ?? [];
+    if (typeof list === 'number') return reply(list, { detail: 'failed' });
+    const offset = Number(url.searchParams.get('offset') ?? 0);
+    return reply(200, { items: list.slice(offset, offset + limit), total: list.length });
   }) as typeof fetch;
 }

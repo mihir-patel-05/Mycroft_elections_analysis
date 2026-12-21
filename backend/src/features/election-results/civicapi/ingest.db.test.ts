@@ -12,7 +12,8 @@ import { dbBootstrapPayload, dbCurrentResult, type ReadModelConfig } from '../re
 import { CivicApiClient } from './client.js';
 import { CivicApiIngestor, type IngestorOptions } from './ingestor.js';
 import { chooseTierA } from './tiers.js';
-import { CertificationInputError, certificationOverview, recordEvent, removeLatestEvent, setDeadline, setRankedChoiceRound, stateTotals } from '../certification.js';
+import { CertificationInputError, certificationOverview, parseCounts, parseDeadlines, setDeadlines, stateTotals } from '../certification.js';
+import { entryHistory, previewEntry, recordEntry, recordFinalRound, undoEntry, type EntryContext } from '../certification-entry.js';
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
@@ -24,6 +25,8 @@ async function reset(db: PrismaClient) {
   await db.contest.updateMany({ where: { sourceId }, data: { currentSnapshotId: null } });
   await db.raceCall.deleteMany({ where: { sourceId } });
   await db.resultSnapshot.deleteMany({ where: { sourceId } });
+  // A race's final round points at its candidates and refuses to let them go first.
+  await db.rankedChoiceRound.deleteMany({ where: { contest: { sourceId } } });
   await db.candidacy.deleteMany({ where: { sourceId } });
   await db.contest.deleteMany({ where: { sourceId } });
   await db.reportingUnit.deleteMany({ where: { sourceId } });
@@ -470,71 +473,273 @@ test('finals pass: every race from detail with counties, after night aggregates 
   }
 });
 
-test('certification: a state-wide entry reaches every race, shows as certified with its source; recounts, deadlines, ranked choice and bad input', { skip: !testDatabaseUrl }, async () => {
+const noTierA = { enabled: false, max: 0, override: [], detailMinIntervalSeconds: 0, detailRefreshSeconds: 600, detailRps: 10_000 };
+const entryContext = async (now: string): Promise<EntryContext> => ({ by: 'test-editor', now: new Date(now), store: { artifactDir: await mkdtemp(join(tmpdir(), 'certification-')) } });
+
+/** Election night from the aggregates, then one detail document per race (GA-SEN with counties), ready for finals passes. */
+async function lockedRecord(db: PrismaClient) {
+  const source = await seedCatalog(db);
+  const senate = live(fixture('senate-aggregate.json'));
+  const house = live(fixture('house-aggregate.trimmed.json'));
+  const feed = server({ 87528: senate, 87524: house });
+  for (const region of [...Object.values(senate.region_results), ...Object.values(house.region_results)] as Array<Record<string, unknown>>) {
+    feed.docs[String(region.election_id)] = { ...structuredClone(region), test_data: false, last_updated: '2026-11-04T01:00:00.000Z', called_at: null, region_results: {} };
+  }
+  feed.docs[87087] = { ...live(fixture('race-ga-sen.trimmed.json')), last_updated: '2026-11-04T01:00:00.000Z' };
+  const finals = await ingestor(db, feed.fetchImpl, { tierA: noTierA });
+  const night = await finals.cycle(new Date('2026-11-04T02:00:00Z'));
+  assert.equal(night.status, 'ok', night.message);
+  const pass = await finals.finalsPass();
+  assert.equal(pass.failures.length, 0, pass.message);
+  // Passes stamp snapshots with the real clock; entries below are dated after it whatever day the tests run.
+  await db.resultSnapshot.updateMany({ where: { sourceId: source.id }, data: { sourceUpdatedAt: new Date('2026-11-12T12:00:00Z') } });
+  const contest = (stateCode: string, office = 'US_SENATE') => db.contest.findFirstOrThrow({ where: { sourceId: source.id, stateCode, office }, include: { candidacies: true, currentSnapshot: { include: { candidateVotes: true } } } });
+  return { source, feed, finals, contest };
+}
+
+async function withDatabase(run: (db: PrismaClient) => Promise<void>) {
   const db = new PrismaClient({ datasources: { db: { url: testDatabaseUrl } } });
-  const read = (id: string) => dbCurrentResult(db, readConfig(false), id, new Date('2026-12-10T20:00:00Z'));
   try {
     await reset(db);
     await db.certificationDeadline.deleteMany({});
-    const source = await seedCatalog(db);
-    const feed = server({ 87528: live(fixture('senate-aggregate.json')), 87524: live(fixture('house-aggregate.trimmed.json')) });
-    const night = await ingestor(db, feed.fetchImpl, { tierA: { enabled: false, max: 0, override: [], detailMinIntervalSeconds: 0, detailRefreshSeconds: 600, detailRps: 10_000 } });
-    assert.equal((await night.cycle(new Date('2026-11-04T02:00:00Z'))).status, 'ok');
-
-    // Georgia: the Senate race and GA-13 are both certified by one entry.
-    const recorded = await recordEvent(db, { state: 'ga', type: 'CERTIFIED', effectiveAt: '2026-11-10T17:00:00Z', sourceUrl: 'https://sos.ga.gov/election-results' });
-    assert.deepEqual(recorded.races.sort(), ['GA-13', 'GA-SEN']);
-    const ga = await db.contest.findFirstOrThrow({ where: { sourceId: source.id, stateCode: 'GA', office: 'US_SENATE' } });
-    const certified = await read(ga.id);
-    ElectionResultsResponseSchema.parse(certified);
-    assert.equal(certified?.data?.certificationState, 'CERTIFIED');
-    assert.equal(certified?.data?.status, 'COMPLETE');
-    assert.equal(certified?.data?.finalStatus?.label, 'Certified Nov 10');
-    assert.equal(certified?.data?.finalStatus?.sourceUrl, 'https://sos.ga.gov/election-results');
-
-    // One race's recount, then a deadline for its state.
-    const fl = await db.contest.findFirstOrThrow({ where: { sourceId: source.id, stateCode: 'FL', office: 'US_SENATE' } });
-    await recordEvent(db, { state: 'FL', race: 'FL-SEN', type: 'RECOUNT_STARTED', effectiveAt: '2026-11-09T15:00:00Z', sourceUrl: 'https://dos.fl.gov/elections/', notes: 'Machine recount: margin under 0.5%' });
-    await setDeadline(db, { state: 'FL', deadline: '2026-11-17', sourceUrl: 'https://dos.fl.gov/elections/' });
-    const recount = await read(fl.id);
-    assert.equal(recount?.data?.finalStatus?.status, 'RECOUNT');
-    assert.equal(recount?.data?.finalStatus?.notes, 'Machine recount: margin under 0.5%');
-    assert.equal(recount?.data?.finalStatus?.certificationDeadline, '2026-11-17');
-    assert.equal(recount?.data?.certificationState, 'UNOFFICIAL');
-    // Removed as a mistake, the race goes back to its count-based status.
-    assert.equal((await removeLatestEvent(db, { state: 'FL', race: 'FL-SEN' })).removed, 1);
-    assert.equal((await read(fl.id))?.data?.finalStatus?.status, 'STABLE');
-
-    // Alaska's ranked-choice final round, from the state, beside first choices.
-    const ak = await db.contest.findFirstOrThrow({ where: { sourceId: source.id, stateCode: 'AK', office: 'US_SENATE' }, include: { candidacies: true } });
-    const [first, second] = ak.candidacies;
-    await setRankedChoiceRound(db, { contestId: ak.id, round: 3, sourceUrl: 'https://www.elections.alaska.gov/', results: [
-      { candidacyId: first.id, votes: 160_000, isWinner: true }, { candidacyId: second.id, votes: 150_000, isWinner: false },
-    ] });
-    const rcv = await read(ak.id);
-    assert.equal(rcv?.data?.finalStatus?.rankedChoiceFinalRound?.round, 3);
-    assert.equal(rcv?.data?.finalStatus?.rankedChoiceFinalRound?.results[0].votes, 160_000);
-
-    // The overview and the totals for comparing with the state.
-    const overview = await certificationOverview(db);
-    const gaRow = overview.find((row) => row.state === 'GA');
-    assert.equal(gaRow?.certified, 2);
-    assert.equal(overview.find((row) => row.state === 'FL')?.deadline?.deadline, '2026-11-17');
-    const totals = await stateTotals(db, 'GA');
-    assert(totals.find((race) => race.race === 'GA-SEN')!.candidates.length >= 2);
-    assert(totals.every((race) => race.totalVotes !== null));
-
-    // Bad input is refused, and nothing is written.
-    await assert.rejects(recordEvent(db, { state: 'GA', type: 'CERTIFIED', effectiveAt: '2026-11-10', sourceUrl: 'sos.ga.gov' }), CertificationInputError);
-    await assert.rejects(recordEvent(db, { state: 'GA', type: 'CORRECTED', effectiveAt: '2026-11-10', sourceUrl: 'https://sos.ga.gov/' }), /numbers in the notes/);
-    await assert.rejects(recordEvent(db, { state: 'ZZ', type: 'CERTIFIED', effectiveAt: '2026-11-10', sourceUrl: 'https://example.gov/' }), /No 2026 federal races/);
-    await assert.rejects(setRankedChoiceRound(db, { contestId: ak.id, round: 3, sourceUrl: 'https://www.elections.alaska.gov/', results: [
-      { candidacyId: first.id, votes: 1, isWinner: true }, { candidacyId: second.id, votes: 1, isWinner: true },
-    ] }), /exactly one winner/);
-    assert.equal(await db.certificationEvent.count({ where: { contest: { stateCode: 'GA' } } }), 2);
+    await run(db);
   } finally {
     await db.certificationDeadline.deleteMany({}).catch(() => {});
     if (!process.env.KEEP_CIVICAPI_TEST_ROWS) await reset(db).catch(() => {});
     await db.$disconnect();
   }
+}
+const GA_PAGE = 'https://sos.ga.gov/election-results';
+
+test('certifying a state as counted publishes a snapshot per race, keeps the old ones, and undoing it appends', { skip: !testDatabaseUrl }, () => withDatabase(async (db) => {
+  const { source, finals, feed, contest } = await lockedRecord(db);
+  const read = (id: string) => dbCurrentResult(db, readConfig(false), id, new Date('2026-12-10T20:00:00Z'));
+  const before = await contest('GA');
+  const beforeResult = await read(before.id);
+  const versionBefore = (await dbBootstrapPayload(db, readConfig(false)))!.data.manifest.version;
+
+  // The preview covers both Georgia races and writes nothing.
+  const input = { state: 'ga', type: 'CERTIFIED' as const, effectiveAt: '2026-11-20', sourceUrl: GA_PAGE };
+  const preview = await previewEntry(db, input);
+  assert.deepEqual(preview.races.map((race) => [race.race, race.included, race.countsFrom]).sort(), [['GA-13', true, 'AS_COUNTED'], ['GA-SEN', true, 'AS_COUNTED']]);
+  assert(preview.races.every((race) => race.candidates.every((candidate) => candidate.change === 0)));
+  assert.equal(await db.certificationEvent.count({ where: { sourceId: source.id } }), 0);
+  const expected = Object.fromEntries(preview.races.map((race) => [race.contestId, race.snapshotId!]));
+
+  // A count that moved after the preview is refused, and no race of the state is written.
+  await assert.rejects(recordEntry(db, input, await entryContext('2026-12-01T15:00:00Z'), { ...expected, [before.id]: 'older' }), /GA-SEN: changed since the preview/);
+  assert.equal(await db.certificationEvent.count({ where: { sourceId: source.id } }), 0);
+
+  const recorded = await recordEntry(db, input, await entryContext('2026-12-01T15:00:00Z'), expected);
+  assert.deepEqual(recorded.races.sort(), ['GA-13', 'GA-SEN']);
+  const after = await contest('GA');
+  assert.notEqual(after.currentSnapshotId, before.currentSnapshotId);
+  assert.equal(after.currentSnapshot?.certification, 'CERTIFIED');
+  const old = await db.resultSnapshot.findUniqueOrThrow({ where: { id: before.currentSnapshotId! }, include: { candidateVotes: true } });
+  assert.equal(old.publicationStatus, 'SUPERSEDED');
+  assert.equal(old.candidateVotes.length, before.currentSnapshot!.candidateVotes.length);
+  // Counties come along with the race total.
+  assert.equal(after.currentSnapshot!.candidateVotes.length, old.candidateVotes.length);
+
+  const certified = await read(before.id);
+  ElectionResultsResponseSchema.parse(certified);
+  assert.equal(certified?.data?.certificationState, 'CERTIFIED');
+  assert.equal(certified?.data?.status, 'COMPLETE');
+  assert.equal(certified?.meta.responseStatus, 'AVAILABLE');
+  assert.equal(certified?.data?.finalStatus?.label, 'Certified Nov 20');
+  assert.equal(certified?.data?.finalStatus?.sourceUrl, GA_PAGE);
+  assert.equal(certified?.data?.certification?.countsFrom, 'AS_COUNTED');
+  assert.equal(certified?.data?.certification?.lastUnofficial.snapshotId, before.currentSnapshotId);
+  assert.equal(certified?.data?.certification?.totalChange, 0);
+  assert.deepEqual(certified?.data?.candidateResults.map((row) => row.votes), beforeResult?.data?.candidateResults.map((row) => row.votes));
+  // The count did not change, so "last changed" does not move.
+  assert.equal(certified?.data?.finalStatus?.lastChangedAt, beforeResult?.data?.finalStatus?.lastChangedAt);
+  // The bootstrap says the same, and its version moves.
+  const bootstrap = (await dbBootstrapPayload(db, readConfig(false), new Date('2026-12-10T20:00:00Z'), { includeUnits: false }))!;
+  const inBootstrap = bootstrap.data.results.find((item) => item.data?.contest.id === before.id);
+  assert.equal(inBootstrap?.data?.finalStatus?.label, 'Certified Nov 20');
+  assert.equal(inBootstrap?.data?.certification?.sourceUrl, GA_PAGE);
+  assert.notEqual(bootstrap.data.manifest.version, versionBefore);
+
+  // Certifying the state again finds nothing left to do.
+  await assert.rejects(recordEntry(db, input, await entryContext('2026-12-01T16:00:00Z')), /Already certified Nov 20, 2026/);
+
+  // The feed moves after the certification: the certified count stays, whether the pass skips the state or names it.
+  const changed = feed.docs[87087] as { candidates: Array<{ votes: number }> };
+  changed.candidates[0].votes += 500;
+  assert.equal((await finals.finalsPass()).certifiedSkipped, 2);
+  const named = await finals.finalsPass({ states: ['GA'] });
+  assert.equal(named.published, 0, named.message);
+  assert.equal(named.failures.length, 0, named.message);
+  assert.equal((await contest('GA')).currentSnapshotId, after.currentSnapshotId);
+  assert.equal(await db.ingestionError.count({ where: { ingestionRun: { sourceId: source.id }, message: { contains: 'GA-SEN: certified' } } }), 1);
+
+  // Undone: an entry and a snapshot are added, the earlier ones stay, and the race reads as it did.
+  const snapshots = await db.resultSnapshot.count({ where: { contestId: before.id } });
+  await undoEntry(db, { state: 'GA', entryId: recorded.entryId, notes: 'Wrong state' }, await entryContext('2026-12-02T15:00:00Z'));
+  assert.equal(await db.certificationEvent.count({ where: { contestId: before.id } }), 2);
+  assert.equal(await db.resultSnapshot.count({ where: { contestId: before.id } }), snapshots + 1);
+  const undone = await read(before.id);
+  ElectionResultsResponseSchema.parse(undone);
+  assert.equal(undone?.data?.certificationState, 'UNOFFICIAL');
+  assert.equal(undone?.data?.certification, undefined);
+  assert.equal(undone?.data?.finalStatus?.label, beforeResult?.data?.finalStatus?.label);
+  assert.deepEqual(undone?.data?.candidateResults.map((row) => row.votes), beforeResult?.data?.candidateResults.map((row) => row.votes));
+  const history = await entryHistory(db, 'GA');
+  assert.deepEqual(history.map((entry) => [entry.action, entry.by, entry.undone.length]), [['UNDO', 'test-editor', 0], ['RECORD', 'test-editor', 2]]);
+  await assert.rejects(undoEntry(db, { state: 'GA', entryId: recorded.entryId }, await entryContext('2026-12-02T15:10:00Z')), /already undone/);
+
+  // Entered again with an earlier date than the one undone, the new entry stands.
+  await recordEntry(db, { ...input, effectiveAt: '2026-11-18' }, await entryContext('2026-12-02T16:00:00Z'));
+  assert.equal((await read(before.id))?.data?.finalStatus?.label, 'Certified Nov 18');
+}));
+
+test('certified counts that differ: the change per candidate, a recount that reopens the count, and certifying again', { skip: !testDatabaseUrl }, () => withDatabase(async (db) => {
+  const { finals, feed, contest } = await lockedRecord(db);
+  const read = (id: string) => dbCurrentResult(db, readConfig(false), id, new Date('2026-12-20T20:00:00Z'));
+  const ga = await contest('GA');
+  const locked = (await stateTotals(db, 'GA')).find((race) => race.race === 'GA-SEN')!;
+  const [first, ...others] = locked.candidates;
+  const counts = (extra: number) => [{ race: 'GA-SEN', totalVotes: locked.totalVotes! + extra, votes: [{ candidacyId: first.candidacyId, votes: first.votes + extra }, ...others.map(({ candidacyId, votes }) => ({ candidacyId, votes }))] }];
+  const input = { state: 'GA', type: 'CERTIFIED' as const, effectiveAt: '2026-11-20', sourceUrl: GA_PAGE };
+
+  const preview = await previewEntry(db, { ...input, counts: counts(120) });
+  const gaSen = preview.races.find((race) => race.race === 'GA-SEN')!;
+  assert.equal(gaSen.countsFrom, 'STATE');
+  assert.deepEqual(gaSen.candidates.map((candidate) => candidate.change), [120, ...others.map(() => 0)]);
+  const certifiedEntry = await recordEntry(db, { ...input, counts: counts(120) }, await entryContext('2026-12-01T15:00:00Z'));
+  const certified = await read(ga.id);
+  ElectionResultsResponseSchema.parse(certified);
+  assert.equal(certified?.data?.totalVotes, locked.totalVotes! + 120);
+  assert.equal(certified?.data?.certification?.countsFrom, 'STATE');
+  assert.equal(certified?.data?.certification?.totalChange, 120);
+  assert.deepEqual(certified?.data?.certification?.candidates.map((row) => [row.lastUnofficialVotes, row.change]), [[first.votes, 120], ...others.map((row) => [row.votes, 0])]);
+  assert.equal(certified?.data?.finalStatus?.lastChangedAt, '2026-11-20T17:00:00.000Z');
+  // The entry covers the race, not its counties.
+  assert.equal(certified?.data?.reportingUnitResults.length, 6);
+  assert(certified?.data?.reportingUnitResults.every((unit) => unit.certificationState === 'UNOFFICIAL'));
+  assert(certified?.meta.limitations.some((text) => /may not add up/.test(text)));
+
+  // A recount after certification: no longer certified, the same numbers, and an unchanged feed publishes nothing.
+  const recount = await recordEntry(db, { state: 'GA', type: 'RECOUNT_STARTED', races: ['GA-SEN'], effectiveAt: '2026-11-25', sourceUrl: GA_PAGE }, await entryContext('2026-12-02T15:00:00Z'));
+  const reopened = await read(ga.id);
+  assert.equal(reopened?.data?.finalStatus?.status, 'RECOUNT');
+  assert.equal(reopened?.data?.certificationState, 'UNOFFICIAL');
+  assert.equal(reopened?.data?.totalVotes, locked.totalVotes! + 120);
+  assert.equal((await finals.finalsPass({ states: ['GA'] })).published, 0);
+  // Georgia's other race stays certified, and certifying the state leaves the recount out.
+  assert.match((await previewEntry(db, { ...input, effectiveAt: '2026-11-27' })).races.find((race) => race.race === 'GA-SEN')!.reason!, /Still in a recount/);
+
+  // Only the latest entry comes off; undoing the recount brings the certified numbers back.
+  await assert.rejects(undoEntry(db, { state: 'GA', entryId: certifiedEntry.entryId, race: 'GA-SEN' }, await entryContext('2026-12-02T16:00:00Z')), /undo the later entry first/);
+  await undoEntry(db, { state: 'GA', entryId: recount.entryId }, await entryContext('2026-12-02T16:00:00Z'));
+  const back = await read(ga.id);
+  assert.equal(back?.data?.finalStatus?.label, 'Certified Nov 20');
+  assert.equal(back?.data?.certification?.countsFrom, 'STATE');
+  assert.equal(back?.data?.certification?.totalChange, 120);
+
+  // Recounted for real: the feed's new count publishes, then the state certifies it.
+  await recordEntry(db, { state: 'GA', type: 'RECOUNT_STARTED', races: ['GA-SEN'], effectiveAt: '2026-11-26', sourceUrl: GA_PAGE }, await entryContext('2026-12-03T15:00:00Z'));
+  (feed.docs[87087] as { candidates: Array<{ votes: number }> }).candidates[0].votes += 70;
+  await db.resultSnapshot.updateMany({ where: { contestId: ga.id }, data: { sourceUpdatedAt: new Date('2026-11-13T12:00:00Z') } });
+  assert.equal((await finals.finalsPass({ states: ['GA'] })).published, 1);
+  await recordEntry(db, { state: 'GA', type: 'CERTIFIED', races: ['GA-SEN'], effectiveAt: '2026-12-04', sourceUrl: GA_PAGE }, await entryContext('2026-12-05T15:00:00Z'));
+  const again = await read(ga.id);
+  assert.equal(again?.data?.finalStatus?.label, 'Certified Dec 4');
+  assert.equal(again?.data?.certification?.countsFrom, 'AS_COUNTED');
+  assert.equal(again?.data?.certification?.totalChange, 0);
+
+  // Amended later: new counts on a certified race, compared with the last unofficial count.
+  const amended = counts(0).map((count) => ({ ...count, totalVotes: count.totalVotes + 1000 }));
+  await recordEntry(db, { state: 'GA', type: 'CORRECTED', races: ['GA-SEN'], counts: amended, effectiveAt: '2026-12-08', sourceUrl: GA_PAGE }, await entryContext('2026-12-09T15:00:00Z'));
+  assert.equal((await read(ga.id))?.data?.totalVotes, locked.totalVotes! + 1000);
+}));
+
+test('final rounds, runoffs, deadlines and the overview; wrong input writes nothing', { skip: !testDatabaseUrl }, () => withDatabase(async (db) => {
+  const { source, contest } = await lockedRecord(db);
+  const read = (id: string) => dbCurrentResult(db, readConfig(false), id, new Date('2026-12-20T20:00:00Z'));
+
+  // Alaska's ranked-choice final round, beside first choices; saving it again keeps the earlier one, and undo restores it.
+  const ak = await contest('AK');
+  const round = (a: number, b: number) => ({ contestId: ak.id, round: 3, sourceUrl: 'https://www.elections.alaska.gov/', results: [
+    { candidacyId: ak.candidacies[0].id, votes: a, isWinner: true }, { candidacyId: ak.candidacies[1].id, votes: b, isWinner: false },
+  ] });
+  await recordFinalRound(db, round(160_000, 150_000), await entryContext('2026-12-01T15:00:00Z'));
+  const second = await recordFinalRound(db, round(160_100, 150_000), await entryContext('2026-12-01T15:05:00Z'));
+  assert.equal((await read(ak.id))?.data?.finalStatus?.rankedChoiceFinalRound?.results[0].votes, 160_100);
+  await undoEntry(db, { state: 'AK', entryId: second.entryId }, await entryContext('2026-12-01T15:10:00Z'));
+  const rcv = await read(ak.id);
+  assert.equal(rcv?.data?.finalStatus?.rankedChoiceFinalRound?.round, 3);
+  assert.equal(rcv?.data?.finalStatus?.rankedChoiceFinalRound?.results[0].votes, 160_000);
+  await assert.rejects(recordFinalRound(db, { ...round(1, 1), results: round(1, 1).results.map((result) => ({ ...result, isWinner: true })) }, await entryContext('2026-12-01T15:15:00Z')), /exactly one winner/);
+
+  // A race that went to a runoff: the first round is certified, then the runoff's own result.
+  const fl = await contest('FL');
+  await db.raceCall.deleteMany({ where: { contestId: fl.id } });
+  const [x, y, z] = fl.candidacies;
+  await db.raceCall.createMany({ data: [x, y].map((candidacy) => ({ contestId: fl.id, candidacyId: candidacy.id, sourceId: source.id, kind: 'ADVANCED' as const, calledAt: new Date('2026-11-04T03:00:00Z'), firstSeenAt: new Date('2026-11-04T03:00:00Z') })) });
+  const results = [{ candidacyId: x.id, votes: 51_000, isWinner: true }, { candidacyId: y.id, votes: 49_000, isWinner: false }];
+  const firstRound = { state: 'FL', type: 'CERTIFIED' as const, races: ['FL-SEN'], effectiveAt: '2026-11-17', sourceUrl: 'https://dos.fl.gov/elections/' };
+  assert.match((await previewEntry(db, firstRound)).races[0].warnings[0], /first round only/);
+  await recordEntry(db, firstRound, await entryContext('2026-12-01T15:00:00Z'));
+  assert.equal((await read(fl.id))?.data?.finalStatus?.label, 'First round certified Nov 17 · a runoff decides the seat');
+  assert.deepEqual((await certificationOverview(db)).find((row) => row.state === 'FL')?.runoffs, ['FL-SEN']);
+  const runoff = { contestId: fl.id, round: 2, sourceUrl: 'https://dos.fl.gov/elections/', results };
+  await assert.rejects(recordFinalRound(db, runoff, await entryContext('2026-12-18T15:00:00Z')), /date the state certified the runoff/);
+  if (z) await assert.rejects(recordFinalRound(db, { ...runoff, certifiedAt: '2026-12-17', results: [results[0], { ...results[1], candidacyId: z.id }] }, await entryContext('2026-12-18T15:00:00Z')), /Only the candidates who advanced/);
+  const decided = await recordFinalRound(db, { ...runoff, certifiedAt: '2026-12-17' }, await entryContext('2026-12-18T15:00:00Z'));
+  const runoffResult = await read(fl.id);
+  ElectionResultsResponseSchema.parse(runoffResult);
+  assert.equal(runoffResult?.data?.finalStatus?.label, 'Certified Dec 17 · decided in a runoff');
+  assert.equal(runoffResult?.data?.finalStatus?.runoff?.results[0].votes, 51_000);
+  assert.equal(runoffResult?.data?.finalStatus?.rankedChoiceFinalRound, undefined);
+  await undoEntry(db, { state: 'FL', entryId: decided.entryId }, await entryContext('2026-12-18T16:00:00Z'));
+  assert.equal((await read(fl.id))?.data?.finalStatus?.label, 'First round certified Nov 17 · a runoff decides the seat');
+  const ga = await contest('GA');
+  await assert.rejects(recordFinalRound(db, { contestId: ga.id, round: 2, sourceUrl: GA_PAGE, certifiedAt: '2026-12-17', results: ga.candidacies.slice(0, 2).map((candidacy, index) => ({ candidacyId: candidacy.id, votes: 1, isWinner: index === 0 })) }, await entryContext('2026-12-18T15:00:00Z')), /did not go to a runoff/);
+
+  // Deadlines: all or none, and a state past its own with a race not certified is flagged.
+  await assert.rejects(setDeadlines(db, [{ state: 'GA', deadline: '2026-12-18', sourceUrl: GA_PAGE }, { state: 'FL', deadline: '2026-11-31', sourceUrl: GA_PAGE }]), /FL: the deadline is a date/);
+  assert.equal(await db.certificationDeadline.count(), 0);
+  await setDeadlines(db, parseDeadlines(`GA, 2026-11-24, ${GA_PAGE}\nFL\t2026-11-17\thttps://dos.fl.gov/elections/ State canvassing board`));
+  const overview = async (now: string) => Object.fromEntries((await certificationOverview(db, new Date(now))).map((row) => [row.state, row]));
+  assert.equal((await overview('2026-11-24T23:00:00Z')).GA.overdue, false, 'the deadline day itself is not late');
+  const late = await overview('2026-11-25T17:00:00Z');
+  assert.equal(late.GA.overdue, true);
+  assert.deepEqual(late.GA.uncertified.sort(), ['GA-13', 'GA-SEN']);
+  assert.equal(late.AK.overdue, false, 'no deadline entered, so nothing to be past');
+  assert.equal((await read(ga.id))?.data?.certificationState, 'UNOFFICIAL');
+  assert.equal((await read(ga.id))?.data?.finalStatus?.certificationDeadline, '2026-11-24');
+
+  // Wrong input is refused with the reason, and nothing is written.
+  const events = await db.certificationEvent.count({ where: { sourceId: source.id } });
+  const context = await entryContext('2026-12-18T15:00:00Z');
+  const entry = { state: 'GA', type: 'CERTIFIED' as const, effectiveAt: '2026-11-20', sourceUrl: GA_PAGE };
+  await assert.rejects(recordEntry(db, { ...entry, sourceUrl: 'sos.ga.gov' }, context), CertificationInputError);
+  await assert.rejects(recordEntry(db, { ...entry, effectiveAt: '2026-12-19' }, context), /in the future/);
+  await assert.rejects(recordEntry(db, { ...entry, effectiveAt: '2026-11-02' }, context), /before the election/);
+  await assert.rejects(recordEntry(db, { ...entry, state: 'ZZ' }, context), /No 2026 federal races/);
+  await assert.rejects(recordEntry(db, { ...entry, races: ['GA-99'] }, context), /No 2026 federal race GA-99/);
+  await assert.rejects(recordEntry(db, { ...entry, type: 'RECOUNT_STARTED' }, context), /Choose the race/);
+  await assert.rejects(recordEntry(db, { ...entry, type: 'CORRECTED', races: ['GA-SEN'] }, context), /amended counts/);
+  const [leader] = (await stateTotals(db, 'GA')).find((race) => race.race === 'GA-SEN')!.candidates;
+  // One candidate left out is an error, never 0 votes.
+  await assert.rejects(recordEntry(db, { ...entry, counts: [{ race: 'GA-SEN', totalVotes: leader.votes, votes: [{ candidacyId: leader.candidacyId, votes: leader.votes }] }] }, context), /no certified count for/);
+  assert.equal(await db.certificationEvent.count({ where: { sourceId: source.id } }), events);
+}));
+
+test('pasted counts: races in front or chosen, votes with commas, totals, shares, and every unusable line reported', () => {
+  const candidates = (names: string[]) => names.map((name) => ({ candidacyId: name, name, party: null, votes: 0 }));
+  const races = [{ race: 'AK-SEN', candidates: candidates(['Mary Peltola', 'Dan Sullivan', 'Daniel J. Jr. Sullivan']) }, { race: 'AK-00', candidates: candidates(['Nick Begich III', 'Bill Hill']) }];
+  const parsed = parseCounts('AK-SEN\tMary Peltola (Democratic)\t144,583\t50.3%\nAK-SEN, Dan Sullivan, "132,022"\nAK-SEN Total votes 287479\nak-al, Begich, 136402\n\nAK-SEN, Write-in, 12\nAK-07, Bill Hill, 3\nBill Hill 119899', races);
+  assert.deepEqual(parsed.counts, [
+    { race: 'AK-SEN', totalVotes: 287_479, votes: [{ candidacyId: 'Mary Peltola', votes: 144_583 }, { candidacyId: 'Dan Sullivan', votes: 132_022 }] },
+    { race: 'AK-00', totalVotes: null, votes: [{ candidacyId: 'Nick Begich III', votes: 136_402 }] },
+  ]);
+  assert.equal(parsed.problems.length, 3);
+  assert.match(parsed.problems[0], /Write-in does not match/);
+  assert.match(parsed.problems[1], /no race AK-07/);
+  assert.match(parsed.problems[2], /which race/);
+  assert.deepEqual(parseCounts('Bill Hill 119,899', races, 'AK-00').counts[0].votes, [{ candidacyId: 'Bill Hill', votes: 119_899 }]);
+  assert.throws(() => parseDeadlines('WV, Dec 1, https://example.gov/'), /Line 1/);
 });

@@ -9,7 +9,7 @@ export const WALL_KEY = "warRoom.wall.v1";
 export const WALL_TILES = [
   { id: "figures", label: "Night figures" },
   { id: "seats", label: "Seats called and leading" },
-  { id: "odds", label: "Chamber control odds" },
+  { id: "odds", label: "Control markets" },
   { id: "timeline", label: "Poll closing timeline" },
   { id: "key-races", label: "Key races" },
   { id: "calls", label: "Call log" },

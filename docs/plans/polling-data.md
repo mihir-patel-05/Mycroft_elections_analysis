@@ -1,5 +1,7 @@
 # Polling data without AP
 
+> **VoteHub moved its API in December 2026**, from `api.votehub.com` to `polling.votehub.com`. What changed, and what we do about it, is in [The December move](#the-december-move-dec-20). Where an older section below disagrees, that one is right.
+
 ## Context
 We don't have access to the AP API, so polling needs another source. Two things to know first:
 
@@ -16,7 +18,7 @@ What polling feeds:
 
 | Source | What it gives | Terms | Use it? |
 |---|---|---|---|
-| **VoteHub Polling API** (`https://api.votehub.com/polls`) | Individual polls as JSON: pollster, dates, sample size, population (`lv`/`rv`/`a`), and each answer's percentage. Filters for `poll_type`, `pollster`, `subject`, date range, minimum sample, and population. `GET /poll-types` and `GET /subjects` list the allowed values. | CC BY 4.0: free, attribution required. Beta, unversioned, no documented key or rate limit. | **Primary.** |
+| **VoteHub Polling API** (`https://polling.votehub.com/polls`; `api.votehub.com` until Dec 2026) | Individual polls as JSON: pollster, dates, sample size, population (`lv`/`rv`/`a`), and each answer's percentage. Filters for `poll_type`, `pollster`, `subject`, date range, minimum sample, and population. | CC BY 4.0: free, attribution required. Beta, unversioned, no documented key or rate limit. | **Primary.** |
 | **New York Times polling data** | The Times took over poll aggregation when FiveThirtyEight shut down (March 2025) and said the data is free to use with attribution. | Free with attribution to The Times. | **Cross-check and backup**, if it covers 2026 race polls in a downloadable form. To confirm. |
 | **Manual entry (admin dashboard)** | Polls an admin types in from a pollster's release (Siena, Emerson, Quinnipiac, Marist, and so on), with the release URL. | Our own data, citing the pollster. | **Fallback** for the marquee races if a feed is missing or wrong. |
 | Wikipedia polling tables | Broad race coverage. | CC BY-SA (share-alike); tables are scraped HTML that changes shape. | Cross-check by hand only, not ingested. |
@@ -69,7 +71,7 @@ A pure function in `backend/src/services/polls/average.ts`, unit-tested like `in
 - **Commands:** `npm run build` and `prisma:generate` generate both clients. `prisma:deploy` (Railway's pre-deploy step) also migrates the polls database, and skips it when `POLLS_DATABASE_URL` is unset.
 
 **Backend** (`backend/src/services/polls/`)
-- **Client** (`votehub-client.ts`): calls `/poll-types` and `/polls?poll_type=`, about one request a second. The parser accepts the variations VoteHub's beta shows and skips, with a reason, any record it can't read.
+- **Client** (`votehub-client.ts`): reads `/polls?poll_type=` page by page, about one request a second. The parser accepts the variations VoteHub's beta shows and skips, with a reason, any record it can't read.
 - **Race matching** (`race-match.ts`): a poll is published only when two or more answers are FEC candidates in one race, no other race matches as many, and they come from at least two parties. Otherwise it waits for review with `no_race_match`, `ambiguous_race`, or `likely_primary`.
 - **Sync** (`poll-sync.ts`): runs every 3 hours from the scheduler, or by hand with `npm run sync:polls`. A row is rewritten only when its content hash changes. An admin's decision is never overridden. A poll that disappears from VoteHub is hidden, unless the response came back less than half full.
 - **Average** (`average.ts`, `polls-avg-v1`): as described above, with one addition: a candidate is counted once per poll.
@@ -85,9 +87,7 @@ A pure function in `backend/src/services/polls/average.ts`, unit-tested like `in
 
 **Not covered:** governor races (no FEC candidates to match against) and admin dashboard screens for the review queue (the API exists).
 
-**Not verified against the live API.** This session couldn't reach `api.votehub.com`, so the parser was built from VoteHub's docs and sample records.
-- If `/poll-types` lists no Senate or House type, the sync falls back to `us-senate` and `us-representative`, and records that in the run's `error_summary`.
-- Check the first run's `poll_sync_runs` row, and the review queue, after deploying.
+**Verified against the live API on Dec 20.** See [The December move](#the-december-move-dec-20).
 
 ### Railway setup
 
@@ -97,11 +97,35 @@ A pure function in `backend/src/services/polls/average.ts`, unit-tested like `in
 4. Load polls once by hand with `npm run sync:polls` (or `node dist/scripts/sync-polls.js`). After that the scheduler runs every 3 hours, at 20 past.
 5. Look at `GET /api/admin/polls/status` and `/review`, accept or reject what's waiting, and spot-check a few races against the pollsters' releases.
 
+## The December move (Dec 20)
+
+Polls stopped updating on Dec 18, when `api.votehub.com` went away. The new service, `polling.votehub.com`, has the same `/polls` records but works differently:
+
+| | Before | Now |
+|---|---|---|
+| Lists | The whole list at once | Pages of at most 500, newest first: `{ items, total }`, read with `limit` and `offset` |
+| `/poll-types` | Listed the type names | Gone. The names are fixed in the code: `us-senator`, `us-representative` |
+| A type it doesn't know | An error | An empty list |
+| Senate and House polls | 772 | 143, under new IDs |
+
+What the sync does about it:
+
+- It reads every page. A list that stops short of its own `total` is an error, never a short list.
+- A type that comes back empty counts as failed.
+- The polls we already hold stay. The "removed from the source" rule needs at least half of them to come back, and they don't.
+- A poll that returns under a new ID updates the row we have, so it isn't listed twice and an admin's decision stands. It is the same poll when the race, end date and sample size match, and either every share matches or the same candidates are within half a point (the new service rounds some shares). A different pair of candidates from the same survey is a different poll.
+
+**Checked against the live service on Dec 20,** in a throwaway database, with the 665 polls on Mycroft and all 4,503 candidates:
+
+- 143 polls fetched in 2 requests. Of the 141 in this cycle, 37 were polls we held under another ID, plus one more that only differs by rounding (FL-SEN, St. Pete Polls, Sep 17).
+- Of the other 103, 26 were published and 77 went to review: 69 look like primaries, and 8 match no race. Spot checks of the published ones name the right race.
+- A second run changed nothing.
+- The national averages loaded in 2 requests: presidential approval from 20 pollsters. The generic ballot is out of date, because nobody has polled it since Nov 2.
+
 ## The other things AP was going to cover
 - **News (§4.6):** run on NYT alone. The empty state becomes "No recent NYT coverage."
 - **Election-night results (§5.4, §6):** the plan's fallback still holds: link to each state's official results page and show no scraped or partial totals. The paid option is Decision Desk HQ's API (quote on request, so it's probably too late for Nov 3). Scraping state results sites (many run on Clarity/Scytl) is fragile and isn't worth it this close to the election.
 
 ## Still to confirm
-- The live `/poll-types` values and response shape (see "Not verified against the live API" above).
 - Whether VoteHub has a rate limit or wants a contact email in the `User-Agent`.
 - Whether the NYT polling data covers 2026 Senate and House polls in a downloadable form, as a cross-check.

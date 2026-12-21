@@ -54,7 +54,7 @@ Testing. Replace it with a finals pass:
   rejects it as older, finals mode must stamp detail snapshots the same way.
 - Unchanged documents publish nothing (content dedupe). Each pass logs races changed, races unchanged and
   races failed, and a failed race keeps its last snapshot.
-- Stop when every state has certified, or by `CIVICAPI_FINALS_UNTIL` (default Jan 6, 2027, the joint
+- Stop when every state has certified, or by `CIVICAPI_FINALS_UNTIL` (default Jan 31, 2027 since Dec 20; it was Jan 6, the joint
   session).
 
 ### 2. Keep the source documents (backend, S)
@@ -165,6 +165,20 @@ All six steps were built on Nov 12. Where the build differs from the plan above:
 **Settings on `Backend`:** `CIVICAPI_FINALS_MODE=true` (with `RESULTS_INGESTOR_ENABLED` and, on Testing,
 `RESULTS_INGESTOR_IN_PROCESS`); `RESULTS_ARTIFACT_BUCKET`, `_ENDPOINT`, `_REGION`, `_ACCESS_KEY_ID` and
 `_SECRET_ACCESS_KEY` as references to the `db-backups` bucket. `KALSHI_SETTLEMENTS_ENABLED` is on by default.
+
+## Changed Dec 20: entries publish (#153)
+
+`specs/007-certification-updates/` replaces part of the Nov 12 build:
+
+- Recording a certification now publishes a new snapshot for each race; before, it only wrote an event. The earlier
+  snapshot stays in history.
+- A state's different counts are entered as counts, not as notes, and the result carries the change per candidate. `CORRECTED`
+  now means the state amended counts it had already certified.
+- Undo adds an entry that puts the earlier numbers back. It no longer deletes anything.
+- A finals pass never replaces a certified count. After certifying, no pass starts by itself; the editor reads the latest count
+  first, with a button.
+- Louisiana's runoff results can be entered on the same race (decision 5 below is out of date).
+- Putting `admin` on Railway: `deploy-admin.md`.
 
 ## Decisions (recommended answers in bold)
 

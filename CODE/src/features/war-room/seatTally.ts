@@ -55,13 +55,6 @@ export function houseTally(view: OddsView): ChamberTally {
   return tally(view, HOUSE_DISTRICT_CODES, { D: 0, R: 0 }, HOUSE_SEATS, HOUSE_TO_CONTROL);
 }
 
-/** Races whose leader is priced under `cents`. */
-export function leadersUnder(view: OddsView, cents: number) {
-  let count = 0;
-  for (const race of view.races.values()) if (race.leader && race.leader.price < cents) count++;
-  return count;
-}
-
 /** "35¢", "35.5¢": whole cents when the price is whole, one decimal otherwise, never rounded across 50. */
 export function cents(price: number) {
   return `${Number.isInteger(price) ? price : price.toFixed(1)}¢`;

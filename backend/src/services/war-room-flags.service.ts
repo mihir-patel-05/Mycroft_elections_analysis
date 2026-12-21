@@ -7,12 +7,10 @@ import type { PrismaClient } from '@prisma/client';
 
 export const WAR_ROOM_FLAGS = {
   runoff_labels: 'Runoff and ranked-choice labels (Georgia, Maine, Alaska)',
-  next_close_countdown: 'Countdown to the next poll close',
   retracted_calls: 'Call retracted entries in the call log',
   stale_prices: 'Stale price marker and Kalshi reconnect check',
   caucus_note: 'Independent caucus note (Osborn, Nebraska)',
   control_banner: 'Chamber control decided banner',
-  hide_coming_soon: 'Hide the Coming soon panels',
   watchlist_alerts: 'Alerts when a watched race is called',
   wall_mode: 'Wall mode: a tile grid of the night for a TV or second screen',
   market_alerts: 'Market vs count: alerts and panel when the count leader and the Kalshi favorite disagree, or a market swings 20 points',

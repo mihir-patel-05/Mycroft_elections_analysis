@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { historyByTicker, useMarketHistory, useMarketMovers, type Mover, type MoversData, type MoversWindow } from "@/features/election-monitor/marketHistory";
+import { PartyText } from "./PartyText";
 import { Spark } from "./charts";
-import { etDate } from "./countdown";
+import { etDate } from "./clock";
 import { moverRace } from "./feed";
 import { Panel, StatusLine } from "./panels/Panel";
 import { partyColor, partyLetter } from "./party";
@@ -78,10 +79,10 @@ export function MoversPanel({ initial = "24h", detailed = false, onSelect }: {
                         ? <button type="button" className="wr-cell-btn" onClick={() => onSelect!(mover)} aria-label={`${race}: ${mover.outcome} up ${mover.changePts.toFixed(1)} points to ${cents(mover.toPct)}. Show on the map`}>{race}</button>
                         : <strong>{race}</strong>}
                     </td>
-                    <td style={{ color: partyColor(mover.party ?? "O") }} title={mover.outcome}>{mover.party ? partyLetter(mover.party) : mover.outcome}</td>
+                    <td title={mover.outcome}><PartyText party={mover.party ?? "O"}>{mover.party ? partyLetter(mover.party) : mover.outcome}</PartyText></td>
                     {detailed && <td className="wr-num">{cents(mover.fromPct)}</td>}
                     <td className="wr-num">{cents(mover.toPct)}</td>
-                    <td className="wr-num wr-accent">+{mover.changePts.toFixed(1)}</td>
+                    <td className="wr-num">+{mover.changePts.toFixed(1)}</td>
                     <td><Spark points={byTicker.get(mover.ticker)?.points ?? []} domain={domain} color={partyColor(mover.party ?? "O")} width={detailed ? 110 : 72} /></td>
                   </tr>
                 );

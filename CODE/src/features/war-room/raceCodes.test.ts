@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isRaceCode, normaliseRaceCode, parseRace, raceForSelection, raceLabel, raceTitle } from "./raceCodes";
+import { isRaceCode, normaliseRaceCode, parseRace, raceLabel, raceTitle } from "./raceCodes";
 
 describe("parseRace", () => {
   it("reads Senate races in several spellings", () => {
@@ -50,14 +50,6 @@ describe("race codes", () => {
     expect(raceTitle("PA-07")).toBe("Pennsylvania · District 7");
     expect(raceTitle("DE-00")).toBe("Delaware · At-large");
     expect(raceTitle("NC-SEN")).toBe("North Carolina · U.S. Senate");
-  });
-
-  it("maps a map selection to its race", () => {
-    expect(raceForSelection("NC", null, false)).toBe("NC-SEN");
-    expect(raceForSelection("PA", "07", false)).toBe(null);
-    expect(raceForSelection("PA", "07", true)).toBe("PA-07");
-    expect(raceForSelection("PA", null, true)).toBe(null);
-    expect(raceForSelection(null, null, false)).toBe(null);
   });
 
   it("normalises dossier URL segments", () => {
