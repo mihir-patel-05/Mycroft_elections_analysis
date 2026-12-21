@@ -1,6 +1,6 @@
 # Mycroft development phases (Option B, Whitehall first)
 
-Written Dec 3, 2026. Updated Dec 19, 2026: the War Room dashboard merges into Whitehall (section 4.4). **Updated Dec 20, 2026: for about two months Mycroft is mainly for one user, so Phase 1 is now a cheap version (section 6) and the public release moves from Jan 15 to Feb 26, 2027. Phase 2 goes first and ends on Wednesday, Dec 23, with a working Whitehall to test (section 7).** **Updated Dec 21, 2026: Phase 2 was merged and deployed on Dec 20 (sections 3 and 7.5).** This file breaks the build of Mycroft into phases using the accepted tech stack, **Option B: TypeScript product, Python models** (`docs/plans/mycroft-tech-stack-options.md`).
+Written Dec 3, 2026. Updated Dec 19, 2026: the War Room dashboard merges into Whitehall (section 4.4). **Updated Dec 20, 2026: for about two months Mycroft is mainly for one user, so Phase 1 is now a cheap version (section 6) and the public release moves from Jan 15 to Feb 26, 2027. Phase 2 goes first and ends on Wednesday, Dec 23, with a working Whitehall to test (section 7).** **Updated Dec 21, 2026: Phase 2 was merged and deployed on Dec 20 (sections 3 and 7.5). Forecasting 2028 is now part of Whitehall; its stages are Phase 2C, in `Phase_2C.md` (section 10.1).** This file breaks the build of Mycroft into phases using the accepted tech stack, **Option B: TypeScript product, Python models** (`docs/plans/mycroft-tech-stack-options.md`).
 
 **How this file fits with the others**
 
@@ -26,6 +26,7 @@ The dates were reset on Dec 20, 2026 and match PLAN.md §0.4 and §0.5. Dates ma
 8. [Phase 3: Whitehall's public release](#8-phase-3-whitehalls-public-release)
 9. [Phase 4: The Python model layer](#9-phase-4-the-python-model-layer)
 10. [Phase 5: Whitehall after the release](#10-phase-5-whitehall-after-the-release)
+    - [Phase 2C: the 2028 forecast](#101-phase-2c-the-2028-forecast-beside-phase-5)
 11. [Phase 6: The Mycroft suite](#11-phase-6-the-mycroft-suite)
 12. [What blocks what](#12-what-blocks-what)
 13. [Rough monthly cost by phase](#13-rough-monthly-cost-by-phase)
@@ -60,6 +61,7 @@ The dates were reset on Dec 20, 2026 and match PLAN.md §0.4 and §0.5. Dates ma
 | **3** | Whitehall's public release | Feb 8 to Feb 26, 2027 *(proposed)* | Ship Whitehall to the public | The service split with Redis, so `api` can run 2 copies; nightly CSV and Parquet exports; Cloudflare in front of the domain | F-15, F-03, F-07, F-05, F-09 |
 | **4** | The Python model layer | Mar 1 to Apr 9, 2027 *(proposed)* | Add Python for statistics and ship the first model | The `models/` folder, `model_runs`, the TypeScript–Python contract | F-60, F-14 |
 | **5** | Whitehall after the release | Mid-April to July 2027 *(proposed)* | Work through Whitehall's backlog | Share images, PostGIS shapes, PMTiles, more Python models | #198, #177, #162, #179, the 2028 map, finishing the War Room merge, and more |
+| **2C** | The 2028 forecast | Mid-April 2027 to November 2028, in stages *(proposed)*; beside Phase 5 | Forecast 2028 in the open, and be scored before it | More Python models on Phase 4's layer. No new tools | F-80 to F-98 (`Phase_2C.md`, section 10.1) |
 | **6** | The Mycroft suite | After Whitehall ships (no date yet) | Turn Whitehall's platform into a suite | Better Auth, API keys, OpenAPI, the Astro hub, the MCP server, DuckDB ask the data | F-01, F-02, F-06, then the other apps |
 
 **How these numbers match PLAN.md §0.5.** PLAN.md numbers only the tech stack work. Here, Phase 0 and Phase 1 match PLAN.md's Phases 0 and 1, and PLAN.md's "Before the public release" row is part of Phase 3 here. PLAN.md's Phase 2 (Python) is **Phase 4 here**. PLAN.md's "Later, for Whitehall" is Phase 5, and "Deferred with the suite" is Phase 6. Phases 2 and 3 here are the feature rows of PLAN.md §0.4.
@@ -780,6 +782,23 @@ sequenceDiagram
 | 6 | Then: #158, #172, #184, #147, #170, #169 and #171, #174 | The turnout layer, the 2028 primary tracker, streamer mode, comparison mode, "places like this", governors, legislatures and precincts, and the weekly brief | #170 uses **Python** (scikit-learn clustering); #171 uses PostGIS. The rest is TypeScript |
 
 **Not before Phase 6:** anything that needs accounts or the public API, because they're part of the suite.
+
+### 10.1 Phase 2C: the 2028 forecast, beside Phase 5
+
+Decided Dec 21 (PLAN.md §0.2): Whitehall forecasts 2028 as well as analysing 2026. The features, rules and stages are in `Phase_2C.md`; this section only places them among the phases. The stage dates are proposed.
+
+| Stage | When *(proposed)* | Goal | Needs first |
+|---|---|---|---|
+| 2C.0 Capture | Now to January | Keep the inputs that can't be backfilled | F-20, F-50, Phase 1B (Phases 0 and 1) |
+| 2C.1 Foundations | Mid-April to June 2027 | A fundamentals-only forecast, backtests, the 2028 hub | Phase 4: `models/`, `model_runs` and F-60's simulation engine |
+| 2C.2 First public forecast | July to September 2027 | The presidential forecast, public and frozen daily | The polling design (F-80) |
+| 2C.3 Get scored | October to December 2027 | A live record on the November 2027 elections; scenario tools | F-12's scorecard, the F-50 archive |
+| 2C.4 The full cycle | January to August 2028 | Senate and House, the primaries | #162, for House districts on new lines |
+| 2C.5 Election night | By September 2028 | The live estimate and "when will we know" | #177 |
+
+- **Same stack.** Models are Python in `models/` and write only `model_*` tables; every screen is TypeScript. No new service beyond one cron job per model.
+- **It shares months with this phase.** Stage 2C.1 and the table above both fall in mid-April to June 2027. Until one order is set, the items on the forecast's path go first: #162, #148 and #161, and #177.
+- **Done when** each stage's goal is met and its runs are frozen in the archive. 2C doesn't end before November 2028.
 
 **Finish the War Room merge, then rename the code** *(proposed)*. Early in Phase 5, once the release is stable:
 

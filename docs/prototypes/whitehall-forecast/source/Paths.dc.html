@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Paths to 270</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="whitehall.css">
+<script src="fc.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&amp;family=JetBrains+Mono:wght@400..700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="wh" style="padding: {{pad}}">
+
+  <div style="padding-top: 14px; display: flex; flex-direction: column; gap: 10px">
+    <p class="eyebrow">Paths to 270 · 2028 president · F-86</p>
+    <h1 class="h1">Paths to 270</h1>
+    <p class="lede">Which combinations of the seven closest states win the election, how often each one happens in the simulations, and which states a side can't do without.</p>
+    <div class="seg" role="group" aria-label="Whose paths">
+      <button type="button" class="btn" onClick="{{pickD}}" aria-pressed="{{dP}}"><span class="pm d"></span>Democratic nominee</button>
+      <button type="button" class="btn" onClick="{{pickR}}" aria-pressed="{{rP}}"><span class="pm r"></span>Republican nominee</button>
+    </div>
+  </div>
+
+  <div style="display: grid; gap: 0 32px; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); margin-top: 14px; border-top: 1px solid var(--ink-3)">
+    <div style="padding: 12px 0; border-bottom: 1px solid var(--hair)"><div class="eyebrow">Wins the election</div><div class="big">{{pWin}}</div><div class="small">of 4,000 simulations</div></div>
+    <div style="padding: 12px 0; border-bottom: 1px solid var(--hair)"><div class="eyebrow">Starts with</div><div class="mid">{{baseEv}} <span class="small" style="font-weight: 500">electoral votes</span></div><div class="small">States rated safe or likely for this side</div></div>
+    <div style="padding: 12px 0; border-bottom: 1px solid var(--hair)"><div class="eyebrow">Needs from the rest</div><div class="mid">{{need}} <span class="small" style="font-weight: 500">more</span></div><div class="small">The seven closest states hold <span class="num">93</span></div></div>
+    <div style="padding: 12px 0; border-bottom: 1px solid var(--hair)"><div class="eyebrow">Different winning combinations seen</div><div class="mid">{{nPaths}}</div><div class="small">of 128 possible</div></div>
+  </div>
+
+  <section class="sec">
+    <div class="sec-h">
+      <h2 class="h2">Most common winning paths</h2>
+      <div class="legend"><span><i style="background: {{col}}"></i>Carried</span><span><i style="border: 1px dashed var(--ink-3)"></i>Lost</span></div>
+    </div>
+    <div class="tbl-box">
+      <table class="tbl" style="min-width: 860px">
+        <thead><tr><th class="r" style="width: 40px">#</th><th>The seven closest states</th><th class="r">Carried</th><th class="r">Their EV</th><th style="min-width: 220px">Share of this side's wins</th><th class="r">Of all simulations</th></tr></thead>
+        <tbody>
+          <sc-for list="{{paths}}" as="p" hint-placeholder-count="8">
+            <tr class="{{p.rowCls}}">
+              <td class="r num">{{p.n}}</td>
+              <td>
+                <div style="display: flex; flex-wrap: wrap; gap: 4px">
+                  <sc-for list="{{p.cells}}" as="c" hint-placeholder-count="7">
+                    <span class="num" style="display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 22px; font-size: 11px; font-weight: 700; background: {{c.bg}}; color: {{c.fg}}; border: {{c.bd}}; border-radius: {{c.rad}}">{{c.id}}</span>
+                  </sc-for>
+                </div>
+              </td>
+              <td class="r num">{{p.count}} of 7</td>
+              <td class="r num" style="font-weight: 700">{{p.ev}}</td>
+              <td><div style="height: 10px; background: var(--paper-2)"><span style="display: block; height: 100%; width: {{p.w}}; background: var(--ink)"></span></div><div class="small num" style="margin-top: 2px">{{p.share}}</div></td>
+              <td class="r num">{{p.all}}</td>
+            </tr>
+          </sc-for>
+        </tbody>
+      </table>
+    </div>
+    <p class="small" style="margin: 8px 0 0">The top row is the single most common way this side wins. <button type="button" class="lnk" onClick="{{pickTop}}">Mark it</button> to compare it with the must-win table below. A path can also need a state outside the seven; those simulations are counted in the path they match.</p>
+  </section>
+
+  <section class="sec">
+    <div class="sec-h"><h2 class="h2">Must-win states</h2><span class="small">The chance of winning the election with and without each state</span></div>
+    <div class="tbl-box">
+      <table class="tbl" style="min-width: 820px">
+        <thead><tr><th>State</th><th class="r">EV</th><th class="r">Chance of carrying it</th><th style="min-width: 240px">Wins the election if it carries the state</th><th style="min-width: 240px">Wins the election if it loses the state</th><th>Verdict</th></tr></thead>
+        <tbody>
+          <sc-for list="{{must}}" as="m" hint-placeholder-count="7">
+            <tr>
+              <td style="font-weight: 700">{{m.name}}</td>
+              <td class="r num">{{m.ev}}</td>
+              <td class="r num">{{m.carry}}</td>
+              <td><div style="height: 10px; background: var(--paper-2)"><span style="display: block; height: 100%; width: {{m.wWith}}; background: {{m.col}}"></span></div><div class="small num" style="margin-top: 2px">{{m.with}}</div></td>
+              <td><div class="hatch-bg" style="height: 10px; background-color: var(--paper-2)"><span style="display: block; height: 100%; width: {{m.wWithout}}; background: {{m.col}}"></span></div><div class="small num" style="margin-top: 2px">{{m.without}}</div></td>
+              <td><span class="{{m.chip}}">{{m.verdict}}</span></td>
+            </tr>
+          </sc-for>
+        </tbody>
+      </table>
+    </div>
+    <p class="src" style="margin-top: 8px"><b>Model</b>whitehall-pres 0.4.2, default variant, run Feb 15, 2028, 6:00 AM ET. "Must win" means the side wins fewer than 1 in 10 simulations without the state. An estimate, not a call.</p>
+  </section>
+
+  <section class="sec">
+    <div class="sec-h"><h2 class="h2">Also planned on this screen</h2></div>
+    <div class="cols-3">
+      <div><h3 class="h3">Paths to a Senate majority</h3><p class="small" style="margin: 6px 0 0">The same view for the Senate seats up in 2028, once the Senate forecast (F-84) is published.</p><span class="chip dash" style="margin-top: 8px">Not built in this prototype</span></div>
+      <div><h3 class="h3">The cheapest path</h3><p class="small" style="margin: 6px 0 0">The winning combination that needs the smallest shift from today's forecast margins.</p><span class="chip dash" style="margin-top: 8px">Not built in this prototype</span></div>
+      <div><h3 class="h3">Send a path to the scenario studio</h3><p class="small" style="margin: 6px 0 0">Open any row as a scenario and see how every other state moves.</p><button type="button" class="btn sm" style="margin-top: 8px" onClick="{{goScen}}">Open the scenario studio</button></div>
+    </div>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"onNav":{"editor":null,"tsType":"(id: string) => void"},"$preview":{"width":1360,"height":2000}}'>
+class Component extends DCLogic {
+  combos(side) {
+    this._c = this._c || {};
+    if (this._c[side]) return this._c[side];
+    const F = window.WHF, R = F.run('base'), K = F.states.length, ids = F.BATTLE;
+    const idx = ids.map((id) => F.states.filter((s) => s.id === id)[0].i);
+    const counts = {}; let wins = 0;
+    for (let n = 0; n < F.N; n++) {
+      let ev = 0; const b = n * K;
+      for (let k = 0; k < K; k++) if (R.m[b + k] > 0) ev += F.states[k].ev;
+      const w = ev >= 270 ? 1 : ev <= 268 ? -1 : 0;
+      if (w !== side) continue;
+      wins++;
+      let mask = 0;
+      idx.forEach((k, j) => { if (R.m[b + k] * side > 0) mask |= 1 << j; });
+      counts[mask] = (counts[mask] || 0) + 1;
+    }
+    const list = Object.keys(counts).map((m) => ({ mask: +m, c: counts[m] })).sort((a, b) => b.c - a.c);
+    return (this._c[side] = { list, wins });
+  }
+  renderVals() {
+    const F = window.WHF;
+    const st = this.state || {};
+    const standalone = !this.props.onNav;
+    const side = st.side || 1;
+    const B = F.summary('base');
+    const C = this.combos(side);
+    const ids = F.BATTLE;
+    const col = side > 0 ? 'var(--dem)' : 'var(--rep)', on = side > 0 ? 'var(--on-dem)' : 'var(--on-rep)';
+    const baseEv = B.states.filter((s) => (side > 0 ? s.pD >= 0.75 : s.pD <= 0.25)).reduce((a, s) => a + s.ev, 0);
+    const cell = (id, won) => ({ id, bg: won ? col : 'transparent', fg: won ? on : 'var(--ink-3)', bd: won ? '1px solid ' + col : '1px dashed var(--ink-3)', rad: won && side < 0 ? '11px' : '0' });
+    const top = C.list.slice(0, 8);
+    const maxC = top.length ? top[0].c : 1;
+    const must = ids.map((id) => {
+      const s = B.byId[id], L = side > 0 ? 'D' : 'R', O = side > 0 ? 'R' : 'D';
+      const a = F.summary('base', { locks: { [id]: L } }), b = F.summary('base', { locks: { [id]: O } });
+      const pw = side > 0 ? a.pD : a.pR, pl = side > 0 ? b.pD : b.pR;
+      return { name: s.name, ev: s.ev, carry: F.pct(side > 0 ? s.pD : 1 - s.pD), with: F.pct(pw), without: F.pct(pl), wWith: (pw * 100).toFixed(0) + '%', wWithout: (pl * 100).toFixed(0) + '%', col,
+        verdict: pl < 0.1 ? 'Must win' : pl < 0.25 ? 'Hard without it' : 'Can lose it', chip: pl < 0.1 ? 'chip solid' : pl < 0.25 ? 'chip' : 'chip plain', pl };
+    }).sort((x, y) => x.pl - y.pl);
+    return {
+      pad: standalone ? '0 40px 60px' : '0',
+      pickD: () => this.setState({ side: 1, mark: false }), pickR: () => this.setState({ side: -1, mark: false }), dP: side > 0 ? 'true' : 'false', rP: side < 0 ? 'true' : 'false',
+      pWin: ((side > 0 ? B.pD : B.pR) * 100).toFixed(1) + '%', baseEv, need: Math.max(0, 270 - baseEv), nPaths: C.list.length,
+      col,
+      paths: top.map((p, i) => {
+        const won = ids.filter((id, j) => p.mask & (1 << j));
+        return { n: i + 1, rowCls: st.mark && i === 0 ? 'sel' : '', cells: ids.map((id, j) => cell(id, !!(p.mask & (1 << j)))), count: won.length,
+          ev: won.reduce((a, id) => a + B.byId[id].ev, 0), w: ((p.c / maxC) * 100).toFixed(0) + '%', share: F.pct(p.c / Math.max(1, C.wins)) + ' of wins', all: F.pct(p.c / F.N) };
+      }),
+      pickTop: () => this.setState({ mark: !st.mark }),
+      must, goScen: () => { if (this.props.onNav) this.props.onNav('scen'); }
+    };
+  }
+}
+</script>
+</body>
+</html>
