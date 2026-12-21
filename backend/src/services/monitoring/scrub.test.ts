@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { maskSecrets, scrubBreadcrumb, scrubEvent, stripQuery } from './scrub.js';
+import { maskSecrets, scrubBreadcrumb, scrubEvent, stripQuery, stripUrlsInText } from './scrub.js';
 
 test('scrub: query strings and fragments come off URLs', () => {
   assert.equal(stripQuery('https://api.example.com/api/v1/races?state=PA&q=main+street#top'), 'https://api.example.com/api/v1/races');
@@ -36,15 +36,15 @@ test('scrub: the request keeps only its method and the path, never body, cookies
   assert.equal('user' in event, false);
 });
 
-test('scrub: messages, log entries and exception text lose their secrets', () => {
+test('scrub: messages, log entries and exception text lose quoted query strings and secrets', () => {
   const event = scrubEvent({
-    message: 'failed ?token=abc',
+    message: 'failed ?token=abc for /api/districts/lookup?address=1+Main+St',
     logentry: { message: 'fetch %s', formatted: 'fetch /x?api_key=1', params: ['/x?api_key=1'] },
-    exception: { values: [{ type: 'Error', value: 'Request to /candidates?api_key=SECRET failed' }, { type: 'Error' }] },
+    exception: { values: [{ type: 'Error', value: 'Request to https://api.open.fec.gov/v1/candidates?api_key=SECRET failed' }, { type: 'Error' }] },
   });
-  assert.equal(event.message, 'failed ?token=[redacted]');
-  assert.deepEqual(event.logentry, { message: 'fetch %s', formatted: 'fetch /x?api_key=[redacted]' });
-  assert.equal(event.exception?.values?.[0].value, 'Request to /candidates?api_key=[redacted] failed');
+  assert.equal(event.message, 'failed ?token=[redacted] for /api/districts/lookup');
+  assert.deepEqual(event.logentry, { message: 'fetch %s', formatted: 'fetch /x' });
+  assert.equal(event.exception?.values?.[0].value, 'Request to https://api.open.fec.gov/v1/candidates failed');
   assert.deepEqual(event.exception?.values?.[1], { type: 'Error' });
 });
 
@@ -56,13 +56,27 @@ test('scrub: breadcrumbs keep the address without its query and drop bodies', ()
   });
   assert.deepEqual(crumb, {
     category: 'http',
-    message: 'GET /x?key=[redacted]',
+    message: 'GET /x',
     data: { url: 'https://api.open.fec.gov/v1/x', method: 'GET', status_code: 200 },
   });
   const navigation = scrubBreadcrumb({ category: 'navigation', data: { from: '/a?q=1', to: '/b#c' } });
-  assert.deepEqual(navigation.data, { from: '/a', to: '/b' });
+  assert.deepEqual(navigation?.data, { from: '/a', to: '/b' });
   const event = scrubEvent({ breadcrumbs: [{ data: { url: '/y?token=1' } }] });
   assert.deepEqual(event.breadcrumbs, [{ data: { url: '/y' } }]);
+});
+
+test('scrub: console breadcrumbs are dropped, and console arguments removed from any other', () => {
+  assert.equal(scrubBreadcrumb({ category: 'console', level: 'log', message: 'GET /api/districts/lookup?address=1+Main+St', data: { arguments: ['1 Main St'] } }), null);
+  assert.deepEqual(scrubBreadcrumb({ category: 'custom', data: { arguments: ['1 Main St'], step: 2 } }), { category: 'custom', data: { step: 2 } });
+  const event = scrubEvent({ breadcrumbs: [{ category: 'console', message: 'x' }, { category: 'http', data: { url: '/y' } }] });
+  assert.deepEqual(event.breadcrumbs, [{ category: 'http', data: { url: '/y' } }]);
+});
+
+test('scrub: URLs inside text lose their query strings and fragments', () => {
+  assert.equal(stripUrlsInText('GET /api/districts/lookup?address=1+Main+St 200'), 'GET /api/districts/lookup 200');
+  assert.equal(stripUrlsInText('see https://w.example/race#map and /replay?t=1'), 'see https://w.example/race and /replay');
+  assert.equal(stripUrlsInText('no url here?'), 'no url here?');
+  assert.deepEqual(scrubBreadcrumb({ category: 'http', message: '/api/districts/lookup?address=1+Main+St' }), { category: 'http', message: '/api/districts/lookup' });
 });
 
 test('scrub: the input is not changed', () => {

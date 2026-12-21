@@ -14,6 +14,16 @@ export function maskSecrets(text: string): string {
   return text.replace(SECRET_PARAM, (_match, lead: string, name: string) => `${lead}${name}=[redacted]`);
 }
 
+/** Removes the query string and fragment from every URL or path inside free text (a log line, an error message). */
+export function stripUrlsInText(text: string): string {
+  return text.replace(/((?:https?:\/\/|\/)[^\s?#]*)[?#][^\s]*/g, '$1');
+}
+
+/** Text that may quote a URL: query strings and fragments removed, then secret-looking pairs masked. */
+export function scrubText(text: string): string {
+  return maskSecrets(stripUrlsInText(text));
+}
+
 /** The URL without its query string or fragment. Works on absolute and relative URLs. */
 export function stripQuery(url: string): string {
   const cut = url.search(/[?#]/);
@@ -49,11 +59,15 @@ export interface ScrubbableEvent {
 
 const URL_KEYS = ['url', 'to', 'from', 'http.url', 'http.query', 'http.fragment'];
 
-export function scrubBreadcrumb<B extends ScrubbableBreadcrumb>(breadcrumb: B): B {
+/** Null drops the breadcrumb. Console breadcrumbs are always dropped: a log line can quote a URL or a visitor's input. */
+export function scrubBreadcrumb<B extends ScrubbableBreadcrumb>(breadcrumb: B): B | null {
+  if (breadcrumb.category === 'console') return null;
   const out = { ...breadcrumb };
-  if (typeof out.message === 'string') out.message = maskSecrets(out.message);
+  if (typeof out.message === 'string') out.message = scrubText(out.message);
   if (out.data) {
     const data: Record<string, unknown> = { ...out.data };
+    // Console arguments, in case one arrives under another category.
+    delete data.arguments;
     for (const key of URL_KEYS) {
       if (key === 'http.query' || key === 'http.fragment') delete data[key];
       else if (typeof data[key] === 'string') data[key] = stripQuery(data[key] as string);
@@ -77,19 +91,19 @@ export function scrubEvent<E extends ScrubbableEvent>(event: E): E {
     };
   }
   delete out.user;
-  if (typeof out.message === 'string') out.message = maskSecrets(out.message);
+  if (typeof out.message === 'string') out.message = scrubText(out.message);
   if (out.logentry) {
     out.logentry = { ...out.logentry };
-    if (typeof out.logentry.message === 'string') out.logentry.message = maskSecrets(out.logentry.message);
-    if (typeof out.logentry.formatted === 'string') out.logentry.formatted = maskSecrets(out.logentry.formatted);
+    if (typeof out.logentry.message === 'string') out.logentry.message = scrubText(out.logentry.message);
+    if (typeof out.logentry.formatted === 'string') out.logentry.formatted = scrubText(out.logentry.formatted);
     delete out.logentry.params;
   }
   if (out.exception?.values) {
     out.exception = {
       ...out.exception,
-      values: out.exception.values.map((value) => (typeof value.value === 'string' ? { ...value, value: maskSecrets(value.value) } : value)),
+      values: out.exception.values.map((value) => (typeof value.value === 'string' ? { ...value, value: scrubText(value.value) } : value)),
     };
   }
-  if (out.breadcrumbs) out.breadcrumbs = out.breadcrumbs.map(scrubBreadcrumb);
+  if (out.breadcrumbs) out.breadcrumbs = out.breadcrumbs.map(scrubBreadcrumb).filter((crumb): crumb is ScrubbableBreadcrumb => crumb !== null);
   return out as E;
 }

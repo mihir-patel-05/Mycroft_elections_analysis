@@ -71,7 +71,7 @@ test('sentry: with the real SDK, errors and alerts are sent tagged and scrubbed'
     assert.equal(error.release, 'abc123');
     assert.equal(error.environment, 'test');
     assert.deepEqual(error.tags, { method: 'GET', route: '/api/candidates/:id' });
-    assert.equal(error.exception?.values?.[0].value, 'FEC request to /candidates?api_key=[redacted] failed');
+    assert.equal(error.exception?.values?.[0].value, 'FEC request to /candidates failed');
     assert.deepEqual(error.breadcrumbs?.map((crumb) => crumb.data), [{ url: 'https://api.open.fec.gov/v1/x' }]);
     assert.equal(error.user, undefined);
 
