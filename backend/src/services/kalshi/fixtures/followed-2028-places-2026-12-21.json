@@ -1,0 +1,295 @@
+{
+ "_recorded": "GET /trade-api/v2/events?series_ticker={series}&status=open&with_nested_markets=true on 2026-12-21. Trimmed to the fields the catalog reads and to each event's first 4 markets.",
+ "events": {
+  "KXPRESSTATE-PA-28": {
+   "event": {
+    "event_ticker": "KXPRESSTATE-PA-28",
+    "series_ticker": "KXPRESSTATE",
+    "title": "Pennsylvania presidential election winner?",
+    "markets_total": 2,
+    "markets": [
+     {
+      "ticker": "KXPRESSTATE-PA-28-D",
+      "event_ticker": "KXPRESSTATE-PA-28",
+      "yes_sub_title": "Democratic party",
+      "title": "Will the Democratic Party win Pennsylvania in the 2028 presidential election?",
+      "status": "active",
+      "yes_bid_dollars": "0.6700",
+      "yes_ask_dollars": "0.6900",
+      "last_price_dollars": "0.6700"
+     },
+     {
+      "ticker": "KXPRESSTATE-PA-28-R",
+      "event_ticker": "KXPRESSTATE-PA-28",
+      "yes_sub_title": "Republican party",
+      "title": "Will the Republican Party win Pennsylvania in the 2028 presidential election?",
+      "status": "active",
+      "yes_bid_dollars": "0.3100",
+      "yes_ask_dollars": "0.3200",
+      "last_price_dollars": "0.3100"
+     }
+    ]
+   }
+  },
+  "KXPRESDISTRICT-DC-28": {
+   "event": {
+    "event_ticker": "KXPRESDISTRICT-DC-28",
+    "series_ticker": "KXPRESDISTRICT",
+    "title": "D.C. presidential election winner? (2028)",
+    "markets_total": 2,
+    "markets": [
+     {
+      "ticker": "KXPRESDISTRICT-DC-28-D",
+      "event_ticker": "KXPRESDISTRICT-DC-28",
+      "yes_sub_title": "Democratic party",
+      "title": "Will the Democratic Party win D.C. in the 2028 presidential election?",
+      "status": "active",
+      "yes_bid_dollars": "0.9200",
+      "yes_ask_dollars": "0.9890",
+      "last_price_dollars": "0.0000"
+     },
+     {
+      "ticker": "KXPRESDISTRICT-DC-28-R",
+      "event_ticker": "KXPRESDISTRICT-DC-28",
+      "yes_sub_title": "Republican party",
+      "title": "Will the Republican Party win D.C. in the 2028 presidential election?",
+      "status": "active",
+      "yes_bid_dollars": "0.0100",
+      "yes_ask_dollars": "0.0600",
+      "last_price_dollars": "0.0600"
+     }
+    ]
+   }
+  },
+  "KXPRESDISTRICT-ME02-28": {
+   "event": {
+    "event_ticker": "KXPRESDISTRICT-ME02-28",
+    "series_ticker": "KXPRESDISTRICT",
+    "title": "ME-02 presidential election winner? (2028)",
+    "markets_total": 2,
+    "markets": [
+     {
+      "ticker": "KXPRESDISTRICT-ME02-28-D",
+      "event_ticker": "KXPRESDISTRICT-ME02-28",
+      "yes_sub_title": "Democratic party",
+      "title": "Will the Democratic Party win ME-02 in the 2028 presidential election?",
+      "status": "active",
+      "yes_bid_dollars": "0.2300",
+      "yes_ask_dollars": "0.3200",
+      "last_price_dollars": "0.0000"
+     },
+     {
+      "ticker": "KXPRESDISTRICT-ME02-28-R",
+      "event_ticker": "KXPRESDISTRICT-ME02-28",
+      "yes_sub_title": "Republican party",
+      "title": "Will the Republican Party win ME-02 in the 2028 presidential election?",
+      "status": "active",
+      "yes_bid_dollars": "0.6700",
+      "yes_ask_dollars": "0.7600",
+      "last_price_dollars": "0.0000"
+     }
+    ]
+   }
+  },
+  "KXPRESMATCHUP-28NOV07": {
+   "event": {
+    "event_ticker": "KXPRESMATCHUP-28NOV07",
+    "series_ticker": "KXPRESMATCHUP",
+    "title": "2028 Presidential matchup",
+    "markets_total": 30,
+    "markets": [
+     {
+      "ticker": "KXPRESMATCHUP-28NOV07-GNEWJVAN",
+      "event_ticker": "KXPRESMATCHUP-28NOV07",
+      "yes_sub_title": "Gavin Newsom v. JD Vance",
+      "title": "Will Gavin Newsom and JD Vance be the 2028 Democratic and Republican presidential nominees?",
+      "status": "active",
+      "yes_bid_dollars": "0.0620",
+      "yes_ask_dollars": "0.0700",
+      "last_price_dollars": "0.0700"
+     },
+     {
+      "ticker": "KXPRESMATCHUP-28NOV07-GNEWMRUB",
+      "event_ticker": "KXPRESMATCHUP-28NOV07",
+      "yes_sub_title": "Gavin Newsom v. Marco Rubio",
+      "title": "Will Gavin Newsom and Marco Rubio be the 2028 Democratic and Republican presidential nominees?",
+      "status": "active",
+      "yes_bid_dollars": "0.0290",
+      "yes_ask_dollars": "0.0610",
+      "last_price_dollars": "0.0830"
+     },
+     {
+      "ticker": "KXPRESMATCHUP-28NOV07-AOCJVAN",
+      "event_ticker": "KXPRESMATCHUP-28NOV07",
+      "yes_sub_title": "AOC v. JD Vance",
+      "title": "Will Alexandria Ocasio-Cortez and JD Vance be the 2028 Democratic and Republican presidential nominees?",
+      "status": "active",
+      "yes_bid_dollars": "0.0030",
+      "yes_ask_dollars": "0.0090",
+      "last_price_dollars": "0.0080"
+     },
+     {
+      "ticker": "KXPRESMATCHUP-28NOV07-AOCMRUB",
+      "event_ticker": "KXPRESMATCHUP-28NOV07",
+      "yes_sub_title": "AOC v. Marco Rubio",
+      "title": "Will Alexandria Ocasio-Cortez and Marco Rubio be the 2028 Democratic and Republican presidential nominees?",
+      "status": "active",
+      "yes_bid_dollars": "0.0010",
+      "yes_ask_dollars": "0.0060",
+      "last_price_dollars": "0.0010"
+     }
+    ]
+   }
+  },
+  "KXPRESOUTCOME-28NOV07": {
+   "event": {
+    "event_ticker": "KXPRESOUTCOME-28NOV07",
+    "series_ticker": "KXPRESOUTCOME",
+    "title": "2028 Presidential race: exact outcome",
+    "markets_total": 60,
+    "markets": [
+     {
+      "ticker": "KXPRESOUTCOME-28NOV07-GNEWMRUBD",
+      "event_ticker": "KXPRESOUTCOME-28NOV07",
+      "yes_sub_title": "Gavin Newsom defeats Marco Rubio",
+      "title": "Will Gavin Newsom defeat Marco Rubio in the 2028 presidential election, with Gavin Newsom as the Democratic nominee and Marco Rubio as the Republican nominee?",
+      "status": "active",
+      "yes_bid_dollars": "0.0200",
+      "yes_ask_dollars": "0.0300",
+      "last_price_dollars": "0.0300"
+     },
+     {
+      "ticker": "KXPRESOUTCOME-28NOV07-GNEWMRUBR",
+      "event_ticker": "KXPRESOUTCOME-28NOV07",
+      "yes_sub_title": "Marco Rubio defeats Gavin Newsom",
+      "title": "Will Marco Rubio defeat Gavin Newsom in the 2028 presidential election, with Gavin Newsom as the Democratic nominee and Marco Rubio as the Republican nominee?",
+      "status": "active",
+      "yes_bid_dollars": "0.0100",
+      "yes_ask_dollars": "0.0200",
+      "last_price_dollars": "0.0300"
+     },
+     {
+      "ticker": "KXPRESOUTCOME-28NOV07-GNEWJVAND",
+      "event_ticker": "KXPRESOUTCOME-28NOV07",
+      "yes_sub_title": "Gavin Newsom defeats JD Vance",
+      "title": "Will Gavin Newsom defeat JD Vance in the 2028 presidential election, with Gavin Newsom as the Democratic nominee and JD Vance as the Republican nominee?",
+      "status": "active",
+      "yes_bid_dollars": "0.0300",
+      "yes_ask_dollars": "0.0400",
+      "last_price_dollars": "0.0500"
+     },
+     {
+      "ticker": "KXPRESOUTCOME-28NOV07-GNEWJVANR",
+      "event_ticker": "KXPRESOUTCOME-28NOV07",
+      "yes_sub_title": "JD Vance defeats Gavin Newsom",
+      "title": "Will JD Vance defeat Gavin Newsom in the 2028 presidential election, with Gavin Newsom as the Democratic nominee and JD Vance as the Republican nominee?",
+      "status": "active",
+      "yes_bid_dollars": "0.0200",
+      "yes_ask_dollars": "0.0300",
+      "last_price_dollars": "0.0300"
+     }
+    ]
+   }
+  },
+  "KXDPRESPRIMARY-28NH": {
+   "event": {
+    "event_ticker": "KXDPRESPRIMARY-28NH",
+    "series_ticker": "KXDPRESPRIMARY",
+    "title": "New Hampshire Democratic presidential primary winner?",
+    "markets_total": 15,
+    "markets": [
+     {
+      "ticker": "KXDPRESPRIMARY-28NH-JOSS",
+      "event_ticker": "KXDPRESPRIMARY-28NH",
+      "yes_sub_title": "Jon Ossoff",
+      "title": "Will Jon Ossoff win the 2028 New Hampshire Democratic primary?",
+      "status": "active",
+      "yes_bid_dollars": "0.1800",
+      "yes_ask_dollars": "0.2000",
+      "last_price_dollars": "0.2200"
+     },
+     {
+      "ticker": "KXDPRESPRIMARY-28NH-AOC",
+      "event_ticker": "KXDPRESPRIMARY-28NH",
+      "yes_sub_title": "Alexandria Ocasio-Cortez",
+      "title": "Will Alexandria Ocasio-Cortez win the 2028 New Hampshire Democratic primary?",
+      "status": "active",
+      "yes_bid_dollars": "0.0190",
+      "yes_ask_dollars": "0.0200",
+      "last_price_dollars": "0.0170"
+     },
+     {
+      "ticker": "KXDPRESPRIMARY-28NH-GNEW",
+      "event_ticker": "KXDPRESPRIMARY-28NH",
+      "yes_sub_title": "Gavin Newsom",
+      "title": "Will Gavin Newsom win the 2028 New Hampshire Democratic primary?",
+      "status": "active",
+      "yes_bid_dollars": "0.0880",
+      "yes_ask_dollars": "0.0890",
+      "last_price_dollars": "0.0710"
+     },
+     {
+      "ticker": "KXDPRESPRIMARY-28NH-PBUT",
+      "event_ticker": "KXDPRESPRIMARY-28NH",
+      "yes_sub_title": "Pete Buttigieg",
+      "title": "Will Pete Buttigieg win the 2028 New Hampshire Democratic primary?",
+      "status": "active",
+      "yes_bid_dollars": "0.2000",
+      "yes_ask_dollars": "0.2100",
+      "last_price_dollars": "0.2100"
+     }
+    ]
+   }
+  },
+  "KXRPRESPRIMARY-28NH": {
+   "event": {
+    "event_ticker": "KXRPRESPRIMARY-28NH",
+    "series_ticker": "KXRPRESPRIMARY",
+    "title": "New Hampshire Republican presidential primary winner?",
+    "markets_total": 6,
+    "markets": [
+     {
+      "ticker": "KXRPRESPRIMARY-28NH-JVAN",
+      "event_ticker": "KXRPRESPRIMARY-28NH",
+      "yes_sub_title": "J.D. Vance",
+      "title": "Will J.D. Vance win the 2028 New Hampshire Republican primary?",
+      "status": "active",
+      "yes_bid_dollars": "0.3200",
+      "yes_ask_dollars": "0.3300",
+      "last_price_dollars": "0.2900"
+     },
+     {
+      "ticker": "KXRPRESPRIMARY-28NH-MRUB",
+      "event_ticker": "KXRPRESPRIMARY-28NH",
+      "yes_sub_title": "Marco Rubio",
+      "title": "Will Marco Rubio win the 2028 New Hampshire Republican primary?",
+      "status": "active",
+      "yes_bid_dollars": "0.2800",
+      "yes_ask_dollars": "0.3200",
+      "last_price_dollars": "0.3200"
+     },
+     {
+      "ticker": "KXRPRESPRIMARY-28NH-RDES",
+      "event_ticker": "KXRPRESPRIMARY-28NH",
+      "yes_sub_title": "Ron DeSantis",
+      "title": "Will Ron DeSantis win the 2028 New Hampshire Republican primary?",
+      "status": "active",
+      "yes_bid_dollars": "0.1600",
+      "yes_ask_dollars": "0.1700",
+      "last_price_dollars": "0.1400"
+     },
+     {
+      "ticker": "KXRPRESPRIMARY-28NH-TCAR",
+      "event_ticker": "KXRPRESPRIMARY-28NH",
+      "yes_sub_title": "Tucker Carlson",
+      "title": "Will Tucker Carlson win the 2028 New Hampshire Republican primary?",
+      "status": "active",
+      "yes_bid_dollars": "0.0100",
+      "yes_ask_dollars": "0.0700",
+      "last_price_dollars": "0.0000"
+     }
+    ]
+   }
+  }
+ }
+}
