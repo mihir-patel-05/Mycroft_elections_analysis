@@ -1,6 +1,6 @@
 # Phase 2C: how we build the 2028 forecast
 
-**Status:** proposed on Dec 21, 2026. **The parts that need no forecast started the same day, at the owner's request** (section 10). The forecast itself isn't built. `Phase_2C.md` says *what* the features are; this file says *how* and *in what order* to build them. Where they differ, the difference is marked **(change)** and needs the owner's yes. `PLAN.md` wins over both.
+**Status:** proposed on Dec 21, 2026. **The parts that need no forecast were built the same day, at the owner's request** (section 10); they aren't deployed yet. The forecast itself isn't built. `Phase_2C.md` says *what* the features are; this file says *how* and *in what order* to build them. Where they differ, the difference is marked **(change)** and needs the owner's yes. `PLAN.md` wins over both.
 
 ## 1. The short version
 
@@ -233,3 +233,13 @@ On the `Phase2c` branch, with the shared shapes in `docs/plans/phase-2c-contract
 | `specs/020-national-polls/` | Phase 1B: national and primary polls stored | A2 |
 
 **Every screen that needs a forecast says "Forecasting features will be released soon"** and shows no number: Forecast, Scenarios, Paths to 270, Signal board, Track record and Election night 2028.
+
+**After it deploys (owner):**
+
+1. Add the people who have declared, in the admin dashboard under "2028 presidential candidates". The list ships empty.
+2. If `KALSHI_TRACKED_EVENTS` is set on Railway's `api`, remove or extend it: it overrides the new default of 73 events.
+3. Run the past-results import on production. It should add 2,018 rows (`specs/019-forecast-inputs/`).
+4. Check that the next poll sync succeeded (`specs/020-national-polls/tasks.md`), and look at the review queue: VoteHub lists far more 2026 race polls than before.
+5. After a day, compare the new rows in `market_ticks` with the estimate (about 2 MB a day). At ten times that pace the 5 GB volume would fill within a year.
+
+**Facts kept by hand, to recheck:** Tennessee's senator (January 2027), Senate retirements, and the primary calendar (2027). They are in `CODE/src/features/whitehall/seats2028.ts` and `hub2028/calendar.ts`.
