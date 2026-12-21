@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Your map for 2028</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="whitehall.css">
+<script src="fc.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&amp;family=JetBrains+Mono:wght@400..700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="wh" style="padding: {{pad}}">
+
+  <div style="padding-top: 14px; display: flex; flex-direction: column; gap: 10px">
+    <p class="eyebrow">Your map · 2028 · F-99</p>
+    <h1 class="h1">Fill in the map yourself</h1>
+    <p class="lede">Call every state your own way: who wins each party's primary there, and who wins it in November. Pick a brush, then select states on the map or in the grid under it. Select a state again to clear it. A pick is your prediction of the result, never how you plan to vote.</p>
+    <div class="seg" role="group" aria-label="What to fill in">
+      <button type="button" class="btn" onClick="{{setDem}}" aria-pressed="{{demP}}"><span class="pm d"></span>Democratic nomination, by state</button>
+      <button type="button" class="btn" onClick="{{setRep}}" aria-pressed="{{repP}}"><span class="pm r"></span>Republican nomination, by state</button>
+      <button type="button" class="btn" onClick="{{setGen}}" aria-pressed="{{genP}}">General election</button>
+    </div>
+  </div>
+
+  <div class="split" style="margin-top: 14px">
+    <div class="main stack" style="gap: 12px">
+      <dc-import name="WhMap" extra="{{mapLayer}}" sel="{{lastSel}}" on-pick="{{mapPick}}" height="{{ 430 }}" hint-size="100%,700px"></dc-import>
+
+      <div style="border: 1px solid var(--hair); padding: 10px 12px">
+        <div class="row" style="justify-content: space-between; margin-bottom: 8px">
+          <h2 class="h3">Every state, as buttons</h2>
+          <span class="small">{{gridNote}}</span>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 4px">
+          <sc-for list="{{chips}}" as="c" hint-placeholder-count="51">
+            <button type="button" class="num" onClick="{{c.paint}}" aria-label="{{c.aria}}" title="{{c.aria}}" style="min-height: 34px; padding: 0; cursor: pointer; font-size: 11px; font-weight: 700; background: {{c.bg}}; color: {{c.fg}}; border: {{c.bd}}; border-radius: {{c.rad}}">{{c.id}}</button>
+          </sc-for>
+        </div>
+      </div>
+    </div>
+
+    <aside class="side stack" style="gap: 12px; flex-basis: 380px">
+      <div style="border: 1.5px solid var(--ink); padding: 12px">
+        <p class="eyebrow">Brush</p>
+        <div class="stack" style="gap: 6px; margin-top: 6px" role="group" aria-label="Brush">
+          <sc-for list="{{brushes}}" as="b" hint-placeholder-count="4">
+            <button type="button" class="btn" onClick="{{b.pick}}" aria-pressed="{{b.pressed}}" style="justify-content: flex-start; min-height: 36px; white-space: normal; text-align: left">
+              <span style="display: inline-block; width: 18px; height: 14px; flex: none; background: {{b.sw}}; border: {{b.bd}}; border-radius: {{b.rad}}" class="{{b.cls}}"></span>
+              <span><strong>{{b.label}}</strong> <span class="small">{{b.sub}}</span></span>
+            </button>
+          </sc-for>
+        </div>
+        <div class="row" style="margin-top: 10px">
+          <button type="button" class="btn sm" onClick="{{fillRest}}">{{fillLabel}}</button>
+          <button type="button" class="btn sm" onClick="{{clear}}">Clear the map</button>
+        </div>
+      </div>
+
+      <sc-if value="{{isGen}}" hint-placeholder-val="{{true}}">
+        <div style="border: 1px solid var(--hair); padding: 12px">
+          <p class="eyebrow">Your electoral count</p>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; margin-top: 6px">
+            <div><div class="eyebrow"><span class="pm d"></span>Dem. nominee</div><div class="big">{{evD}}</div></div>
+            <div><div class="eyebrow"><span class="pm r"></span>Rep. nominee</div><div class="big">{{evR}}</div></div>
+          </div>
+          <div role="img" aria-label="{{barAria}}" style="position: relative; display: flex; height: 16px; margin-top: 10px; background: var(--paper-2); border: 1px dashed var(--ink-3)">
+            <span style="width: {{wD}}; background: var(--dem)"></span>
+            <span class="hatch-bg" style="width: {{wT}}; background-color: var(--zero)"></span>
+            <span style="flex: 1"></span>
+            <span style="width: {{wR}}; background: var(--rep)"></span>
+            <span style="position: absolute; left: 50%; top: -5px; bottom: -5px; border-left: 1.5px solid var(--ink)"></span>
+          </div>
+          <div class="small num" style="display: flex; justify-content: space-between; margin-top: 3px"><span>toss-up {{evT}}</span><span>270 to win</span><span>not filled {{evNone}}</span></div>
+          <p style="margin: 10px 0 0; font-weight: 600; font-size: 13px">{{verdict}}</p>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{isNom}}" hint-placeholder-val="{{false}}">
+        <div style="border: 1px solid var(--hair); padding: 12px">
+          <p class="eyebrow">Your count · {{need}} delegates to win</p>
+          <div class="stack" style="gap: 10px; margin-top: 8px">
+            <sc-for list="{{tally}}" as="t" hint-placeholder-count="4">
+              <div>
+                <div class="row" style="justify-content: space-between"><strong>{{t.label}}</strong><span class="num">{{t.states}} states · about {{t.del}}</span></div>
+                <div style="position: relative; height: 10px; margin-top: 3px; background: var(--paper-2)"><span style="display: block; height: 100%; width: {{t.w}}; background: {{t.col}}"></span><span style="position: absolute; left: 50%; top: -3px; bottom: -3px; border-left: 1.5px solid var(--ink)"></span></div>
+              </div>
+            </sc-for>
+          </div>
+          <p style="margin: 10px 0 0; font-weight: 600; font-size: 13px">{{verdict}}</p>
+          <p class="small" style="margin: 6px 0 0">{{ruleNote}}</p>
+        </div>
+      </sc-if>
+
+      <div style="border: 1px solid var(--hair); padding: 10px 12px">
+        <p class="eyebrow">Keep it</p>
+        <p class="formula" style="margin: 6px 0 8px; overflow-wrap: anywhere; display: block">{{url}}</p>
+        <div class="row">
+          <button type="button" class="btn sm solid" onClick="{{save}}">Save as my forecast</button>
+          <button type="button" class="btn sm" onClick="{{copy}}">{{copyLabel}}</button>
+          <button type="button" class="btn sm">Download image</button>
+        </div>
+        <sc-if value="{{saved}}" hint-placeholder-val="{{false}}">
+          <p class="small" style="margin: 8px 0 0" role="status"><span class="chip solid">Saved Feb 15, 2028</span> Kept in this browser, dated, and scored against the result, the model and the market price once the votes are counted.</p>
+        </sc-if>
+      </div>
+    </aside>
+  </div>
+
+  <sc-if value="{{isGen}}" hint-placeholder-val="{{true}}">
+    <section class="sec">
+      <div class="sec-h">
+        <h2 class="h2">Your map against the forecast</h2>
+        <button type="button" class="btn sm" onClick="{{goScen}}">Open your calls as a scenario</button>
+      </div>
+      <div style="display: grid; gap: 0 32px; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); border-top: 1px solid var(--ink-3)">
+        <div style="padding: 10px 0; border-bottom: 1px solid var(--hair)"><div class="eyebrow">Where you differ from the forecast's favourite</div><div class="mid">{{nDiff}} <span class="small" style="font-weight: 500">states</span></div><div class="small num">{{evDiff}} electoral votes</div></div>
+        <div style="padding: 10px 0; border-bottom: 1px solid var(--hair)"><div class="eyebrow">Simulations that match your close calls</div><div class="mid">{{match}}</div><div class="small">{{matchNote}}</div></div>
+        <div style="padding: 10px 0; border-bottom: 1px solid var(--hair)"><div class="eyebrow">The forecast's chance for your winner</div><div class="mid">{{winP}}</div><div class="small">{{winNote}}</div></div>
+      </div>
+      <sc-if value="{{hasDiff}}" hint-placeholder-val="{{true}}">
+        <div class="tbl-box" style="margin-top: 12px">
+          <table class="tbl" style="min-width: 620px">
+            <thead><tr><th>State</th><th class="r">EV</th><th>Your call</th><th>Forecast favourite</th><th style="min-width: 200px">The forecast's chance of your call</th></tr></thead>
+            <tbody>
+              <sc-for list="{{diffs}}" as="d" hint-placeholder-count="3">
+                <tr>
+                  <td style="font-weight: 700">{{d.name}}</td><td class="r num">{{d.ev}}</td>
+                  <td><span class="{{d.pm}}"></span>{{d.you}}</td><td><span class="{{d.fpm}}"></span>{{d.fav}}</td>
+                  <td><div style="height: 10px; background: var(--paper-2)"><span style="display: block; height: 100%; width: {{d.w}}; background: var(--ink)"></span></div><div class="small num" style="margin-top: 2px">{{d.p}}</div></td>
+                </tr>
+              </sc-for>
+            </tbody>
+          </table>
+        </div>
+      </sc-if>
+      <sc-if value="{{noDiff}}" hint-placeholder-val="{{false}}">
+        <div class="nodata" style="margin-top: 12px">Every state you have called goes to the forecast's favourite. Change a state to see how unusual your map is.</div>
+      </sc-if>
+      <p class="src" style="margin-top: 8px"><b>Compared with</b>whitehall-pres 0.4.2, run Feb 15, 2028, 6:00 AM ET. Your picks are yours; the forecast is a model estimate. Neither is a result.</p>
+    </section>
+  </sc-if>
+
+  <sc-if value="{{isNom}}" hint-placeholder-val="{{false}}">
+    <section class="sec">
+      <div class="sec-h">
+        <h2 class="h2">Your {{partyName}} map, state by state</h2>
+        <button type="button" class="btn sm" onClick="{{goPrim}}">Open the primary tracker</button>
+      </div>
+      <div class="tbl-box" style="max-height: 360px; overflow-y: auto">
+        <table class="tbl" style="min-width: 640px">
+          <thead><tr><th>State</th><th class="r">Delegates</th><th>Votes on</th><th>Your pick</th><th>Status</th></tr></thead>
+          <tbody>
+            <sc-for list="{{nomRows}}" as="n" hint-placeholder-count="8">
+              <tr>
+                <td style="font-weight: 700">{{n.name}}</td><td class="r num">{{n.del}}</td><td class="num">{{n.date}}</td>
+                <td>{{n.pick}}</td><td><span class="{{n.chip}}">{{n.status}}</span></td>
+              </tr>
+            </sc-for>
+          </tbody>
+        </table>
+      </div>
+      <p class="src" style="margin-top: 8px"><b>Note</b>Four states have voted; their real winners are filled in to start and can be changed. Delegate numbers and dates are illustrative. Territories and Democrats Abroad are left out of this prototype.</p>
+    </section>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"onNav":{"editor":null,"tsType":"(id: string) => void"},"$preview":{"width":1360,"height":1900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const F = window.WHF;
+    const st = this.state || {};
+    const standalone = !this.props.onNav;
+    const nav = (id) => { if (this.props.onNav) this.props.onNav(id); };
+    const mode = st.mode || 'gen';
+    const B = F.summary('base');
+    const OPT = {
+      gen: [['D', 'Democratic nominee wins', '', 7, 'var(--dem)', 'var(--on-dem)', '0'], ['R', 'Republican nominee wins', '', -7, 'var(--rep)', 'var(--on-rep)', '11px'], ['T', 'Toss-up', 'too close for you to call', 0, 'var(--zero)', 'var(--ink)', '0']],
+      dem: [['A', 'Candidate A', 'a sitting governor', 7, 'var(--d3)', 'var(--paper)', '0'], ['B', 'Candidate B', 'a U.S. senator', 4, 'var(--d2)', 'var(--ink)', '0'], ['C', 'Candidate C', 'a former cabinet secretary', 2, 'var(--d1)', 'var(--ink)', '0'], ['O', 'Another candidate', '', 'ex', 'var(--zero)', 'var(--ink)', '0']],
+      rep: [['G', 'Candidate G', 'a former cabinet secretary', -7, 'var(--r3)', 'var(--paper)', '11px'], ['H', 'Candidate H', 'a sitting governor', -4, 'var(--r2)', 'var(--ink)', '11px'], ['J', 'Candidate J', 'a U.S. senator', -2, 'var(--r1)', 'var(--ink)', '11px'], ['O', 'Another candidate', '', 'ex', 'var(--zero)', 'var(--ink)', '11px']]
+    }[mode];
+    const opt = (k) => OPT.filter((o) => o[0] === k)[0];
+    const units = mode === 'gen' ? F.states : F.states.filter((s) => s.id.length === 2);
+    const start = () => {
+      if (mode === 'gen') { const o = {}; B.states.forEach((s) => { if (s.pD >= 0.75) o[s.id] = 'D'; else if (s.pD <= 0.25) o[s.id] = 'R'; }); return o; }
+      return mode === 'dem' ? { IA: 'A', NH: 'B', NV: 'A', SC: 'C' } : { IA: 'G', NH: 'H', NV: 'G', SC: 'G' };
+    };
+    const all = st.picks || {};
+    const picks = all[mode] || start();
+    const brush = (st.brush || {})[mode] || OPT[0][0];
+    const put = (p) => this.setState({ picks: Object.assign({}, all, { [mode]: p }), copied: false, saved: false });
+    const paint = (id) => { const p = Object.assign({}, picks); if (brush === 'X' || p[id] === brush) delete p[id]; else p[id] = brush; put(p); this.setState({ last: id }); };
+    const hash = (id, k) => { let h = 2166136261 ^ k; for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619); h ^= h >>> 13; h = Math.imul(h, 2246822519); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+    const fillRest = () => { const p = Object.assign({}, picks); units.forEach((s) => { if (p[s.id]) return; if (mode === 'gen') p[s.id] = B.byId[s.id].pD >= 0.5 ? 'D' : 'R'; else { const r = hash(s.id, mode === 'dem' ? 3 : 7); p[s.id] = OPT[r < 0.46 ? 0 : r < 0.76 ? 1 : r < 0.93 ? 2 : 3][0]; } }); put(p); };
+    const mapValues = {}, mapLines = {};
+    units.forEach((s) => { if (s.id.length > 2) return; const o = picks[s.id] && opt(picks[s.id]); mapValues[s.id] = o ? o[3] : 'na'; mapLines[s.id] = o ? 'Your pick: ' + o[1] + (mode === 'gen' ? ' · ' + s.ev + ' EV' : '') : ''; });
+    const filled = units.filter((s) => picks[s.id]).length;
+    const sumEv = (k) => units.filter((s) => picks[s.id] === k).reduce((a, s) => a + s.ev, 0);
+    const evD = sumEv('D'), evR = sumEv('R'), evT = sumEv('T'), evNone = 538 - evD - evR - evT;
+    const delOf = (s) => Math.round(s.ev * (mode === 'dem' ? 7.1 : 4.4));
+    const totalDel = units.reduce((a, s) => a + delOf(s), 0), need = Math.floor(totalDel / 2) + 1, winShare = mode === 'dem' ? 0.55 : 0.75;
+    const tally = mode === 'gen' ? [] : OPT.map((o) => { const won = units.filter((s) => picks[s.id] === o[0]); const d = Math.round(won.reduce((a, s) => a + delOf(s), 0) * winShare); return { label: o[1], states: won.length, del: d.toLocaleString('en-US'), n: d, w: Math.min(100, (d / totalDel) * 100).toFixed(1) + '%', col: o[4] }; });
+    const lead = tally.slice().sort((a, b) => b.n - a.n)[0];
+    const diffs = mode !== 'gen' ? [] : units.filter((s) => (picks[s.id] === 'D' || picks[s.id] === 'R') && (picks[s.id] === 'D') !== (B.byId[s.id].pD >= 0.5)).map((s) => { const p = picks[s.id] === 'D' ? B.byId[s.id].pD : 1 - B.byId[s.id].pD; return { name: s.name, ev: s.ev, you: picks[s.id] === 'D' ? 'Democratic nominee' : 'Republican nominee', pm: F.pm(picks[s.id] === 'D' ? 1 : -1), fav: picks[s.id] === 'D' ? 'Republican nominee' : 'Democratic nominee', fpm: F.pm(picks[s.id] === 'D' ? -1 : 1), p: F.pct(p), w: (p * 100).toFixed(0) + '%', pv: p }; }).sort((a, b) => a.pv - b.pv);
+    const locks = {};
+    if (mode === 'gen') units.forEach((s) => { const p = B.byId[s.id].pD; if ((picks[s.id] === 'D' || picks[s.id] === 'R') && p > 0.03 && p < 0.97) locks[s.id] = picks[s.id]; });
+    const M = mode === 'gen' ? F.summary('base', { locks }) : null;
+    const winner = evD >= 270 ? 'D' : evR >= 270 ? 'R' : '';
+    const codes = units.filter((s) => picks[s.id]).map((s) => s.id + picks[s.id]).join('');
+    const DATES = ['Feb 22', 'Mar 7', 'Mar 7', 'Mar 21', 'Apr 25', 'May 16', 'Jun 6'];
+    const voted = { IA: 1, NH: 1, NV: 1, SC: 1 };
+    return {
+      pad: standalone ? '0 40px 60px' : '0',
+      setDem: () => this.setState({ mode: 'dem', last: '' }), setRep: () => this.setState({ mode: 'rep', last: '' }), setGen: () => this.setState({ mode: 'gen', last: '' }),
+      demP: mode === 'dem' ? 'true' : 'false', repP: mode === 'rep' ? 'true' : 'false', genP: mode === 'gen' ? 'true' : 'false',
+      isGen: mode === 'gen', isNom: mode !== 'gen', partyName: mode === 'dem' ? 'Democratic nomination' : 'Republican nomination',
+      mapLayer: {
+        id: 'mine', label: 'Your map', geo: 'states', scale: 'pick', rev: mode + codes, values: mapValues, lines: mapLines, naText: 'Not filled in yet',
+        legend: OPT.map((o) => [o[1], o[4], o[3] === 'ex' ? { cls: 'hatch-bg' } : o[6] !== '0' ? { rad: '50%' } : {}]).concat([['Not filled in', 'transparent', { bd: '1.5px dashed var(--ink-3)' }]]),
+        heading: mode === 'gen' ? 'Your 2028 general election map' : 'Your map of the ' + (mode === 'dem' ? 'Democratic' : 'Republican') + ' primaries · the winner in each state',
+        tag: filled + ' of ' + units.length + ' filled in · select a state to paint it with the brush',
+        src: 'Your own picks, kept in this browser', asof: 'Feb 15, 2028', what: 'Your map', note: 'A prediction you made, not a Whitehall forecast and not a result'
+      },
+      lastSel: st.last && st.last.length === 2 ? st.last : '',
+      mapPick: (place) => { if (place && place.kind === 's' && units.some((s) => s.id === place.id)) paint(place.id); },
+      gridNote: mode === 'gen' ? 'Includes the Maine and Nebraska districts that vote on their own' : 'The same picks as the map; easier for small states',
+      chips: units.map((s) => { const o = picks[s.id] && opt(picks[s.id]); return { id: s.id.length > 2 ? s.id.slice(0, 2) + '-' + s.id.slice(2) : s.id, paint: () => paint(s.id), aria: s.name + ': ' + (o ? o[1] : 'not filled in'),
+        bg: o ? o[4] : 'transparent', fg: o ? o[5] : 'var(--ink-2)', bd: o ? '1px solid ' + o[4] : '1px dashed var(--ink-3)', rad: o ? o[6] : '0' }; }),
+      brushes: OPT.map((o) => ({ label: o[1], sub: o[2], sw: o[4], bd: '1px solid var(--ink-3)', rad: o[6] === '0' ? '0' : '7px', cls: o[3] === 'ex' || o[0] === 'T' ? 'hatch-bg' : '', pressed: brush === o[0] ? 'true' : 'false', pick: () => this.setState({ brush: Object.assign({}, st.brush || {}, { [mode]: o[0] }) }) }))
+        .concat([{ label: 'Eraser', sub: 'clear a state', sw: 'transparent', bd: '1px dashed var(--ink-3)', rad: '0', cls: '', pressed: brush === 'X' ? 'true' : 'false', pick: () => this.setState({ brush: Object.assign({}, st.brush || {}, { [mode]: 'X' }) }) }]),
+      fillRest, fillLabel: mode === 'gen' ? 'Fill the rest from the forecast' : 'Fill the rest from the polls', clear: () => put({}),
+      evD, evR, evT, evNone, wD: ((evD / 538) * 100).toFixed(1) + '%', wR: ((evR / 538) * 100).toFixed(1) + '%', wT: ((evT / 538) * 100).toFixed(1) + '%',
+      barAria: 'Democratic nominee ' + evD + ', Republican nominee ' + evR + ', toss-up ' + evT + ', not filled ' + evNone,
+      verdict: mode === 'gen' ? (winner ? 'On your map the ' + (winner === 'D' ? 'Democratic' : 'Republican') + ' nominee wins, ' + Math.max(evD, evR) + ' to ' + Math.min(evD, evR) + '.' : evD === 269 && evR === 269 ? 'Your map is a 269 to 269 tie. The House would decide.' : 'Nobody has 270 yet. ' + (evT + evNone) + ' electoral votes are toss-ups or not filled in.')
+        : (lead && lead.n >= need ? lead.label + ' passes ' + need.toLocaleString('en-US') + ' on your map.' : filled < units.length ? 'Nobody has a majority yet. ' + (units.length - filled) + ' states are not filled in.' : 'Nobody reaches ' + need.toLocaleString('en-US') + ' on your map. The convention would decide.'),
+      need: need.toLocaleString('en-US'), tally,
+      ruleNote: mode === 'dem' ? 'Estimate: Democratic delegates are split by vote share, so a state\'s winner is given 55% of them here. The real count follows each state\'s rules.' : 'Estimate: many Republican contests are winner-take-all, so a state\'s winner is given 75% of its delegates here. The real count follows each state\'s rules.',
+      url: 'whitehall.example/2028/my-map?' + (mode === 'gen' ? 'general' : mode === 'dem' ? 'dem-primaries' : 'rep-primaries') + '=' + (codes.length > 46 ? codes.slice(0, 46) + '…' : codes || 'empty'),
+      copy: () => this.setState({ copied: true }), copyLabel: st.copied ? 'Link copied' : 'Copy link', save: () => this.setState({ saved: true }), saved: !!st.saved,
+      goScen: () => nav('scen'), goPrim: () => nav('prim'),
+      nDiff: diffs.length, evDiff: diffs.reduce((a, d) => a + d.ev, 0), hasDiff: diffs.length > 0, noDiff: diffs.length === 0, diffs,
+      match: M ? (M.n ? F.pct(M.share) : 'None') : '', matchNote: M ? M.n.toLocaleString('en-US') + ' of 4,000, counting only states the forecast doesn\'t rate safe' : '',
+      winP: winner ? F.pct(winner === 'D' ? B.pD : B.pR) : '—', winNote: winner ? 'Before your calls. Open them as a scenario to see it move' : 'Your map has no winner yet',
+      nomRows: mode === 'gen' ? [] : units.map((s, i) => { const o = picks[s.id] && opt(picks[s.id]); return { name: s.name, del: delOf(s), date: voted[s.id] ? 'Voted' : DATES[Math.floor(hash(s.id, 11) * DATES.length)], pick: o ? o[1] : '—', status: voted[s.id] ? 'Result in' : o ? 'Your pick' : 'Not filled in', chip: voted[s.id] ? 'chip solid' : o ? 'chip' : 'chip dash', v: voted[s.id] ? 0 : 1 }; }).sort((a, b) => a.v - b.v || (a.name < b.name ? -1 : 1))
+    };
+  }
+}
+</script>
+</body>
+</html>
