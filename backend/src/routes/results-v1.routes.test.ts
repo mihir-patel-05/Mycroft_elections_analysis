@@ -5,7 +5,6 @@ import { ElectionResultsResponseSchema, RESULT_CONTRACT_VERSION } from '../featu
 test('mock API builders return valid normalized fixtures with stable ETags', async () => {
   process.env.DATABASE_URL ||= 'postgresql://unused:unused@localhost:5432/unused';
   process.env.FEC_API_KEY ||= 'fixture-test';
-  process.env.GEMINI_API_KEY ||= 'fixture-test';
   const { mockBootstrapPayload, mockCurrentResult, mockSourceStatusPayload, etagFor } = await import('./results-v1.routes.js');
   const payload = mockBootstrapPayload();
   assert.equal(payload.meta.contractVersion, RESULT_CONTRACT_VERSION);
