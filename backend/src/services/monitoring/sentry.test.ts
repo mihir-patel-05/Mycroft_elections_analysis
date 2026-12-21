@@ -42,6 +42,14 @@ test('sentry: the options collect nothing about visitors and set release and env
   assert.equal(collection.urlQueryParams, false);
 });
 
+test("sentry: the Console integration, which records console calls as breadcrumbs, is left out", () => {
+  const defaults = Sentry.getDefaultIntegrations({});
+  assert.ok(defaults.some((integration) => integration.name === 'Console'));
+  const kept = sentryOptions(settings).integrations(defaults).map((integration) => integration.name);
+  assert.equal(kept.includes('Console'), false);
+  assert.equal(kept.length, defaults.length - 1);
+});
+
 test('sentry: with the real SDK, errors and alerts are sent tagged and scrubbed', async (t) => {
   t.mock.method(console, 'log', () => {});
   t.mock.method(console, 'error', () => {});

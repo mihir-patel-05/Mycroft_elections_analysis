@@ -34,6 +34,8 @@ export function sentryOptions(settings: NonNullable<MonitoringConfig['sentry']>)
       mcp: { inputs: false, outputs: false },
     },
     includeLocalVariables: false,
+    // No console breadcrumbs: a log line can quote a URL or a visitor's input. scrubBreadcrumb drops any that arrive.
+    integrations: <I extends { name: string }>(defaults: I[]) => defaults.filter((integration) => integration.name !== 'Console'),
     beforeSend: <E extends ScrubbableEvent>(event: E) => scrubEvent(event),
     beforeBreadcrumb: <B extends Record<string, unknown>>(breadcrumb: B) => scrubBreadcrumb(breadcrumb),
   };
