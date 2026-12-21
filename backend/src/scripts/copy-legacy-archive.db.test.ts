@@ -3,16 +3,43 @@
  *   LEGACY_COPY_TEST_SOURCE_URL=postgresql://.../legacy_test LEGACY_COPY_TEST_TARGET_URL=postgresql://.../mycroft_test \
  *     npm run test:legacy-copy
  * Both databases are wiped. Their names must end in `_test`.
+ *
+ * Without those two settings, and with TEST_DATABASE_URL set (as in CI), the test creates its own
+ * pair on TEST_DATABASE_URL's server (`<database>_legacy_src_test` and `<database>_legacy_dst_test`),
+ * applies the migrations to both, and drops them afterwards. CI fails on a skipped test.
  */
 import 'dotenv/config';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { after, before, test } from 'node:test';
 import { PrismaClient } from '@prisma/client';
 import { APPLY_ORDER, checkUrls, runCopy } from './copy-legacy-archive.js';
 
-const sourceUrl = process.env.LEGACY_COPY_TEST_SOURCE_URL;
-const targetUrl = process.env.LEGACY_COPY_TEST_TARGET_URL;
+/** `postgresql://host/ci_main` → `postgresql://host/ci_main<suffix>`, keeping credentials and options. */
+function sibling(url: string, suffix: string): string {
+  const next = new URL(url);
+  next.pathname = `${next.pathname.replace(/^\//, '')}${suffix}`;
+  return next.toString();
+}
+
+const given = Boolean(process.env.LEGACY_COPY_TEST_SOURCE_URL && process.env.LEGACY_COPY_TEST_TARGET_URL);
+const serverUrl = given ? undefined : process.env.TEST_DATABASE_URL;
+const sourceUrl = given ? process.env.LEGACY_COPY_TEST_SOURCE_URL : serverUrl && sibling(serverUrl, '_legacy_src_test');
+const targetUrl = given ? process.env.LEGACY_COPY_TEST_TARGET_URL : serverUrl && sibling(serverUrl, '_legacy_dst_test');
 const skip = !sourceUrl || !targetUrl;
+const server = serverUrl ? new PrismaClient({ datasources: { db: { url: serverUrl } } }) : undefined;
+const dbName = (url: string) => new URL(url).pathname.replace(/^\//, '');
+
+/** Creates the two databases on TEST_DATABASE_URL's server and applies every migration to each. */
+async function createOwnDatabases() {
+  for (const url of [sourceUrl!, targetUrl!]) {
+    const name = dbName(url);
+    assert.match(name, /^[A-Za-z0-9_]+_test$/, `refusing to create ${name}`);
+    await server!.$executeRawUnsafe(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
+    await server!.$executeRawUnsafe(`CREATE DATABASE "${name}"`);
+    execFileSync('npx', ['prisma', 'migrate', 'deploy'], { env: { ...process.env, DATABASE_URL: url }, stdio: 'ignore' });
+  }
+}
 const isTestDb = (url: string) => new URL(url).pathname.endsWith('_test');
 
 const legacy = new PrismaClient({ datasources: { db: { url: sourceUrl ?? 'postgresql://unused' } } });
@@ -159,6 +186,7 @@ async function seedMycroftOnly(db: PrismaClient) {
 
 before(async () => {
   if (skip) return;
+  if (server) await createOwnDatabases();
   assert(isTestDb(sourceUrl!) && isTestDb(targetUrl!), 'Both test database names must end in _test');
   for (const db of [legacy, mycroft]) {
     await wipe(db);
@@ -170,6 +198,9 @@ before(async () => {
 
 after(async () => {
   await Promise.all([legacy.$disconnect(), mycroft.$disconnect()]);
+  if (!server || skip) return;
+  for (const url of [sourceUrl!, targetUrl!]) await server.$executeRawUnsafe(`DROP DATABASE IF EXISTS "${dbName(url)}" WITH (FORCE)`);
+  await server.$disconnect();
 });
 
 test('checkUrls refuses a missing or repeated URL', () => {
