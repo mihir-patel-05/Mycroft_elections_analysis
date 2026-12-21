@@ -24,7 +24,11 @@ const USAGE = `Usage:
   npm run import:past-results -- --file <path or web address> --office president|senate|house --year <year>`;
 
 const Dataset = z.object({ years: z.array(z.number().int()), dataset: z.string(), doi: z.url(), version: z.string(), attribution: z.string() });
-const Meta = z.object({ offices: z.object({ president: Dataset, senate: Dataset, house: Dataset }) });
+// President has two datasets: `earlier` is the state file, for the elections before 2000.
+const Meta = z.object({ offices: z.object({ president: Dataset.extend({ earlier: Dataset.optional() }), senate: Dataset, house: Dataset }) });
+type Offices = z.infer<typeof Meta>['offices'];
+const datasetFor = (offices: Offices, office: PastOffice, year: number): PastDataset =>
+  (office === 'president' && offices.president.earlier?.years.includes(year) ? offices.president.earlier : offices[office]);
 
 const isUrl = (path: string) => /^https?:\/\//.test(path);
 
@@ -77,14 +81,14 @@ async function main() {
   if (values.all) {
     if (values.file || values.office || values.year) throw new PastFileError(`--all loads every file, so it takes no --file, --office or --year.\n${USAGE}`);
     const meta = await readMeta(dir);
-    for (const office of PAST_OFFICES) for (const year of meta[office].years) await run(`${dir}/${office}-${year}.json`, office, year, meta[office]);
+    for (const office of PAST_OFFICES) for (const year of meta[office].years) await run(`${dir}/${office}-${year}.json`, office, year, datasetFor(meta, office, year));
   } else {
     const office = PAST_OFFICES.find((name) => name === values.office?.toLowerCase());
     if (!values.file || !office || !/^\d{4}$/.test(values.year ?? '')) throw new PastFileError(USAGE);
     // The dataset's name and version come from meta.json beside the file, or the repo's when there is none.
     const beside = isUrl(values.file) ? values.file.replace(/\/[^/]*$/, '') : dirname(resolve(values.file));
     const meta = await readMeta(beside).catch(() => readMeta(dir));
-    await run(values.file, office, Number(values.year), meta[office]);
+    await run(values.file, office, Number(values.year), datasetFor(meta, office, Number(values.year)));
   }
 
   console.log('\nPer office:');

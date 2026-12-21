@@ -247,6 +247,16 @@
    "title": "Part \u00b7 map, now with a Forecast layer",
    "page": "rec",
    "is_interactive": true
+  },
+  "MyMap.dc.html": {
+   "x": 5760,
+   "y": 0,
+   "w": 1360,
+   "h": 1500,
+   "title": "2b \u00b7 Your map: nominations by state and the general election (F-99)",
+   "page": "screens",
+   "expand": "fill",
+   "is_interactive": true
   }
  },
  "order": [
@@ -256,6 +266,7 @@
   "PhoneScenarios.dc.html",
   "Forecast.dc.html",
   "Scenarios.dc.html",
+  "MyMap.dc.html",
   "Paths.dc.html",
   "Signals.dc.html",
   "Track.dc.html",

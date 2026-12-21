@@ -2,7 +2,7 @@ import { censusMetricOption, formatCensusValue, quantileBreaks, type CensusMapDa
 import { stateFipsToPostal } from "@/features/election-monitor/map/fips";
 import { isRedistricted } from "@/features/election-monitor/map/redistricting";
 import { describeHolder, type SeatHolder } from "@/features/election-monitor/oddsMap";
-import { decisiveRace, personName, presidentResult, raceResult, type AreaResult, type HouseYear, type PastMeta, type PresidentYear } from "@/features/election-monitor/pastResults";
+import { datasetFor, decisiveRace, personName, presidentResult, raceResult, type AreaResult, type HouseYear, type PastMeta, type PresidentYear } from "@/features/election-monitor/pastResults";
 import { HOUSE_DISTRICT_CODES, SENATE_RACE_CODES } from "@/features/simulator/midterms/races2026";
 import { exposureBand, ordinal, type TariffExposure } from "@/features/war-room/costOfLiving/costOfLiving";
 import type { Geography, Party, PlaceId, RaceCode, SourceNote } from "../api/types";
@@ -322,11 +322,11 @@ export function pastView({ geography, data, meta, name, stateOf }: {
     data.office === "house"
       ? HOUSE_DISTRICT_CODES.map((code) => [code, raceResult(decisiveRace(data.districts[code]))])
       : geography === "county"
-        ? Object.entries(data.counties).map(([fips, votes]) => [fips, presidentResult(votes, data.candidates)])
+        ? Object.entries(data.counties ?? {}).map(([fips, votes]) => [fips, presidentResult(votes, data.candidates)])
         : Object.entries(data.states).map(([code, entry]) => [code, presidentResult(entry.votes, data.candidates)]),
   );
   const styles = new Map([...results].map(([place, result]) => [place, pastStyle(result)] as const));
-  const office = meta.offices[data.office];
+  const office = datasetFor(meta.offices[data.office], year);
   const what = data.office === "house" ? `${year} House result by district` : `${year} presidential result by ${geography}`;
   return {
     heading: what,
@@ -341,7 +341,7 @@ export function pastView({ geography, data, meta, name, stateOf }: {
       ...ifAny("Won unopposed, no vote count", WAITING, count(styles, samePattern("waiting"))),
       ...(geography === "state" ? [] : [item("Not reported", MISSING)]),
     ],
-    source: { name: `MIT Election Data and Science Lab, ${office.dataset}`, url: office.doi, asOf: meta.generatedAt, note: "past results, not 2026" },
+    source: { name: `MIT Election Data and Science Lab, ${office.dataset}`, url: office.doi, asOf: "generatedAt" in office ? office.generatedAt : meta.generatedAt, note: "past results, not 2026" },
     describe: (place) => {
       const result = results.get(place);
       const title = name(place);

@@ -5,6 +5,7 @@ export const FOLLOWED_TOP = 3;
 
 export interface FollowedRace {
   race: string;
+  scope: KalshiScope;
   /** Kalshi's title for the event, e.g. "2028 U.S. House winner?". */
   title: string;
   /** The highest-priced outcomes, highest first; ties by name. */
@@ -18,7 +19,10 @@ export interface FollowedRace {
 }
 
 // Fixed order by kind of market, then by race key, so no party or person is placed first by its price.
-const SCOPE_ORDER: KalshiScope[] = ["NATIONAL_PRESIDENT", "NATIONAL_POPULAR_VOTE", "NATIONAL_SENATE", "NATIONAL_HOUSE", "PRESIDENTIAL_NOMINEE", "STATE_PRESIDENT", "OTHER"];
+const SCOPE_ORDER: KalshiScope[] = [
+  "NATIONAL_PRESIDENT", "NATIONAL_POPULAR_VOTE", "NATIONAL_SENATE", "NATIONAL_HOUSE", "PRESIDENTIAL_NOMINEE", "PRESIDENTIAL_MATCHUP",
+  "PRESIDENTIAL_OUTCOME", "PRESIDENTIAL_PRIMARY", "STATE_PRESIDENT", "DISTRICT_PRESIDENT", "OTHER",
+];
 const scopeRank = (scope: KalshiScope) => {
   const rank = SCOPE_ORDER.indexOf(scope);
   return rank === -1 ? SCOPE_ORDER.length : rank;
@@ -37,6 +41,7 @@ export function followedRaces(markets: Iterable<KalshiMarket>): FollowedRace[] {
       const times = list.map((market) => market.updatedAt).filter((at) => at && Date.parse(at) > 0).sort();
       return {
         race: list[0].race,
+        scope: list[0].scope,
         title: list[0].eventTitle,
         top: priced.slice(0, FOLLOWED_TOP),
         more: Math.max(0, priced.length - FOLLOWED_TOP),
@@ -44,4 +49,18 @@ export function followedRaces(markets: Iterable<KalshiMarket>): FollowedRace[] {
         updatedAt: times.at(-1) ?? null,
       };
     });
+}
+
+export interface FollowedGroup { label: string; races: FollowedRace[] }
+
+const PLACES: KalshiScope[] = ["STATE_PRESIDENT", "DISTRICT_PRESIDENT"];
+/** The panel lists national markets first; the long lists by primary and by place open on request. Empty groups are left out. */
+export function followedGroups(races: FollowedRace[]): FollowedGroup[] {
+  const primary = (race: FollowedRace) => race.scope === "PRESIDENTIAL_PRIMARY";
+  const place = (race: FollowedRace) => PLACES.includes(race.scope);
+  return [
+    { label: "National", races: races.filter((race) => !primary(race) && !place(race)) },
+    { label: "Primaries and caucuses", races: races.filter(primary) },
+    { label: "President by state and district", races: races.filter(place) },
+  ].filter((group) => group.races.length > 0);
 }

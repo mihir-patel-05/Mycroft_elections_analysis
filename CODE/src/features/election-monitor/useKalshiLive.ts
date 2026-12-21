@@ -8,7 +8,9 @@ import { API_BASE_URL } from "@/lib/apiBase";
 export type KalshiFeedStatus = "disabled" | "connecting" | "live" | "degraded" | "offline";
 export type KalshiScope = "NATIONAL_HOUSE" | "NATIONAL_SENATE" | "STATE_SENATE" | "HOUSE_DISTRICT"
   // Followed events (the API's KALSHI_TRACKED_EVENTS), e.g. the 2028 president and its nominees.
-  | "NATIONAL_PRESIDENT" | "NATIONAL_POPULAR_VOTE" | "STATE_PRESIDENT" | "PRESIDENTIAL_NOMINEE" | "OTHER";
+  // The same list as the API's FollowedScope (backend/src/services/kalshi/shared.ts).
+  | "NATIONAL_PRESIDENT" | "NATIONAL_POPULAR_VOTE" | "STATE_PRESIDENT" | "DISTRICT_PRESIDENT"
+  | "PRESIDENTIAL_NOMINEE" | "PRESIDENTIAL_PRIMARY" | "PRESIDENTIAL_MATCHUP" | "PRESIDENTIAL_OUTCOME" | "OTHER";
 
 export interface KalshiMarket {
   ticker: string;

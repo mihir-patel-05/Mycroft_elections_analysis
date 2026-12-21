@@ -11,7 +11,7 @@
  * accepts it. A state or district the record names only breaks ties.
  */
 import { houseDistrict } from '../election.service.js';
-import { normalizeParty, type ParsedPoll, type PollOfficeCode } from './votehub-client.js';
+import { normalizeParty, type ParsedRacePoll, type PollOfficeCode } from './votehub-client.js';
 
 export interface RaceCandidate {
   fecId: string;
@@ -122,7 +122,7 @@ interface Scored {
   matches: Map<string, RaceCandidate>;
 }
 
-export function matchRace(poll: ParsedPoll, races: Map<string, RaceCandidate[]>): RaceMatch {
+export function matchRace(poll: ParsedRacePoll, races: Map<string, RaceCandidate[]>): RaceMatch {
   const named = poll.answers.filter((answer) => !isOtherAnswer(answer.choice));
   const scored: Scored[] = [];
   for (const [code, candidates] of races) {

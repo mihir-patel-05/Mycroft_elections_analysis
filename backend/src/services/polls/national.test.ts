@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildNationalEnvironment, NATIONAL_CACHE_MS, NationalPollsCache, parseNationalPoll } from './national.js';
+import { buildNationalEnvironment, LastGoodCache, NATIONAL_CACHE_MS, nationalReader, parseNationalPoll } from './national.js';
+import { samplePolls } from './test-fixtures.js';
 
 const NOW = new Date('2026-10-31T12:00:00Z');
 let next = 0;
@@ -29,6 +30,10 @@ const ballot = (pollster: string, endDate: string, dem: number, rep: number, ext
   ...extra,
 });
 
+const favorability = (pollster: string, subject: string, endDate: string, favorable: number, unfavorable: number) => ({
+  ...approval(pollster, endDate, 0, 0), poll_type: 'favorability', subject, answers: [{ choice: 'Favorable', pct: favorable }, { choice: 'Unfavorable', pct: unfavorable }],
+});
+
 test('national poll records are read, and other subjects and broken records are skipped', () => {
   const poll = parseNationalPoll(approval('Pew Research Center', '2026-10-04', 30, 68, { population: 'a', url: 'https://example.org/pew' }), 'Donald Trump');
   assert.equal(poll?.population, 'A');
@@ -51,6 +56,10 @@ test('approval and the generic ballot are averaged, with net approval and the De
       approval('Partisan Co', '2026-10-29', 60, 38, { partisan: 'REP' }),
       approval('Congress poll', '2026-10-29', 20, 70, { subject: 'Congress' }),
     ],
+    favorability: [
+      favorability('Pew', 'Donald Trump', '2026-10-25', 36, 60), favorability('YouGov', 'Donald Trump', '2026-10-25', 38, 58),
+      favorability('Pew', 'JD Vance', '2026-10-25', 39, 53),
+    ],
     genericBallot: [ballot('Pew', '2026-10-25', 46, 42), ballot('Emerson', '2026-10-26', 48, 46)],
   }, NOW);
 
@@ -64,46 +73,84 @@ test('approval and the generic ballot are averaged, with net approval and the De
   assert.equal(env.approval.recent.find((poll) => poll.pollster === 'RMG Research')?.inAverage, true);
   assert.ok(!env.approval.recent.some((poll) => poll.pollster === 'Congress poll'));
 
+  // One series for each person, and never one person's numbers for another.
+  assert.deepEqual(env.favorability.map((series) => [series.subject, series.status, series.favorable, series.unfavorable, series.net]), [
+    ['Donald Trump', 'average', 37, 59, -22],
+    ['JD Vance', 'too_few', null, null, null],
+  ]);
+
   assert.equal(env.genericBallot.status, 'average');
   assert.ok(env.genericBallot.margin! > 2 && env.genericBallot.margin! < 4);
   assert.equal(env.source.name, 'VoteHub');
 });
 
 test('one pollster, old polls, and no polls are their own states, never a number', () => {
-  const env = buildNationalEnvironment({ approval: [approval('Pew', '2026-10-28', 30, 68)], genericBallot: [ballot('Pew', '2026-08-01', 46, 42)] }, NOW);
+  const env = buildNationalEnvironment({ approval: [approval('Pew', '2026-10-28', 30, 68)], favorability: [], genericBallot: [ballot('Pew', '2026-08-01', 46, 42)] }, NOW);
   assert.equal(env.approval.status, 'too_few');
   assert.equal(env.approval.net, null);
   assert.equal(env.approval.recent.length, 1);
   assert.equal(env.genericBallot.status, 'stale');
   assert.equal(env.genericBallot.margin, null);
   assert.equal(env.genericBallot.newestEndDate, '2026-08-01');
-  assert.equal(buildNationalEnvironment({ approval: [], genericBallot: [] }, NOW).approval.status, 'none');
+  assert.equal(buildNationalEnvironment({ approval: [], favorability: [], genericBallot: [] }, NOW).approval.status, 'none');
 });
 
-test('the cache fetches once per window and serves the last good answer when VoteHub fails', async () => {
-  let clock = NOW.getTime();
-  let calls = 0;
-  let fail = false;
-  const client = {
-    getNewestPolls: async (pollType: string) => {
-      calls++;
-      if (fail) throw new Error('VoteHub down');
-      return pollType === 'approval' ? [approval('Pew', '2026-10-28', 30, 68)] : [ballot('Pew', '2026-10-28', 46, 42)];
-    },
-  };
-  const cache = new NationalPollsCache(client, () => clock);
+test('real records make every series, with the misfiled ones left out', () => {
+  const env = buildNationalEnvironment({ approval: samplePolls('approval'), favorability: samplePolls('favorability'), genericBallot: samplePolls('generic-ballot') }, new Date('2026-12-21T12:00:00Z'));
+  assert.equal(env.approval.status, 'too_few');
+  assert.equal(env.approval.recent[0].endDate, '2026-12-14');
+  // A favorability poll VoteHub filed with "Dem" and "Rep" as its answers is not one.
+  assert.ok(env.favorability.every((series) => series.recent.every((poll) => poll.answers.some((answer) => answer.choice === 'Favorable'))));
+  assert.equal(env.genericBallot.status, 'stale');
+  assert.ok(!('isInternal' in env.approval.recent[0]));
+});
 
-  fail = true;
-  await assert.rejects(cache.get(), /VoteHub down/);
-  fail = false;
-  const [first, second] = await Promise.all([cache.get(), cache.get()]);
+const client = (state: { fail: boolean; calls: number }) => ({
+  getNewestPolls: async (pollType: string) => {
+    state.calls++;
+    if (state.fail) throw new Error('VoteHub down');
+    return pollType === 'approval' ? [approval('Pew', '2026-10-28', 30, 68)] : pollType === 'favorability' ? [favorability('Pew', 'JD Vance', '2026-10-28', 39, 53)] : [ballot('Pew', '2026-10-28', 46, 42)];
+  },
+});
+
+test('without a polls database VoteHub is read once per window, and the last good answer is served when it fails', async () => {
+  let clock = NOW.getTime();
+  const state = { fail: true, calls: 0 };
+  const read = nationalReader(null, client(state), { now: () => clock });
+
+  await assert.rejects(read(), /VoteHub down/);
+  state.fail = false;
+  const [first, second] = await Promise.all([read(), read()]);
   assert.equal(first, second);
-  const fetched = calls;
-  await cache.get();
-  assert.equal(calls, fetched);
+  assert.equal(first.favorability[1].recent.length, 1);
+  const fetched = state.calls;
+  await read();
+  assert.equal(state.calls, fetched);
 
   clock += NATIONAL_CACHE_MS + 1;
-  fail = true;
-  assert.equal(await cache.get(), first);
-  assert.ok(calls > fetched);
+  state.fail = true;
+  assert.equal(await read(), first);
+  assert.ok(state.calls > fetched);
+});
+
+test('a polls database that can not be read falls back to VoteHub', async () => {
+  const broken = { poll: { aggregate: async () => { throw new Error('connection refused'); } } };
+  const state = { fail: false, calls: 0 };
+  const env = await nationalReader(broken as never, client(state), { now: () => NOW.getTime() })();
+  assert.equal(env.approval.recent[0].pollster, 'Pew');
+});
+
+test('the last good answer outlives a failure and is replaced by the next good one', async () => {
+  let clock = 0;
+  let answer: number | Error = 1;
+  const cache = new LastGoodCache('Test', 100, async () => {
+    if (answer instanceof Error) throw answer;
+    return answer;
+  }, () => clock);
+  assert.equal(await cache.get(), 1);
+  clock = 101;
+  answer = new Error('down');
+  assert.equal(await cache.get(), 1);
+  answer = 2;
+  assert.equal(await cache.get(), 2);
 });

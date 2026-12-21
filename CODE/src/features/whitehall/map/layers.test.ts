@@ -132,6 +132,16 @@ describe("past results", () => {
     expect(view.describe("PA").lines[0]).toBe("2024: tied");
     expect(view.styles.get("OH")?.fill).toBe("r3");
   });
+  it("names the dataset a year came from, and draws no county for a year without them", () => {
+    const earlier = { years: [1996], levels: ["state"], generatedAt: "2026-12-21T00:00:00Z", dataset: "State returns", doi: "https://doi.org/y", version: "1", attribution: "" };
+    const both = { ...meta, offices: { ...meta.offices, president: { ...meta.offices.president, earlier } } } as PastMeta;
+    const { counties: _none, ...states } = data;
+    const old = { ...states, year: 1996 } as PresidentYear;
+    expect(pastView({ geography: "state", data: old, meta: both, name, stateOf: () => null }).source).toMatchObject({ name: "MIT Election Data and Science Lab, State returns", url: "https://doi.org/y", asOf: "2026-12-21T00:00:00Z" });
+    expect(pastView({ geography: "state", data, meta: both, name, stateOf: () => null }).source.url).toBe("https://doi.org/x");
+    const byCounty = pastView({ geography: "county", data: old, meta: both, name, stateOf: () => "PA" });
+    expect([byCounty.styles.size, byCounty.fallback.pattern]).toEqual([0, "missing"]);
+  });
   it("says why Alaska has no county results", () => {
     const view = pastView({ geography: "county", data, meta, name, stateOf: () => "AK" });
     expect(view.fallback.pattern).toBe("missing");

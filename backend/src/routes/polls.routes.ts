@@ -2,8 +2,10 @@ import { Router, type Response } from 'express';
 import { z } from 'zod';
 import { env } from '../config/env.js';
 import { getPollsDb } from '../config/polls-database.js';
-import { NationalPollsCache } from '../services/polls/national.js';
+import { nationalReader } from '../services/polls/national.js';
 import { getRaceAverages, getRacePolls, PollsNotLoadedError, RACE_CODE } from '../services/polls/poll-read.js';
+import { getPrimaryPolls } from '../services/polls/primaries.js';
+import { readVoteHubTrends } from '../services/polls/votehub-averages.js';
 import { VoteHubClient } from '../services/polls/votehub-client.js';
 import { cache } from '../utils/v1-http.js';
 
@@ -53,13 +55,13 @@ function sendError(res: Response, error: unknown) {
   res.status(503).json({ error: 'Polls are unavailable', code: 'UNAVAILABLE' });
 }
 
-let national: NationalPollsCache | null = null;
+let national: ReturnType<typeof nationalReader> | null = null;
 
 /**
  * GET /api/polls/national
- * Presidential approval and the generic congressional ballot: each series' average
- * (`status` is average, too_few, stale, or none), its newest polls, and attribution.
- * Read from VoteHub at most every 3 hours; needs no polls database.
+ * Presidential approval, favorability and the generic congressional ballot: each series' average
+ * (`status` is average, too_few, stale, or none), its newest polls, and attribution. Read from the
+ * polls database; without one, or before its first national sync, from VoteHub at most every 3 hours.
  */
 router.get('/national', cache('standard'), async (_req, res) => {
   if (!env.NATIONAL_POLLS_ENABLED) {
@@ -67,12 +69,45 @@ router.get('/national', cache('standard'), async (_req, res) => {
     return;
   }
   try {
-    national ??= new NationalPollsCache(new VoteHubClient({ baseUrl: env.VOTEHUB_API_BASE_URL, retries: 1 }));
-    const data = await national.get();
+    national ??= nationalReader(env.POLLS_ENABLED ? getPollsDb() : null, new VoteHubClient({ baseUrl: env.VOTEHUB_API_BASE_URL, retries: 1 }));
+    const data = await national();
     res.json({ data });
   } catch (error) {
     console.error('National polls lookup failed:', error instanceof Error ? error.message : error);
     res.status(503).json({ error: 'National polls are unavailable', code: 'UNAVAILABLE' });
+  }
+});
+
+/**
+ * GET /api/polls/national/trends
+ * VoteHub's own daily averages for the same series, back to January 2025. They are VoteHub's
+ * numbers (`calculatedBy`), not the averages above: label them as VoteHub's.
+ */
+router.get('/national/trends', cache('standard'), async (_req, res) => {
+  if (!env.NATIONAL_POLLS_ENABLED) {
+    res.status(404).json({ error: 'National polls are turned off', code: 'DISABLED' });
+    return;
+  }
+  const db = pollsDbOr404(res);
+  if (!db) return;
+  try {
+    res.json({ data: await readVoteHubTrends(db) });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+/**
+ * GET /api/polls/primaries
+ * The stored 2028 presidential primary polls by party and place, as reported and never averaged.
+ */
+router.get('/primaries', cache('standard'), async (_req, res) => {
+  const db = pollsDbOr404(res);
+  if (!db) return;
+  try {
+    res.json({ data: await getPrimaryPolls(db) });
+  } catch (error) {
+    sendError(res, error);
   }
 });
 

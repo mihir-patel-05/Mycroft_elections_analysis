@@ -9,6 +9,12 @@ describe("pairs of elections", () => {
     expect(defaultComparison([byId("2024-president")])).toBeNull();
   });
 
+  it("offers states and explains the missing counties across 2000", () => {
+    const [from, to] = [election("1996-president", ["state"]), byId("2024-president")];
+    expect(bestGeography(from, to)).toBe("state");
+    expect(geographyChoices(from, to).find((choice) => choice.geography === "county")).toEqual({ geography: "county", available: false, reason: "We hold no results by county for 1996 President." });
+  });
+
   it("explains a pair it can't compare and says whether swapping helps", () => {
     expect(pairProblem(byId("2024-president"), byId("2020-president"))).toMatchObject({ fixable: true });
     expect(pairProblem(byId("2024-president"), byId("2024-president"))).toMatchObject({ fixable: false });

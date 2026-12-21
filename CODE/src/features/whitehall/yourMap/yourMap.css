@@ -1,0 +1,67 @@
+/* Your 2028 map. Tokens and shared parts are in whitehall.css; the fills are drawn as map.css draws its legend. */
+.wh .ym-modes { margin-top: 12px; }
+.wh .ym-body { display: grid; gap: 0 20px; grid-template-columns: minmax(0, 1fr); }
+.wh .ym-body > * { min-width: 0; }
+.wh .ym p { margin: 0; }
+.wh .ym .sec > * + * { margin-top: 10px; }
+.wh .ym .sec > .sec-h + * { margin-top: 0; }
+.wh .ym .mp { margin-top: 16px; }
+/* One layer needs no tabs, and the grid of buttons stands in for the list of states. */
+.wh .ym .mp-tabs, .wh .ym .mp-pick { display: none; }
+
+/* What to paint with. A long field scrolls in its own box, cut mid-button so it shows there is more. */
+.wh .ym-brushes { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px; }
+.wh .ym-brushes.many { max-height: 280px; overflow-y: auto; }
+.wh .ym-brushes .btn { white-space: normal; text-align: left; line-height: 1.25; padding-block: 4px; }
+.wh .ym-brushes .btn[aria-pressed="true"] .small { color: var(--mark-ink); }
+.wh .ym-nominees { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.wh .ym-nominees .sel { width: 100%; }
+.wh .ym-start { align-items: flex-start; }
+
+.wh .ym-sw { display: inline-block; flex: none; width: 16px; height: 13px; background: var(--fill); box-shadow: inset 0 0 0 1px var(--ink-3); }
+.wh .ym-sw.round { border-radius: 7px; }
+.wh .ym-sw.hatch, .wh .ym-cell.hatch { background: repeating-linear-gradient(135deg, var(--fill) 0 3px, var(--paper) 3px 5px); }
+.wh .ym-sw.waiting, .wh .ym-cell.waiting { background: repeating-linear-gradient(135deg, transparent 0 4px, var(--hatch) 4px 5px) var(--zero); }
+.wh .ym-sw.missing { background: var(--paper-2); box-shadow: none; border: 1px dashed var(--ink-2); }
+
+.wh .ym-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(50px, 1fr)); gap: 4px; }
+.wh .ym-cell { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 40px; padding: 2px; border: 1px solid var(--ink-3); border-radius: 0; background: var(--fill); color: var(--ink); font-family: var(--mono); font-size: 11.5px; line-height: 1.25; cursor: pointer; }
+.wh .ym-cell.round { border-radius: 12px; }
+.wh .ym-cell.missing { background: var(--paper); border: 1px dashed var(--ink-3); color: var(--ink-2); }
+.wh .ym-cell:hover, .wh .ym-cell.last { border: 1px solid var(--ink); box-shadow: 0 0 0 2px var(--mark), 0 0 0 3px var(--ink); }
+/* Text on stripes sits on paper, or it could not be read. */
+.wh .ym-cell:is(.hatch, .waiting) > * { background: var(--paper); padding-inline: 3px; }
+
+.wh .ym-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; align-items: end; }
+.wh .ym-bar { margin-block: 5px; }
+.wh .ym-ends { display: flex; justify-content: space-between; gap: 8px; }
+.wh .ym-verdict { font-weight: 600; font-size: 13px; }
+.wh .ym-wrap { white-space: normal; text-align: left; padding-block: 4px; }
+.wh .ym-won, .wh .ym-saved { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.wh .ym-won li { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; align-items: baseline; }
+.wh .ym-won .ym-sw { margin-right: 6px; vertical-align: -2px; }
+.wh .ym-won li > i { grid-column: 1 / -1; height: 6px; background: var(--paper-2); }
+.wh .ym-won li > i > i { display: block; height: 100%; background: var(--q4); }
+.wh .ym-saved li { display: flex; flex-wrap: wrap; gap: 6px 12px; justify-content: space-between; align-items: center; border-top: 1px solid var(--hair); padding-top: 8px; }
+.wh .ym-saved li > span:first-child .small { display: block; }
+.wh .ym-pick { white-space: nowrap; }
+.wh .ym-said { font-size: 12.5px; }
+.wh .ym-said:empty { display: none; }
+.wh .ym-url { width: 100%; min-height: 32px; padding: 4px 8px; border: 1px solid var(--ink-3); border-radius: 3px; background: var(--paper); font-family: var(--mono); font-size: 12px; }
+.wh .ym .ym-gap { margin-top: 10px; }
+
+@container (min-width: 900px) {
+  .wh .ym-body { grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); grid-template-rows: auto auto 1fr; }
+  .wh .ym-map { grid-column: 1; grid-row: 1 / span 3; }
+  .wh .ym-setup, .wh .ym-tools, .wh .ym-side { grid-column: 2; }
+  .wh .ym-brushes { flex-direction: column; flex-wrap: nowrap; }
+}
+@container (max-width: 640px) {
+  /* The brushes stay in reach while the states go by. */
+  .wh .ym-tools { position: sticky; top: 0; z-index: 5; }
+  .wh .ym-brushes.many { max-height: 156px; }
+  .wh .ym-grid { grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); }
+  .wh .ym-cell { min-height: 46px; }
+  .wh .ym-modes { display: grid; grid-template-columns: 1fr 1fr; }
+  .wh .ym-modes .btn { white-space: normal; border-radius: 0; margin: 0 -1px -1px 0; }
+}

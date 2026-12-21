@@ -1,14 +1,19 @@
 /**
- * Loads VoteHub Senate and House polls into the polls database.
+ * Loads VoteHub polls into the polls database: Senate and House races, and the
+ * polls with a subject and no race (approval, favorability, the generic ballot
+ * and presidential primaries).
  *
- * Each run fetches every poll of each race poll type, matches each to a race
- * (race-match.ts), and upserts it on (source, external_id). A row is rewritten
+ * Each run fetches every poll of each type, matches the race polls to a race
+ * (race-match.ts), and upserts each on (source, external_id). A row is rewritten
  * only when its content hash changes; otherwise only last_seen_at moves, so a
  * re-run is cheap.
  *
- * - A poll under a new ID that is otherwise one we hold (same race, end date,
- *   sample size and shares, give or take rounding) updates that row and takes
- *   the new ID. VoteHub's move to polling.votehub.com changed its database, so
+ * - A poll without a race skips the matcher and the review queue: it is
+ *   published with no race code or office, so no race read ever finds it. Only a
+ *   state's presidential primary has a state.
+ * - A poll under a new ID that is otherwise one we hold (same race, or same type
+ *   and subject; same end date, sample size and shares, give or take rounding)
+ *   updates that row and takes the new ID. VoteHub's move to polling.votehub.com changed its database, so
  *   this keeps the move from listing a poll twice or undoing an admin's decision.
  * - An admin's accept or reject (reviewed_at) is never overridden by a sync.
  * - A poll that disappears from VoteHub (retracted, or found to be fake) is
@@ -21,10 +26,13 @@
  */
 import { createHash } from 'node:crypto';
 import { Prisma, type PrismaClient as PollsPrismaClient } from '@prisma-polls/client';
-import { indexCandidates, matchRace, type RaceCandidate, type RaceMatch } from './race-match.js';
+import { indexCandidates, matchRace, type MatchedAnswer, type RaceCandidate, type RaceMatch } from './race-match.js';
 import {
+  isRacePoll,
+  isSubjectPollType,
   parseVoteHubPoll,
   RACE_POLL_TYPES,
+  SUBJECT_POLL_TYPES,
   VOTEHUB_PARSER_VERSION,
   VOTEHUB_SOURCE,
   type ParsedPoll,
@@ -35,6 +43,7 @@ import {
 export const CYCLE_START = '2025-01-01';
 const FUTURE_SLACK_MS = 2 * 24 * 60 * 60 * 1000;
 const SKIP_EXAMPLES = 20;
+export const ALL_POLL_TYPES: readonly string[] = [...RACE_POLL_TYPES, ...SUBJECT_POLL_TYPES];
 export const REMOVED_FROM_SOURCE = 'removed_from_source';
 
 export interface PollTypeStats {
@@ -61,13 +70,26 @@ export interface PollSyncStats {
 export interface PollSyncOptions {
   /** Tests use their own source so they never touch real rows. */
   source?: string;
+  /** Defaults to every type we store. */
+  pollTypes?: readonly string[];
   now?: Date;
   log?: (message: string) => void;
 }
 
 type Existing = { id: string; externalId: string; contentHash: string; reviewedAt: Date | null; status: string; raceCode: string | null };
 
-function hashOf(poll: ParsedPoll, match: RaceMatch): string {
+/** Where a poll is filed: its race, or nothing but (for a state's presidential primary) a state. */
+type Placement = Omit<RaceMatch, 'office'> & { office: RaceMatch['office'] | null };
+
+function place(poll: ParsedPoll, races: ReturnType<typeof indexCandidates>): Placement {
+  if (isRacePoll(poll)) return matchRace(poll, races);
+  return {
+    raceCode: null, office: null, state: poll.stateHint, district: null, status: 'PUBLISHED', reviewReason: null,
+    answers: poll.answers.map((answer) => ({ ...answer, candidateFecId: null })),
+  };
+}
+
+function hashOf(poll: ParsedPoll, match: Placement): string {
   return createHash('sha256').update(JSON.stringify({ v: VOTEHUB_PARSER_VERSION, poll, match })).digest('hex');
 }
 
@@ -80,35 +102,44 @@ const ROUNDING_POINTS = 0.5;
 
 interface Content {
   shares: number[];
-  /** Share by FEC ID, for the answers matched to a candidate. */
-  candidates: Map<string, number>;
+  /** Share by who or what was asked about: the FEC ID in a race, the answer's own words in a poll without one. */
+  named: Map<string, number>;
 }
 
-function contentOf(answers: Array<{ pct: number; candidateFecId: string | null }>): Content {
+type ContentAnswer = Pick<MatchedAnswer, 'choice' | 'pct' | 'candidateFecId'>;
+
+function contentOf(pollType: string, answers: ContentAnswer[]): Content {
+  const nameOf = (answer: ContentAnswer) => (isSubjectPollType(pollType) ? answer.choice.trim().toLowerCase() : answer.candidateFecId);
   return {
     shares: answers.map((answer) => answer.pct).sort((a, b) => b - a),
-    candidates: new Map(answers.flatMap((answer) => (answer.candidateFecId ? [[answer.candidateFecId, answer.pct] as const] : []))),
+    named: new Map(answers.flatMap((answer) => {
+      const name = nameOf(answer);
+      return name ? [[name, answer.pct] as const] : [];
+    })),
   };
 }
 
 /** Where to look for the same poll under another ID. Null when there is too little to be sure. */
-function contentKey(raceCode: string | null, endDate: string, sampleSize: number | null): string | null {
-  return raceCode && sampleSize !== null ? [raceCode, endDate, sampleSize].join('|') : null;
+function contentKey(poll: { pollType: string; subject: string | null; raceCode: string | null; endDate: string; sampleSize: number | null }): string | null {
+  const about = isSubjectPollType(poll.pollType) ? poll.subject && `${poll.pollType}:${poll.subject}` : poll.raceCode;
+  return about && poll.sampleSize !== null ? [about, poll.endDate, poll.sampleSize].join('|') : null;
 }
 
 /**
  * The same shares, or the same candidates with shares a rounding apart. One survey often asks about
  * several pairs of candidates; those are different polls, so a different candidate never matches.
+ * Without a race, every answer has to be there under the same name, a rounding apart at most.
  */
-function sameContent(a: Content, b: Content): boolean {
-  const sameCandidates = a.candidates.size === b.candidates.size && [...a.candidates.keys()].every((id) => b.candidates.has(id));
-  if (!sameCandidates && a.candidates.size > 0 && b.candidates.size > 0) return false;
+function sameContent(pollType: string, a: Content, b: Content): boolean {
+  const sameNames = a.named.size === b.named.size && [...a.named.keys()].every((name) => b.named.has(name));
+  const closeShares = () => a.named.size >= 2 && [...a.named].every(([name, share]) => Math.abs(share - b.named.get(name)!) <= ROUNDING_POINTS);
+  if (isSubjectPollType(pollType)) return sameNames && closeShares();
+  if (!sameNames && a.named.size > 0 && b.named.size > 0) return false;
   if (a.shares.length === b.shares.length && a.shares.every((share, index) => share === b.shares[index])) return true;
-  return sameCandidates && a.candidates.size >= 2
-    && [...a.candidates].every(([id, share]) => Math.abs(share - b.candidates.get(id)!) <= ROUNDING_POINTS);
+  return sameNames && closeShares();
 }
 
-type StoredContent = { row: Existing; content: Content };
+type StoredContent = { row: Existing; pollster: string; content: Content };
 
 /** Stored polls that this run's response doesn't name by ID, grouped by `contentKey`. */
 async function storedByContent(db: PollsPrismaClient, source: string, seenIds: Set<string>, endDates: string[]): Promise<Map<string, StoredContent[]>> {
@@ -116,14 +147,14 @@ async function storedByContent(db: PollsPrismaClient, source: string, seenIds: S
   if (endDates.length === 0) return byContent;
   const rows = await db.poll.findMany({
     where: { source, endDate: { in: [...new Set(endDates)].map(day) } },
-    select: { id: true, externalId: true, contentHash: true, reviewedAt: true, status: true, raceCode: true, endDate: true, sampleSize: true, answers: { select: { pct: true, candidateFecId: true } } },
+    select: { id: true, externalId: true, contentHash: true, reviewedAt: true, status: true, raceCode: true, pollType: true, subject: true, pollster: true, endDate: true, sampleSize: true, answers: { select: { choice: true, pct: true, candidateFecId: true } } },
   });
   for (const row of rows) {
     if (seenIds.has(row.externalId)) continue;
-    const key = contentKey(row.raceCode, row.endDate.toISOString().slice(0, 10), row.sampleSize);
+    const key = contentKey({ ...row, endDate: row.endDate.toISOString().slice(0, 10) });
     if (!key) continue;
-    const content = contentOf(row.answers.map((answer) => ({ pct: answer.pct.toNumber(), candidateFecId: answer.candidateFecId })));
-    byContent.set(key, [...(byContent.get(key) ?? []), { row, content }]);
+    const content = contentOf(row.pollType, row.answers.map((answer) => ({ ...answer, pct: answer.pct.toNumber() })));
+    byContent.set(key, [...(byContent.get(key) ?? []), { row, pollster: row.pollster, content }]);
   }
   return byContent;
 }
@@ -134,7 +165,7 @@ export async function syncPolls(
   candidates: RaceCandidate[],
   options: PollSyncOptions = {},
 ): Promise<PollSyncStats> {
-  const { source = VOTEHUB_SOURCE, now = new Date(), log = console.log } = options;
+  const { source = VOTEHUB_SOURCE, pollTypes = ALL_POLL_TYPES, now = new Date(), log = console.log } = options;
   const run = await db.pollSyncRun.create({ data: { source, status: 'RUNNING', parserVersion: VOTEHUB_PARSER_VERSION, startedAt: now } });
   const races = indexCandidates(candidates);
   const latestEnd = new Date(now.getTime() + FUTURE_SLACK_MS).toISOString().slice(0, 10);
@@ -149,7 +180,7 @@ export async function syncPolls(
     if (skipped.length < SKIP_EXAMPLES) skipped.push(reason);
   };
 
-  for (const pollType of RACE_POLL_TYPES) {
+  for (const pollType of pollTypes) {
     const stats: PollTypeStats = { pollType, url: client.pollsUrl(pollType), fetched: 0 };
     try {
       const records = await client.getPolls(pollType);
@@ -158,7 +189,7 @@ export async function syncPolls(
       for (const record of records) {
         const result = parseVoteHubPoll(record, pollType);
         if (!result.ok) skip(result.reason);
-        else if (result.poll.endDate < CYCLE_START) skip(`ended ${result.poll.endDate}, before the 2026 cycle`);
+        else if (result.poll.endDate < CYCLE_START) skip(`ended ${result.poll.endDate}, before 2025`);
         else if (result.poll.endDate > latestEnd) skip(`ends in the future (${result.poll.endDate})`);
         else {
           parsed.set(result.poll.externalId, result.poll);
@@ -187,14 +218,17 @@ export async function syncPolls(
   let needsReview = 0;
   const unchangedIds: string[] = [];
   for (const poll of polls) {
-    const match = matchRace(poll, races);
+    const match = place(poll, races);
     const contentHash = hashOf(poll, match);
     let row = existing.get(poll.externalId);
     if (!row) {
-      const key = contentKey(match.raceCode, poll.endDate, poll.sampleSize);
+      const key = contentKey({ ...poll, raceCode: match.raceCode });
       const stored = (key && byContent.get(key)) || [];
-      const content = contentOf(match.answers);
-      const index = stored.findIndex((candidate) => sameContent(content, candidate.content));
+      const content = contentOf(poll.pollType, match.answers);
+      const same = (candidate: StoredContent) => sameContent(poll.pollType, content, candidate.content);
+      // National polls often share a date, a sample size and shares, so the same pollster's copy comes first.
+      const own = stored.findIndex((candidate) => candidate.pollster === poll.pollster && same(candidate));
+      const index = own >= 0 ? own : stored.findIndex(same);
       // One stored poll stands for one record.
       if (index >= 0) [{ row }] = stored.splice(index, 1);
     }
@@ -220,6 +254,7 @@ export async function syncPolls(
       sampleSize: poll.sampleSize,
       population: poll.population,
       isInternal: poll.isInternal,
+      partisan: poll.partisan,
       url: poll.url,
       raw: (rawRecords.get(poll.externalId) ?? {}) as Prisma.InputJsonValue,
       contentHash,

@@ -1,0 +1,847 @@
+{
+ "_about": "Real records from https://polling.votehub.com, read Dec 21, 2026, unchanged. Polls via VoteHub, licensed CC BY 4.0. For parser tests only.",
+ "polls": {
+  "approval": [
+   {
+    "id": "appdonbead2938366",
+    "poll_type": "approval",
+    "sample_size": 1001,
+    "population": "rv",
+    "url": "https://static.foxnews.com/foxnews.com/content/uploads/2026/12/fox-december-2026-national-december-16-release.pdf#page=2",
+    "created_at": "2026-12-18",
+    "start_date": "2026-12-11",
+    "end_date": "2026-12-14",
+    "pollster": "Beacon Research/Shaw & Co. Research",
+    "pollster_grade": "A",
+    "seat_name": null,
+    "sponsors": [
+     "Fox News"
+    ],
+    "internal": null,
+    "partisan": null,
+    "subject": "Donald Trump",
+    "pollster_id": 130,
+    "answers": [
+     {
+      "choice": "Approve",
+      "pct": 38
+     },
+     {
+      "choice": "Disapprove",
+      "pct": 62
+     }
+    ],
+    "average_weights": {
+     "trump_approval": 0.935
+    }
+   },
+   {
+    "id": "appconyouc4525af2",
+    "poll_type": "approval",
+    "sample_size": 1363,
+    "population": "rv",
+    "url": "https://d3nkl3psvxxpe9.cloudfront.net/documents/econTabReport_haD1h0G.pdf",
+    "created_at": "2026-12-03",
+    "start_date": "2026-11-27",
+    "end_date": "2026-11-30",
+    "pollster": "YouGov",
+    "pollster_grade": "B",
+    "seat_name": null,
+    "sponsors": [
+     "The Economist"
+    ],
+    "internal": false,
+    "partisan": null,
+    "subject": "Congress",
+    "pollster_id": 7,
+    "answers": [
+     {
+      "choice": "Approve",
+      "pct": 14
+     },
+     {
+      "choice": "Disapprove",
+      "pct": 66
+     }
+    ],
+    "average_weights": {}
+   },
+   {
+    "id": "appdonyou9b58a53e",
+    "poll_type": "approval",
+    "sample_size": 1500,
+    "population": "a",
+    "url": "https://iowacapitaldispatch.com/2026/11/02/grinnell-college-poll-shows-increased-confidence-in-correct-vote-counts-for-midterms/",
+    "created_at": "2026-11-08",
+    "start_date": "2026-10-15",
+    "end_date": "2026-10-20",
+    "pollster": "YouGov",
+    "pollster_grade": "B",
+    "seat_name": null,
+    "sponsors": [
+     "Grinnell College"
+    ],
+    "internal": null,
+    "partisan": null,
+    "subject": "Donald Trump",
+    "pollster_id": 7,
+    "answers": [
+     {
+      "choice": "Approve",
+      "pct": 35
+     },
+     {
+      "choice": "Dissaprove",
+      "pct": 65
+     }
+    ],
+    "average_weights": {
+     "trump_approval": 0.001
+    }
+   },
+   {
+    "id": "appdonthe56c56b45",
+    "poll_type": "approval",
+    "sample_size": 1000,
+    "population": "rv",
+    "url": "https://www.winstongroup.net/2026/10/05/blue-wave-or-red-undertow/",
+    "created_at": "2026-10-05",
+    "start_date": "2026-09-12",
+    "end_date": "2026-09-16",
+    "pollster": "The Winston Group",
+    "pollster_grade": null,
+    "seat_name": null,
+    "sponsors": [],
+    "internal": null,
+    "partisan": "REP",
+    "subject": "Donald Trump",
+    "pollster_id": 13,
+    "answers": [
+     {
+      "choice": "Approve",
+      "pct": 36
+     },
+     {
+      "choice": "Disapprove",
+      "pct": 60
+     }
+    ],
+    "average_weights": {
+     "trump_approval": 0
+    }
+   }
+  ],
+  "favorability": [
+   {
+    "id": "favdonbea470cd873",
+    "poll_type": "favorability",
+    "sample_size": 1001,
+    "population": "rv",
+    "url": "https://static.foxnews.com/foxnews.com/content/uploads/2026/12/fox-december-2026-national-december-16-release.pdf#page=4",
+    "created_at": "2026-12-18",
+    "start_date": "2026-12-11",
+    "end_date": "2026-12-14",
+    "pollster": "Beacon Research/Shaw & Co. Research",
+    "pollster_grade": "A",
+    "seat_name": null,
+    "sponsors": [
+     "Fox News"
+    ],
+    "internal": null,
+    "partisan": null,
+    "subject": "Donald Trump",
+    "pollster_id": 130,
+    "answers": [
+     {
+      "choice": "Favorable",
+      "pct": 36
+     },
+     {
+      "choice": "Unfavorable",
+      "pct": 63
+     }
+    ],
+    "average_weights": {
+     "trump_favorability": 0.935
+    }
+   },
+   {
+    "id": "favjd beadb8dd4d7",
+    "poll_type": "favorability",
+    "sample_size": 1001,
+    "population": "rv",
+    "url": "https://static.foxnews.com/foxnews.com/content/uploads/2026/12/fox-december-2026-national-december-16-release.pdf#page=4",
+    "created_at": "2026-12-18",
+    "start_date": "2026-12-11",
+    "end_date": "2026-12-14",
+    "pollster": "Beacon Research/Shaw & Co. Research",
+    "pollster_grade": "A",
+    "seat_name": null,
+    "sponsors": [
+     "Fox News"
+    ],
+    "internal": null,
+    "partisan": null,
+    "subject": "JD Vance",
+    "pollster_id": 130,
+    "answers": [
+     {
+      "choice": "Favorable",
+      "pct": 39
+     },
+     {
+      "choice": "Unfavorable",
+      "pct": 57
+     }
+    ],
+    "average_weights": {
+     "vance_favorability": 0.935
+    }
+   },
+   {
+    "id": "favjd mora4fc7928",
+    "poll_type": "favorability",
+    "sample_size": 2203,
+    "population": "rv",
+    "url": "https://pro.morningconsult.com/trackers/donald-trump-congress-policy-republicans-polling#04-20-2026",
+    "created_at": "2026-04-21",
+    "start_date": "2026-04-17",
+    "end_date": "2026-04-20",
+    "pollster": "Morning Consult",
+    "pollster_grade": null,
+    "seat_name": null,
+    "sponsors": [],
+    "internal": false,
+    "partisan": null,
+    "subject": "JD Vance",
+    "pollster_id": 103,
+    "answers": [
+     {
+      "choice": "Dem",
+      "pct": 45
+     },
+     {
+      "choice": "Rep",
+      "pct": 42
+     }
+    ],
+    "average_weights": {}
+   }
+  ],
+  "generic-ballot": [
+   {
+    "id": "gen202johcfd0a8af",
+    "poll_type": "generic-ballot",
+    "sample_size": 1001,
+    "population": "lv",
+    "url": "https://johnzogbystrategies.com/democrats-lead-republicans-53-47-in-congressional-generic-ballot-new-john-zogby-strategies-election-day-eve-of-election-poll/",
+    "created_at": "2026-11-03",
+    "start_date": "2026-11-01",
+    "end_date": "2026-11-02",
+    "pollster": "John Zogby Strategies",
+    "pollster_grade": null,
+    "seat_name": null,
+    "sponsors": [],
+    "internal": null,
+    "partisan": null,
+    "subject": "2026",
+    "pollster_id": 75,
+    "answers": [
+     {
+      "choice": "Dem",
+      "pct": 53
+     },
+     {
+      "choice": "Rep",
+      "pct": 47
+     }
+    ],
+    "average_weights": {
+     "generic_ballot_2026": 0.693
+    }
+   },
+   {
+    "id": "gen202rmg493c9c50",
+    "poll_type": "generic-ballot",
+    "sample_size": 2000,
+    "population": "rv",
+    "url": "https://napolitannews.org/posts/generic-ballot-dem-47-percent-gop-45-dems-still-have-healthy-enthusiasm-edge",
+    "created_at": "2026-07-15",
+    "start_date": "2026-07-13",
+    "end_date": "2026-07-14",
+    "pollster": "RMG Research",
+    "pollster_grade": "C",
+    "seat_name": null,
+    "sponsors": [
+     "Napolitan News Service"
+    ],
+    "internal": null,
+    "partisan": "[null]",
+    "subject": "2026",
+    "pollster_id": 20,
+    "answers": [
+     {
+      "choice": "Dem",
+      "pct": 47
+     },
+     {
+      "choice": "Rep",
+      "pct": 45
+     }
+    ],
+    "average_weights": {}
+   }
+  ],
+  "presidential-primary": [
+   {
+    "id": "pre202echfa97dd7b",
+    "poll_type": "presidential-primary",
+    "sample_size": 514,
+    "population": "lv",
+    "url": "https://echeloninsights.com/insights/december-2026-verified-voter-omnibus",
+    "created_at": "2026-12-15",
+    "start_date": "2026-12-10",
+    "end_date": "2026-12-14",
+    "pollster": "Echelon Insights",
+    "pollster_grade": "A",
+    "seat_name": null,
+    "sponsors": [],
+    "internal": null,
+    "partisan": null,
+    "subject": "2028 Democratic",
+    "pollster_id": 3,
+    "answers": [
+     {
+      "choice": "Andy Beshear",
+      "pct": 3
+     },
+     {
+      "choice": "Cory Booker",
+      "pct": 4
+     },
+     {
+      "choice": "Pete Buttigieg",
+      "pct": 14
+     },
+     {
+      "choice": "Kamala Harris",
+      "pct": 21
+     },
+     {
+      "choice": "Mark Kelly",
+      "pct": 6
+     },
+     {
+      "choice": "Gavin Newsom",
+      "pct": 16
+     },
+     {
+      "choice": "Jon Ossoff",
+      "pct": 9
+     },
+     {
+      "choice": "JB Pritzker",
+      "pct": 3
+     },
+     {
+      "choice": "Josh Shapiro",
+      "pct": 4
+     },
+     {
+      "choice": "Ro Khanna",
+      "pct": 1
+     },
+     {
+      "choice": "Wes Moore",
+      "pct": 1
+     },
+     {
+      "choice": "Raphael Warnock",
+      "pct": 1
+     }
+    ],
+    "average_weights": {
+     "dem_primary_2028": 0.595
+    }
+   },
+   {
+    "id": "pre202echdd787d88",
+    "poll_type": "presidential-primary",
+    "sample_size": 398,
+    "population": "lv",
+    "url": "https://echeloninsights.com/hubfs/_Media%20for%20Insights%20Blog/December%202026%20-%20Voter%20Omnibus%20Topline%20-%20External.pdf#page=3",
+    "created_at": "2026-12-15",
+    "start_date": "2026-12-10",
+    "end_date": "2026-12-14",
+    "pollster": "Echelon Insights",
+    "pollster_grade": "A",
+    "seat_name": null,
+    "sponsors": [],
+    "internal": null,
+    "partisan": null,
+    "subject": "2028 Republican",
+    "pollster_id": 3,
+    "answers": [
+     {
+      "choice": "JD Vance",
+      "pct": 34
+     },
+     {
+      "choice": "Marco Rubio",
+      "pct": 31
+     },
+     {
+      "choice": "Ron DeSantis",
+      "pct": 12
+     },
+     {
+      "choice": "Robert F. Kennedy Jr.",
+      "pct": 2
+     },
+     {
+      "choice": "Ted Cruz",
+      "pct": 2
+     },
+     {
+      "choice": "Tucker Carlson",
+      "pct": 2
+     },
+     {
+      "choice": "John Kennedy",
+      "pct": 2
+     },
+     {
+      "choice": "Rand Paul",
+      "pct": 1
+     },
+     {
+      "choice": "Josh Hawley",
+      "pct": 1
+     },
+     {
+      "choice": "Brian Kemp",
+      "pct": 1
+     },
+     {
+      "choice": "Thomas Massie",
+      "pct": 1
+     }
+    ],
+    "average_weights": {
+     "gop_primary_2028": 0.669
+    }
+   },
+   {
+    "id": "pre202uni04d78921",
+    "poll_type": "presidential-primary",
+    "sample_size": 602,
+    "population": "lv",
+    "url": "https://scholars.unh.edu/cgi/viewcontent.cgi?article=1898&context=survey_center_polls",
+    "created_at": "2026-12-08",
+    "start_date": "2025-10-16",
+    "end_date": "2026-10-25",
+    "pollster": "University of New Hampshire",
+    "pollster_grade": null,
+    "seat_name": null,
+    "sponsors": [],
+    "internal": null,
+    "partisan": null,
+    "subject": "2028 New Hampshire Democratic",
+    "pollster_id": 177,
+    "answers": [
+     {
+      "choice": "Pete Buttigieg",
+      "pct": 19
+     },
+     {
+      "choice": "Kamala Harris",
+      "pct": 11
+     },
+     {
+      "choice": "Mark Kelly",
+      "pct": 3
+     },
+     {
+      "choice": "Gavin Newsom",
+      "pct": 15
+     },
+     {
+      "choice": "Alexandria Ocasio-Cortez",
+      "pct": 14
+     },
+     {
+      "choice": "JB Pritzker",
+      "pct": 6
+     },
+     {
+      "choice": "Bernie Sanders",
+      "pct": 8
+     },
+     {
+      "choice": "Andy Beshear",
+      "pct": 3
+     },
+     {
+      "choice": "Amy Klobuchar",
+      "pct": 3
+     },
+     {
+      "choice": "Cory Booker",
+      "pct": 2
+     },
+     {
+      "choice": "Josh Shapiro",
+      "pct": 2
+     },
+     {
+      "choice": "Gretchen Whitmer",
+      "pct": 1
+     }
+    ],
+    "average_weights": {
+     "dem_primary_2028_nh": 0.533
+    }
+   },
+   {
+    "id": "pre202mclf341933b",
+    "poll_type": "presidential-primary",
+    "sample_size": 419,
+    "population": "lv",
+    "url": "https://nypost.com/2026/10/23/us-news/california-voters-favor-aoc-in-new-democratic-presidential-primary-poll/",
+    "created_at": "2026-12-09",
+    "start_date": "2026-10-17",
+    "end_date": "2026-10-20",
+    "pollster": "McLaughlin & Associates",
+    "pollster_grade": null,
+    "seat_name": null,
+    "sponsors": [],
+    "internal": null,
+    "partisan": null,
+    "subject": "2028 California Democratic",
+    "pollster_id": 43,
+    "answers": [
+     {
+      "choice": "Pete Buttigieg",
+      "pct": 17
+     },
+     {
+      "choice": "Kamala Harris",
+      "pct": 7
+     },
+     {
+      "choice": "Mark Kelly",
+      "pct": 10
+     },
+     {
+      "choice": "Gavin Newsom",
+      "pct": 14
+     },
+     {
+      "choice": "Alexandria Ocasio-Cortez",
+      "pct": 18
+     },
+     {
+      "choice": "Josh Shapiro",
+      "pct": 3
+     },
+     {
+      "choice": "Gretchen Whitmer",
+      "pct": 1
+     },
+     {
+      "choice": "JB Pritzker",
+      "pct": 3
+     },
+     {
+      "choice": "Cory Booker",
+      "pct": 2
+     },
+     {
+      "choice": "Rahm Emanuel",
+      "pct": 1
+     },
+     {
+      "choice": "Wes Moore",
+      "pct": 0
+     },
+     {
+      "choice": "Jared Polis",
+      "pct": 0
+     },
+     {
+      "choice": "Stephen A. Smith",
+      "pct": 0
+     }
+    ],
+    "average_weights": {
+     "dem_primary_2028_ca": 0.48
+    }
+   }
+  ]
+ },
+ "averages": {
+  "trump_approval": {
+   "2025-01-21": {
+    "approve": {
+     "average": 56
+    },
+    "disapprove": {
+     "average": 39
+    }
+   },
+   "2025-01-22": {
+    "approve": {
+     "average": 51.5
+    },
+    "disapprove": {
+     "average": 40
+    }
+   },
+   "2026-12-21": {
+    "approve": {
+     "average": 36.9,
+     "lower": 32,
+     "upper": 41.9
+    },
+    "disapprove": {
+     "average": 60.8,
+     "lower": 54.6,
+     "upper": 67.1
+    }
+   }
+  },
+  "vance_favorability": {
+   "2025-01-21": {
+    "favorable": {
+     "average": 38
+    },
+    "unfavorable": {
+     "average": 44.4
+    }
+   },
+   "2025-01-22": {
+    "favorable": {
+     "average": 38
+    },
+    "unfavorable": {
+     "average": 44.4
+    }
+   },
+   "2026-12-21": {
+    "favorable": {
+     "average": 38.7,
+     "lower": 35,
+     "upper": 42.3
+    },
+    "unfavorable": {
+     "average": 53.6,
+     "lower": 48.2,
+     "upper": 59
+    }
+   }
+  },
+  "generic_ballot_2026": {
+   "2025-01-03": {
+    "dem": {
+     "average": 44.6
+    },
+    "rep": {
+     "average": 48.4
+    }
+   },
+   "2025-01-04": {
+    "dem": {
+     "average": 44.6
+    },
+    "rep": {
+     "average": 48.4
+    }
+   },
+   "2026-11-03": {
+    "dem": {
+     "average": 52.1,
+     "lower": 48.6,
+     "upper": 55.6
+    },
+    "rep": {
+     "average": 43.3,
+     "lower": 39.7,
+     "upper": 47
+    }
+   }
+  },
+  "dem_primary_2028": {
+   "2025-01-21": {
+    "Alexandria Ocasio-Cortez": {
+     "average": 2.9
+    },
+    "Amy Klobuchar": {
+     "average": 1.2
+    },
+    "Andy Beshear": {
+     "average": 1.4
+    },
+    "Gavin Newsom": {
+     "average": 7.3
+    },
+    "Josh Shapiro": {
+     "average": 4.9
+    },
+    "Kamala Harris": {
+     "average": 38
+    },
+    "Pete Buttigieg": {
+     "average": 8.4
+    }
+   },
+   "2025-01-22": {
+    "Alexandria Ocasio-Cortez": {
+     "average": 2.9
+    },
+    "Amy Klobuchar": {
+     "average": 1.2
+    },
+    "Andy Beshear": {
+     "average": 1.4
+    },
+    "Gavin Newsom": {
+     "average": 7.3
+    },
+    "Josh Shapiro": {
+     "average": 4.9
+    },
+    "Kamala Harris": {
+     "average": 38
+    },
+    "Pete Buttigieg": {
+     "average": 8.4
+    }
+   },
+   "2026-12-21": {
+    "Abdul El-Sayed": {
+     "average": 5.9,
+     "lower": 0.3,
+     "upper": 11.4
+    },
+    "Andy Beshear": {
+     "average": 2.2,
+     "lower": 0.4,
+     "upper": 4.1
+    },
+    "Gavin Newsom": {
+     "average": 11.4,
+     "lower": 5,
+     "upper": 17.8
+    },
+    "Jon Ossoff": {
+     "average": 10.2,
+     "lower": 4.3,
+     "upper": 16
+    },
+    "Josh Shapiro": {
+     "average": 3.7,
+     "lower": 0.4,
+     "upper": 7.1
+    },
+    "Kamala Harris": {
+     "average": 17.3,
+     "lower": 3.4,
+     "upper": 31.3
+    },
+    "Pete Buttigieg": {
+     "average": 9.9,
+     "lower": 4.5,
+     "upper": 15.4
+    }
+   }
+  },
+  "gop_primary_2028": {
+   "2025-01-27": {
+    "JD Vance": {
+     "average": 26,
+     "lower": 26,
+     "upper": 26
+    },
+    "Marco Rubio": {
+     "average": 2,
+     "lower": 2,
+     "upper": 2
+    },
+    "Ron DeSantis": {
+     "average": 7,
+     "lower": 7,
+     "upper": 7
+    }
+   },
+   "2025-01-28": {
+    "JD Vance": {
+     "average": 26,
+     "lower": 26,
+     "upper": 26
+    },
+    "Marco Rubio": {
+     "average": 2,
+     "lower": 2,
+     "upper": 2
+    },
+    "Ron DeSantis": {
+     "average": 7,
+     "lower": 7,
+     "upper": 7
+    }
+   },
+   "2026-12-21": {
+    "JD Vance": {
+     "average": 31,
+     "lower": 19,
+     "upper": 43
+    },
+    "Marco Rubio": {
+     "average": 27.7,
+     "lower": 15.2,
+     "upper": 40.3
+    },
+    "Robert F. Kennedy Jr.": {
+     "average": 3.2,
+     "lower": 1.1,
+     "upper": 5.3
+    },
+    "Ron DeSantis": {
+     "average": 11.6,
+     "lower": 6.4,
+     "upper": 16.8
+    }
+   }
+  },
+  "trump_favorability": {
+   "2025-03-20": {
+    "favorable": {
+     "average": 46.7
+    },
+    "unfavorable": {
+     "average": 50.7
+    }
+   },
+   "2025-03-21": {
+    "favorable": {
+     "average": 45.6
+    },
+    "unfavorable": {
+     "average": 51.5
+    }
+   },
+   "2026-12-21": {
+    "favorable": {
+     "average": 37.3,
+     "lower": 33,
+     "upper": 41.6
+    },
+    "unfavorable": {
+     "average": 60.2,
+     "lower": 54.7,
+     "upper": 65.7
+    }
+   }
+  }
+ }
+}
