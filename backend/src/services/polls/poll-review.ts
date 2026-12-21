@@ -6,6 +6,7 @@
  */
 import type { PrismaClient as PollsPrismaClient } from '@prisma-polls/client';
 import { RACE_CODE } from './poll-read.js';
+import { isSubjectPollType, SUBJECT_POLL_TYPES } from './votehub-client.js';
 
 export class PollNotFoundError extends Error {
   constructor() {
@@ -85,6 +86,7 @@ export async function listReviewQueue(db: PollsPrismaClient, options: { limit: n
 export async function acceptPoll(db: PollsPrismaClient, id: string, options: { raceCode?: string; reviewer: string; now?: Date }) {
   const row = await findReviewRow(db, id);
   if (!row) throw new PollNotFoundError();
+  if (isSubjectPollType(row.pollType)) throw new PollReviewError('This poll is not of a race, so it cannot be filed under one');
   const code = options.raceCode ?? row.raceCode;
   if (!code) throw new PollReviewError('This poll has no race yet; send a raceCode such as PA-SEN or PA-07');
   const race = parseRaceCode(code);
@@ -109,15 +111,21 @@ export async function rejectPoll(db: PollsPrismaClient, id: string, options: { r
   return view((await findReviewRow(db, id))!);
 }
 
-/** Recent sync runs and how many polls are in each state, for the admin dashboard. */
+/** Recent sync runs and how many race polls are in each state, for the admin dashboard. Polls without a race are counted apart. */
 export async function pollsStatus(db: PollsPrismaClient) {
-  const [runs, byStatus] = await Promise.all([
+  const withoutRace = { in: [...SUBJECT_POLL_TYPES] };
+  const [runs, byStatus, byType] = await Promise.all([
     db.pollSyncRun.findMany({
       orderBy: { startedAt: 'desc' },
       take: 10,
       select: { id: true, source: true, status: true, startedAt: true, completedAt: true, fetched: true, inserted: true, updated: true, needsReview: true, skipped: true, errorSummary: true },
     }),
-    db.poll.groupBy({ by: ['status'], _count: { _all: true } }),
+    db.poll.groupBy({ by: ['status'], where: { NOT: { pollType: withoutRace } }, _count: { _all: true } }),
+    db.poll.groupBy({ by: ['pollType'], where: { pollType: withoutRace, status: 'PUBLISHED' }, _count: { _all: true } }),
   ]);
-  return { runs, polls: Object.fromEntries(byStatus.map((group) => [group.status, group._count._all])) };
+  return {
+    runs,
+    polls: Object.fromEntries(byStatus.map((group) => [group.status, group._count._all])),
+    pollsWithoutRace: Object.fromEntries(byType.map((group) => [group.pollType, group._count._all])),
+  };
 }
