@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../config/database.js';
 import { env } from '../config/env.js';
 import { getTopStories } from '../services/news/news-read.js';
+import { cache } from '../utils/v1-http.js';
 
 const router = Router();
 
@@ -23,7 +24,8 @@ export const topStoriesQuery = z.object({
  * outlets ran the story, and a few of them. Picked by Agent 10, or ranked by
  * coverage when the agent is off (`method`).
  */
-router.get('/top', async (req, res) => {
+// The list changes every 2 hours at most; a short browser cache keeps a new run visible soon after it lands.
+router.get('/top', cache('standard'), async (req, res) => {
   if (!env.NEWS_ENABLED) {
     res.status(404).json({ error: 'News is turned off' });
     return;
@@ -36,8 +38,6 @@ router.get('/top', async (req, res) => {
 
   try {
     const data = await getTopStories(prisma, { topic: parsed.data.topic });
-    // The list changes every 2 hours at most; 5 minutes keeps a new run visible soon after it lands.
-    res.set('Cache-Control', 'public, max-age=300');
     res.json({ data });
   } catch (error) {
     console.error('Top stories lookup failed:', error instanceof Error ? error.message : error);

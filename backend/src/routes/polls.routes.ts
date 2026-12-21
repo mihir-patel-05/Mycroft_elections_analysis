@@ -5,6 +5,7 @@ import { getPollsDb } from '../config/polls-database.js';
 import { NationalPollsCache } from '../services/polls/national.js';
 import { getRaceAverages, getRacePolls, PollsNotLoadedError, RACE_CODE } from '../services/polls/poll-read.js';
 import { VoteHubClient } from '../services/polls/votehub-client.js';
+import { cache } from '../utils/v1-http.js';
 
 const router = Router();
 
@@ -60,7 +61,7 @@ let national: NationalPollsCache | null = null;
  * (`status` is average, too_few, stale, or none), its newest polls, and attribution.
  * Read from VoteHub at most every 3 hours; needs no polls database.
  */
-router.get('/national', async (_req, res) => {
+router.get('/national', cache('standard'), async (_req, res) => {
   if (!env.NATIONAL_POLLS_ENABLED) {
     res.status(404).json({ error: 'National polls are turned off', code: 'DISABLED' });
     return;
@@ -68,7 +69,6 @@ router.get('/national', async (_req, res) => {
   try {
     national ??= new NationalPollsCache(new VoteHubClient({ baseUrl: env.VOTEHUB_API_BASE_URL, retries: 1 }));
     const data = await national.get();
-    res.set('Cache-Control', 'public, max-age=900');
     res.json({ data });
   } catch (error) {
     console.error('National polls lookup failed:', error instanceof Error ? error.message : error);
@@ -82,7 +82,8 @@ router.get('/national', async (_req, res) => {
  * (`average.status` is average, too_few, stale, or none). Polls via VoteHub,
  * CC BY 4.0: show `source.attribution` wherever they appear.
  */
-router.get('/', async (req, res) => {
+// Syncs run every 3 hours; a 60-second browser cache lets an admin's review show soon after.
+router.get('/', cache('standard'), async (req, res) => {
   const parsed = pollsQuery.safeParse(req.query);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid query' });
@@ -92,8 +93,6 @@ router.get('/', async (req, res) => {
   if (!db) return;
   try {
     const data = await getRacePolls(db, parsed.data.race, { limit: parsed.data.limit });
-    // Syncs run every 3 hours; 5 minutes lets an admin's review show soon after.
-    res.set('Cache-Control', 'public, max-age=300');
     res.json({ data });
   } catch (error) {
     sendError(res, error);
@@ -104,7 +103,7 @@ router.get('/', async (req, res) => {
  * GET /api/polls/averages?races=PA-SEN,PA-07
  * The polling average for each race, without the poll lists.
  */
-router.get('/averages', async (req, res) => {
+router.get('/averages', cache('standard'), async (req, res) => {
   const parsed = averagesQuery.safeParse(req.query);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid query' });
@@ -114,7 +113,6 @@ router.get('/averages', async (req, res) => {
   if (!db) return;
   try {
     const data = await getRaceAverages(db, parsed.data.races);
-    res.set('Cache-Control', 'public, max-age=300');
     res.json({ data });
   } catch (error) {
     sendError(res, error);

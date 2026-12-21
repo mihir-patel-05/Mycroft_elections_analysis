@@ -9,12 +9,13 @@ This is the single planning document for the repo. It replaces all earlier plans
 
 ---
 
-## 0. Now: Whitehall first (Nov 26, 2026; dates and Phase 1 reset Dec 20)
+## 0. Now: Whitehall first (Nov 26, 2026; dates and Phase 1 reset Dec 20; forecasting added Dec 21)
 
 ### 0.1 Names and scope
 
 - **Mycroft** is the suite: tools for U.S. political and policy analysis on one data platform (section 5.6). It is also the name of this repo, the working branch (`Mycroft_post_election_branch`) and the primary Railway project.
-- **Whitehall** ("Mycroft Whitehall") is Mycroft's U.S. election analysis tool. It covers results, maps, swing, replay, the signal scorecard, special elections and election nights. It is the app formerly called the War Room (app 0), built in `CODE/`.
+- **Whitehall** ("Mycroft Whitehall") is Mycroft's U.S. election analysis and forecasting tool. It covers results, maps, swing, replay, the signal scorecard, special elections and election nights. It is the app formerly called the War Room (app 0), built in `CODE/`.
+- **Analysis first, then the 2028 forecast (Dec 21).** Whitehall has two halves: what happened (built, live since Dec 20) and what is likely to happen in 2028 (Phase 2C, `Phase_2C.md`). The forecast is part of Whitehall, not another app, so it is inside the Whitehall-only scope. No forecasting work starts before the public release and the Python model layer.
 - **Scope:** all development is for Whitehall first, and only Whitehall for now.
   - The other apps are deferred until Whitehall ships: Markets, legAI, Money, Referee, Simulator, and the voter guide as its own app.
   - So are the suite-wide pieces: shared accounts, the public API with keys, OpenAPI clients, the hub's showcase and sign-in, and the `shared` UI package.
@@ -36,6 +37,7 @@ This is the single planning document for the repo. It replaces all earlier plans
 | Run cheaply for one user (Dec 20) | Until the public release: one `api` copy, plain Postgres, no Redis, no always-on `staging`. The service split comes just before the release, and TimescaleDB when the main database passes about 3 GB. Mycroft costs about $7 a month today. Details: `Phase_dev.md` section 6 |
 | Features first (Dec 20) | Phase 2 in `Phase_dev.md` runs Dec 20 to 23, ahead of the rest of Phases 0 and 1. The War Room merge and post-election mode (#191) move into it. CSV exports move to the public release |
 | Sign in to use Whitehall (Dec 20) | Visitors sign in with Google before Whitehall opens, instead of going straight to it. This brings forward the Google sign-in part of F-01 (accounts), which was deferred with the suite; API keys and shared suite accounts stay deferred. The flow is section 4.12's. Planned for Phase 1, Jan 4 to 15 (`Phase_dev.md` section 6.4a). Still to decide: which pages stay open without signing in |
+| Forecasting 2028 (Dec 21) | Whitehall becomes a forecasting tool as well as an analysis tool. This replaces section 4.13's "one scored signal among many" for the forecast model (#149). What stays from it: the model is simple and open, every run is frozen and archived, and it is scored in public beside markets, polls and ratings. The direction is decided; the features (F-80 to F-98), their order and their dates in `Phase_2C.md` are still proposed, and each needs its own spec |
 
 ### 0.3 Where we are (checked Dec 20)
 
@@ -56,7 +58,7 @@ This is the single planning document for the repo. It replaces all earlier plans
   - browser smoke tests of the built API and web app together (`e2e/`), with every outside provider unreachable
   - the three Docker images, built and started; the backup's dump-and-restore check; a secret scan of the new commits; new high or critical dependency advisories
   - A PR runs only the jobs its files can affect. One check, **CI passed**, reports the result. It still has to be made a required check in the branch's protection rule on GitHub.
-- **Security:** the anonymous Gemini chat is still an open LLM proxy (M4), and the researcher login has no lockout (M5).
+- **Security:** the researcher login has no lockout (M5). The anonymous Gemini chat (M4) was removed on Dec 21.
 - **Phase 2 is built and live** (`Phase_dev.md` section 7.5): specs 001 to 010, from past results to the home and race pages, with every check passing. It was merged into `Mycroft_post_election_branch` and deployed on Dec 20 (#214, #218), with `admin`, and the past results are on Mycroft's database (checked Dec 21). Still for the owner: the certification deadlines in `admin`, Cloudflare Access in front of it, and a pass through section 7.4 on the live site.
 
 ### 0.4 Whitehall features, in order
@@ -83,8 +85,11 @@ The feature IDs match the Spec Kit inputs (`06-features.md`). Each feature becom
 | 15 | F-14 | Special elections tracker | #176 | P2 | Before the first 2027 special it covers |
 | 16 | F-60 | Monte Carlo seats and tipping points (the first Python model) | #150 | P2 | March to early April 2027 |
 | 17 | — | Whitehall backlog: share links #198, "what's still out" #177, redistricting tracker #162, "as of" #179, the 2028 map #148 and #161, then #158, #172, #184, #147, #170, #169 and #171, #174 | — | P2–P3 | Mid-April 2027 on |
+| 18 | F-80 to F-98 | **Phase 2C, the 2028 forecast:** polls for 2028 (F-80), the lean and the national environment (F-81, F-82), the presidential, Senate and House forecasts (F-83, F-84), scenarios, paths and model variants (F-85 to F-87), the signal board and track record (F-88, F-89), the road to 2028 (F-94 to F-96) and election night (F-97, F-98). Listed in `Phase_2C.md` section 4. It pulls #162, #148, #161 and #177 ahead in row 17 | #149, #160, #172, #167, #180 | P2 | Mid-April 2027 to September 2028, in stages *(proposed)*; first public forecast July 2027 |
 
 **Added Nov 26** (F-17, F-16 and F-07; their order, priority and dates above are proposed):
+
+**Added Dec 21** (row 18). F-80 to F-98 are proposed IDs and aren't in the Spec Kit inputs (`06-features.md`) yet; add them there before the first `/speckit-specify` run. Rows 17 and 18 share mid-April to June 2027 and need one order between them (`Phase_2C.md` section 8, decision 9). Never cut from Phase 2C: F-83, F-89, and freezing and archiving every run.
 
 - **F-17, Whitehall map.** Whitehall's maps are a real geographic map that users can pan and zoom, not the tile maps in the first Whitehall prototype.
   - It keeps every control of the War Room map (`CODE/src/features/war-room/map/`, built on MapLibre):
@@ -1092,7 +1097,7 @@ War Room 2.0 is tracked in GitHub issues under the `war-room-2.0` label: the Nov
 
 **Changes to the existing backlog:**
 
-- **Forecast model (#149):** forecasting is the most crowded field and a new model has no track record until 2028. Keep it simple and transparent, as one scored signal among many. The scorecard and the referee (#175) are the headline.
+- **Forecast model (#149):** forecasting is the most crowded field and a new model has no track record until 2028. Keep it simple and transparent, as one scored signal among many. The scorecard and the referee (#175) are the headline. *(Changed Dec 21: forecasting 2028 is now a headline of Whitehall, section 0.2. The reasoning here still holds and became Phase 2C's rules: the model is open, frozen daily, and scored on the same scorecard as every other signal.)*
 - **Precincts (#169, #171):** pull precinct results only where the redistricting tracker (#162) needs them. Do not build a general precinct warehouse; others already do that well.
 - **Query builder, linked views, analyst map (#154, #155, #157):** large platform features that come after ask the data (#165), which covers most of the query builder's use.
 - **Race memos and object pages (#152, #156):** both count on search traffic, so they are built as server-rendered pages in the hub (section 5.6), not inside the Vite app.
@@ -1221,7 +1226,7 @@ Every open `war-room-2.0` issue, in the order to work on it, plus nine tasks the
 | Admin web | React, Vite, TypeScript, Tailwind, served by nginx | `admin-dashboard/` |
 | API | Node 20, Express, TypeScript, Zod, node-cron, `ws` | `backend/` |
 | Database | PostgreSQL with Prisma 6 (Postgres 18 in the Mycroft project; 16 in the legacy project). Target: Postgres with TimescaleDB, PostGIS and pgvector (section 0.5) | `backend/prisma/` |
-| AI | Anthropic Claude (`@anthropic-ai/sdk`) for chat (section 4.12) and the agents, through one provider layer. Gemini (`@google/generative-ai`) runs today's chat until 4.12 ships. | `backend/src/` |
+| AI | Anthropic Claude (`@anthropic-ai/sdk`) for chat (section 4.12) and the agents, through one provider layer. The anonymous Gemini chat was removed on Dec 21 (security finding M4). | `backend/src/` |
 | Local development | `docker-compose.yml` (Postgres, backend, frontend, admin) | repo root |
 
 ### 5.2 Railway services (one project, `staging` and `production` environments)
@@ -1280,7 +1285,6 @@ Every open `war-room-2.0` issue, in the order to work on it, plus nine tasks the
 | AP Elections API or Decision Desk HQ | Election-night results | **not licensed yet**; AP has not answered (Oct 29); DDHQ is sales-only |
 | Anthropic (Claude) | Research chatbot (section 4.12) and agents | `ANTHROPIC_API_KEY` (chat returns 503 when blank), `CHAT_MODEL`, `CHAT_DAILY_MESSAGE_LIMIT` |
 | Google Identity Services (Sign in with Google) | Chatbot login (section 4.12) | `GOOGLE_CLIENT_ID` (`api`), `VITE_GOOGLE_CLIENT_ID` (`web`); public client ID, no secret |
-| Gemini | Today's anonymous chat; retired when section 4.12 ships | `GEMINI_API_KEY` |
 
 ### 5.5 Moving the main database (Oct 29)
 

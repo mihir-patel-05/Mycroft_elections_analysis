@@ -195,3 +195,21 @@ test('moving between screens in one tab keeps working', async ({ page }) => {
   expect(problems.pageErrors).toEqual([]);
   expect(problems.missingFiles).toEqual([]);
 });
+
+// Google sign-in (specs/015-google-sign-in) ships switched off, and this build doesn't switch it on.
+test('with sign-in switched off, Whitehall opens without a sign-in step and asks /api/auth nothing', async ({ page }) => {
+  const auth: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().startsWith(`${apiUrl}/api/auth/`) || request.url().startsWith('https://accounts.google.com/')) auth.push(request.url());
+  });
+  await opensCleanly(page, '/races/PA-07?from=x#polls');
+  const now = new URL(page.url());
+  expect(`${now.pathname}${now.search}${now.hash}`).toBe('/races/PA-07?from=x#polls');
+  await expect(page.getByRole('navigation', { name: 'Screens' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Sign out/ })).toHaveCount(0);
+
+  await page.goto('/login');
+  await settle(page);
+  await expect(page.locator('#root')).toContainText(/not found|404/i);
+  expect(auth).toEqual([]);
+});

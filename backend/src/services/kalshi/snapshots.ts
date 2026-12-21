@@ -7,7 +7,7 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../../config/database.js';
 import type { CatalogMarket } from './catalog.js';
-import { quoteFraction, validPrice } from './shared.js';
+import { isSnapshotScope, quoteFraction, validPrice } from './shared.js';
 
 export const KALSHI_SOURCE_KEY = 'kalshi';
 
@@ -28,7 +28,10 @@ export function hourStart(at: Date): Date {
 
 const round4 = (value: number | null) => (value === null ? null : Math.round(value * 10_000) / 10_000);
 
-/** Rows for every priced market; markets with no quote are skipped rather than stored as 0. */
+/**
+ * Rows for every priced market; markets with no quote are skipped rather than stored as 0, and so are scopes the
+ * table's MarketScope enum doesn't have (followed events, which market_ticks stores instead).
+ */
 export function snapshotRows(
   inputs: SnapshotInput[],
   sourceId: string,
@@ -37,11 +40,12 @@ export function snapshotRows(
 ): Prisma.MarketSnapshotCreateManyInput[] {
   return inputs.flatMap(({ market, bid, ask, last }) => {
     const quote = quoteFraction(bid, ask, last);
-    if (!quote) return [];
+    const scope = market.scope;
+    if (!quote || !isSnapshotScope(scope)) return [];
     return [{
       sourceId,
       provider: 'KALSHI' as const,
-      scope: market.scope,
+      scope,
       sourceEventId: market.eventTicker,
       sourceMarketId: market.ticker,
       outcome: market.outcome,

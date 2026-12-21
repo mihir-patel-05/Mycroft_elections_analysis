@@ -4,17 +4,17 @@ import { prisma } from '../config/database.js';
 import { env } from '../config/env.js';
 import { verifyAdminAuth } from '../controllers/admin.controller.js';
 import { adminStreams, publicStreams, setPanelShown, StreamInputError, updateStream, type LiveStreamsPayload } from '../services/live-streams.service.js';
+import { cache } from '../utils/v1-http.js';
 
 /** GET /api/live-streams: the outlets on the War Room's Live coverage panel. Cached 30 seconds. */
 export const liveStreamsRouter = Router();
 const CACHE_MS = 30_000;
 let cached: { at: number; body: LiveStreamsPayload } | null = null;
 
-liveStreamsRouter.get('/', async (_req, res) => {
+liveStreamsRouter.get('/', cache('short'), async (_req, res) => {
   if (!env.LIVE_STREAMS_ENABLED) return res.status(404).json({ error: 'Not Found' });
   try {
     if (!cached || Date.now() - cached.at > CACHE_MS) cached = { at: Date.now(), body: await publicStreams(prisma) };
-    res.set('Cache-Control', 'public, max-age=30');
     return res.json(cached.body);
   } catch (error) {
     console.error('[live-streams] Read failed:', error instanceof Error ? error.message : error);

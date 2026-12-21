@@ -28,6 +28,7 @@ import { useBoard } from "../useBoard";
 import { noPrice } from "../night/afterNight";
 import { useWatchlist } from "../watchlist";
 import { spendingSides } from "./spending";
+import { FollowedMarketsPanel } from "./FollowedMarketsPanel";
 
 // Recharts loads with the first dialog opened, not with the app.
 const IndicatorHistoryDialog = lazy(() => import("@/features/election-monitor/IndicatorHistoryDialog"));
@@ -248,6 +249,7 @@ export function SignalsView() {
         <ChamberHistory />
         <Coverage />
       </div>
+      <FollowedMarketsPanel />
       <div className="wr-signals-mid">
         {moversEnabled && <MoversPanel initial="7d" detailed onSelect={openRace} />}
       </div>

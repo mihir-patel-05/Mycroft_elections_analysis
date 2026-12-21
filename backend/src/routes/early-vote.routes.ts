@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { env } from '../config/env.js';
 import { CivicApiClient } from '../features/election-results/civicapi/client.js';
 import { EarlyVoteTracker, isEarlyVoteState } from '../services/early-vote/early-vote.js';
+import { cache } from '../utils/v1-http.js';
 
 const router = Router();
 const STATE_MESSAGE = 'state must be a state postal code, DC, or a territory';
@@ -48,12 +49,11 @@ function unavailable(res: Response, error: unknown) {
  * (null until confirmed). Party is registration, not vote choice; early ballots are not results.
  * Credit civicAPI wherever these are shown.
  */
-router.get('/', async (_req, res) => {
+// Short, so browsers polling every minute see a change soon after this server does.
+router.get('/', cache('short'), async (_req, res) => {
   if (disabled(res)) return;
   try {
     const data = await earlyVoteTracker().national();
-    // Short, so browsers polling every minute see a change soon after this server does.
-    res.set('Cache-Control', 'public, max-age=30');
     res.json({ data });
   } catch (error) {
     unavailable(res, error);
@@ -65,7 +65,7 @@ router.get('/', async (_req, res) => {
  * One state's numbers and its counties for each category civicAPI lists it under. A state civicAPI does not
  * list returns 200 with no categories, never zeros.
  */
-router.get('/:state', async (req, res) => {
+router.get('/:state', cache('short'), async (req, res) => {
   if (disabled(res)) return;
   const parsed = earlyVoteStateParams.safeParse(req.params);
   if (!parsed.success) {
@@ -74,7 +74,6 @@ router.get('/:state', async (req, res) => {
   }
   try {
     const data = await earlyVoteTracker().state(parsed.data.state);
-    res.set('Cache-Control', 'public, max-age=30');
     res.json({ data });
   } catch (error) {
     unavailable(res, error);

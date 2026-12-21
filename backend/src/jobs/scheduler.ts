@@ -27,6 +27,8 @@ import {
   releaseSyncLease,
   SyncAlreadyRunningError,
 } from '../services/sync-lock.service.js';
+import { readMonitoringConfig } from '../services/monitoring/config.js';
+import { scheduleStaleDataCheck } from '../services/monitoring/stale-data.js';
 
 // Configuration for scheduled syncs
 const SYNC_CONFIG = {
@@ -300,6 +302,9 @@ export async function runScheduledSync(): Promise<void> {
  * Initialize and start the scheduler
  */
 export function initializeScheduler(): void {
+  // Stale-data and database-size alerts (specs/014-monitoring): every 30 minutes, and 5 minutes after boot.
+  scheduleStaleDataCheck(prisma, readMonitoringConfig().staleData);
+
   // Validate cron expression
   const cronExpression = '0 2 * * 0,2,4'; // Every Sunday, Tuesday, Thursday at 2:00 AM
 
@@ -453,6 +458,27 @@ export function initializeScheduler(): void {
     cron.schedule('10 11 * * *', () => runSettlements('scheduled'), { timezone: 'America/New_York' });
     setTimeout(() => void runSettlements('after boot'), 6 * 60_000).unref();
     console.log('🏁 Kalshi settlements: daily at 11:10 AM ET, and 6 minutes after boot\n');
+  }
+
+  // Daily signal archive (F-50): the day's Kalshi prices and poll averages in signal_archive. Hourly from 12:05 PM to
+  // 11:05 PM New York time; each run adds only what the day is missing, so a feed that was down at noon is filled in
+  // later. After a deploy past noon, one run 8 minutes after boot, once the feed has connected.
+  if (env.SIGNAL_ARCHIVE_ENABLED) {
+    const runArchive = async (why: string) => {
+      try {
+        const { archiveLine, runDailySignalArchive } = await import('../services/signal-archive/run-signal-archive.js');
+        console.log(archiveLine(why, await runDailySignalArchive()));
+      } catch (error) {
+        console.error(`❌ Signal archive (${why}) failed:`, error instanceof Error ? error.message : error);
+      }
+    };
+    cron.schedule('5 12-23 * * *', () => runArchive('scheduled'), { timezone: 'America/New_York' });
+    setTimeout(() => {
+      void import('../services/signal-archive/archive.js').then(({ newYorkHour }) => {
+        if (newYorkHour(new Date()) >= 12) void runArchive('after boot');
+      });
+    }, 8 * 60_000).unref();
+    console.log('🗄️  Signal archive: hourly from 12:05 to 11:05 PM ET, and 8 minutes after boot when past noon ET\n');
   }
 
   // General election ballot from civicAPI: every 6 hours, and once shortly after boot so a

@@ -81,7 +81,6 @@ export default defineConfig({
         EIA_API_KEY: '',
         CENSUS_API_KEY: '',
         GEOCODIO_API_KEY: '',
-        GEMINI_API_KEY: '',
         ANTHROPIC_API_KEY: '',
         KALSHI_REST_URL: `${unreachable}/trade-api/v2`,
         CIVICAPI_BASE_URL: `${unreachable}/api/v2`,

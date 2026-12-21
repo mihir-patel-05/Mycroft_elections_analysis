@@ -30,9 +30,11 @@ async function fetchAPI<T>(
   options?: RequestInit
 ): Promise<T> {
   const url = `${API_BASE_URL}${API_PREFIX}${endpoint}`;
+  // Logs name the path only: a query string can hold a visitor's address or search (specs/014-monitoring).
+  const path = `${API_PREFIX}${endpoint}`.split(/[?#]/)[0];
 
   try {
-    console.log(`[API] Fetching: ${url}`);
+    console.log(`[API] Fetching: ${path}`);
 
     const response = await fetch(url, {
       ...options,
@@ -48,22 +50,22 @@ async function fetchAPI<T>(
         error: `HTTP ${response.status}: ${response.statusText}`,
       }));
 
-      console.error(`[API Error] ${url}:`, errorData);
+      console.error(`[API Error] ${path}:`, errorData);
       throw new Error(errorData.error || errorData.message || 'API request failed');
     }
 
     const data = await response.json();
-    console.log(`[API Success] ${url}:`, data);
+    console.log(`[API Success] ${path}:`, data);
 
     return data as T;
   } catch (error) {
     // Network errors or other fetch failures
     if (error instanceof Error) {
-      console.error(`[API Network Error] ${url}:`, error.message);
+      console.error(`[API Network Error] ${path}:`, error.message);
       throw error;
     }
 
-    console.error(`[API Unknown Error] ${url}:`, error);
+    console.error(`[API Unknown Error] ${path}:`, error);
     throw new Error('An unexpected error occurred');
   }
 }
@@ -347,75 +349,6 @@ export interface DeadlinesResponse {
  */
 export async function getDeadlines(): Promise<DeadlinesResponse> {
   return fetchAPI<DeadlinesResponse>('/deadlines');
-}
-
-// ============================================================================
-// CHAT API
-// ============================================================================
-
-/**
- * Chat message interface for AI chat feature
- */
-export interface ChatMessage {
-  role: 'user' | 'assistant';
-  content: string;
-  timestamp: string;
-}
-
-/**
- * Request body for sending chat messages
- */
-export interface SendChatMessageRequest {
-  message: string;
-  sessionId: string;
-}
-
-/**
- * Response from chat API
- */
-export interface ChatResponse {
-  message: string;
-  timestamp: string;
-  sessionId: string;
-}
-
-/**
- * Send a chat message and get AI response
- * @param request - Message and session ID
- * @returns Promise<ChatResponse> - AI response with timestamp
- * @example
- * ```ts
- * const response = await sendChatMessage({
- *   message: "What are the Senate races in California?",
- *   sessionId: "session-123"
- * });
- * ```
- */
-export async function sendChatMessage(
-  request: SendChatMessageRequest
-): Promise<ChatResponse> {
-  return fetchAPI<ChatResponse>('/chat', {
-    method: 'POST',
-    body: JSON.stringify(request),
-  });
-}
-
-/**
- * Clear chat conversation history
- * @param sessionId - Session ID to clear
- * @returns Promise<{message: string, sessionId: string}>
- * @example
- * ```ts
- * await clearChatHistory("session-123");
- * ```
- */
-export async function clearChatHistory(sessionId: string): Promise<{
-  message: string;
-  sessionId: string;
-}> {
-  return fetchAPI(`/chat/${sessionId}`, {
-    method: 'DELETE',
-  });
 }
 
 // Export API base URL for reference

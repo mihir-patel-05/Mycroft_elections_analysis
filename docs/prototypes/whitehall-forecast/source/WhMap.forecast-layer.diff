@@ -1,0 +1,6 @@
+758a759
+>       else if (ex.scale === 'lean') { /* the forecast layer supplies its own lines */ }
+1047a1049,1051
+>       } else if (ex.scale === 'lean') {
+>         sw('Safe Democratic (95%+)', 'var(--d3)'); sw('Likely (75 to 95%)', 'var(--d2)'); sw('Lean (60 to 75%)', 'var(--d1)'); sw('Toss-up (under 60%)', 'var(--zero)');
+>         sw('Lean', 'var(--r1)'); sw('Likely', 'var(--r2)'); sw('Safe Republican', 'var(--r3)');

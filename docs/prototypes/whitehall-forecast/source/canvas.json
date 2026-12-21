@@ -1,0 +1,279 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-21T16:30:00Z"
+ },
+ "title": "Mycroft Whitehall 2028 forecast prototype",
+ "launch": {
+  "view": "canvas",
+  "page": "proto"
+ },
+ "pages": [
+  {
+   "id": "proto",
+   "name": "Prototype"
+  },
+  {
+   "id": "screens",
+   "name": "Forecast screens"
+  },
+  {
+   "id": "rec",
+   "name": "2026 record (existing)"
+  }
+ ],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1360,
+   "h": 2960,
+   "title": "Whitehall with the 2028 forecast \u00b7 playable (light)",
+   "page": "proto",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "DarkForecast.dc.html": {
+   "x": 1440,
+   "y": 0,
+   "w": 1360,
+   "h": 2960,
+   "title": "Forecast \u00b7 dark",
+   "page": "proto",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "PhoneForecast.dc.html": {
+   "x": 2880,
+   "y": 0,
+   "w": 390,
+   "h": 4460,
+   "title": "Phone \u00b7 Forecast",
+   "page": "proto",
+   "is_interactive": true
+  },
+  "PhoneScenarios.dc.html": {
+   "x": 3350,
+   "y": 0,
+   "w": 390,
+   "h": 3620,
+   "title": "Phone \u00b7 Scenarios",
+   "page": "proto",
+   "is_interactive": true
+  },
+  "Forecast.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1360,
+   "h": 2840,
+   "title": "1 \u00b7 Forecast (F-83, F-87, F-90)",
+   "page": "screens",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Scenarios.dc.html": {
+   "x": 1440,
+   "y": 0,
+   "w": 1360,
+   "h": 1700,
+   "title": "2 \u00b7 Scenarios (F-85, F-91, F-92)",
+   "page": "screens",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Paths.dc.html": {
+   "x": 2880,
+   "y": 0,
+   "w": 1360,
+   "h": 1370,
+   "title": "3 \u00b7 Paths to 270 (F-86)",
+   "page": "screens",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Signals.dc.html": {
+   "x": 4320,
+   "y": 0,
+   "w": 1360,
+   "h": 1350,
+   "title": "4 \u00b7 Signal board (F-88)",
+   "page": "screens",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Track.dc.html": {
+   "x": 0,
+   "y": 3000,
+   "w": 1360,
+   "h": 2230,
+   "title": "5 \u00b7 Track record (F-89, F-93)",
+   "page": "screens",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Hub.dc.html": {
+   "x": 1440,
+   "y": 3000,
+   "w": 1360,
+   "h": 1560,
+   "title": "6 \u00b7 2028 hub (F-94, F-82, F-96)",
+   "page": "screens",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Primaries.dc.html": {
+   "x": 2880,
+   "y": 3000,
+   "w": 1360,
+   "h": 1220,
+   "title": "7 \u00b7 Primaries and delegate math (F-95)",
+   "page": "screens",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Night.dc.html": {
+   "x": 4320,
+   "y": 3000,
+   "w": 1360,
+   "h": 1660,
+   "title": "8 \u00b7 Election night (F-97, F-98, #177)",
+   "page": "screens",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Home.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1360,
+   "h": 2900,
+   "title": "2026 \u00b7 The result (unchanged)",
+   "page": "rec",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Replay.dc.html": {
+   "x": 1440,
+   "y": 0,
+   "w": 1360,
+   "h": 2900,
+   "title": "2026 \u00b7 Election night replay (unchanged)",
+   "page": "rec",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Swing.dc.html": {
+   "x": 2880,
+   "y": 0,
+   "w": 1360,
+   "h": 2980,
+   "title": "2026 \u00b7 Compare elections (unchanged)",
+   "page": "rec",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Place.dc.html": {
+   "x": 4320,
+   "y": 0,
+   "w": 1360,
+   "h": 3500,
+   "title": "2026 \u00b7 Place profile (unchanged)",
+   "page": "rec",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Scorecard.dc.html": {
+   "x": 0,
+   "y": 5100,
+   "w": 1360,
+   "h": 2700,
+   "title": "2026 \u00b7 Signal scorecard (unchanged)",
+   "page": "rec",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Race.dc.html": {
+   "x": 1440,
+   "y": 5100,
+   "w": 1360,
+   "h": 3300,
+   "title": "2026 \u00b7 Race page (unchanged)",
+   "page": "rec",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Specials.dc.html": {
+   "x": 2880,
+   "y": 5100,
+   "w": 1360,
+   "h": 2100,
+   "title": "2026 \u00b7 Special elections (unchanged)",
+   "page": "rec",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Data.dc.html": {
+   "x": 4320,
+   "y": 5100,
+   "w": 1360,
+   "h": 4900,
+   "title": "2026 \u00b7 Data (unchanged)",
+   "page": "rec",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Timeline.dc.html": {
+   "x": 5760,
+   "y": 0,
+   "w": 900,
+   "h": 760,
+   "title": "Part \u00b7 single-race night timeline",
+   "page": "rec"
+  },
+  "SourceLine.dc.html": {
+   "x": 5760,
+   "y": 880,
+   "w": 900,
+   "h": 620,
+   "title": "Part \u00b7 source line with report form",
+   "page": "rec",
+   "is_interactive": true
+  },
+  "WhMap.dc.html": {
+   "x": 5760,
+   "y": 1620,
+   "w": 900,
+   "h": 720,
+   "title": "Part \u00b7 map, now with a Forecast layer",
+   "page": "rec",
+   "is_interactive": true
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "DarkForecast.dc.html",
+  "PhoneForecast.dc.html",
+  "PhoneScenarios.dc.html",
+  "Forecast.dc.html",
+  "Scenarios.dc.html",
+  "Paths.dc.html",
+  "Signals.dc.html",
+  "Track.dc.html",
+  "Hub.dc.html",
+  "Primaries.dc.html",
+  "Night.dc.html",
+  "Home.dc.html",
+  "Replay.dc.html",
+  "Swing.dc.html",
+  "Place.dc.html",
+  "Scorecard.dc.html",
+  "Race.dc.html",
+  "Specials.dc.html",
+  "Data.dc.html",
+  "Timeline.dc.html",
+  "SourceLine.dc.html",
+  "WhMap.dc.html"
+ ],
+ "notes": {},
+ "designSystems": []
+}

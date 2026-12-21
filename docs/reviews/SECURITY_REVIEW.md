@@ -236,6 +236,8 @@ const model = env.GEMINI_API_KEY ? new GoogleGenerativeAI(env.GEMINI_API_KEY).ge
 
 **How to verify.** Send "write me a poem about cats" and confirm a refusal; exhaust the daily budget in staging and confirm 503.
 
+**Status (Dec 21).** Fixed by removing the chat, on branch `phase0/remove-gemini-chat` (`Phase_dev.md` task 0.7). `/api/chat` is no longer mounted; the chat controller, its router and rate limiter, the `@google/generative-ai` dependency, `GEMINI_API_KEY`, the floating chat button (`CODE/src/components/chat/`) and its API client are gone. The chat kept its history in memory, so there are no tables to drop. Once deployed, `POST /api/chat` should return 404, and any `GEMINI_API_KEY` left on a Railway service can be deleted. The planned Claude chat (`PLAN.md` section 4.12) will need its own review.
+
 ### M5. Researcher login has no dedicated rate limit or lockout
 
 **Description.** `POST /api/auth/researcher/login` runs `bcrypt.compare` (cost 10, roughly 100 ms of CPU) for every request with a known email, and is covered only by the general 600-requests-per-15-minutes limiter. The admin login, by contrast, has a 10-attempt limiter. There is no account lockout and no JWT revocation (7-day tokens; `isActive` is checked on each request, which is the only kill switch).
@@ -272,6 +274,10 @@ Backend totals after the 29 October merge: 12 vulnerabilities (10 high, 2 modera
 **How to verify.** `npm audit --omit=dev` returns zero high or critical in each workspace; the security-audit workflow is green.
 
 **Status (Nov 2).** Fixed except `react-router`. `npm audit --audit-level=high` passes in all three workspaces. `backend` and `admin-dashboard` have no vulnerabilities; `body-parser` and `qs` came from `npm audit fix`, `zod` is on 4.x, `csv-parse` on 7.x, and npm overrides pin `deepmerge-ts` 8 under the Prisma 6 CLI and `basic-ftp` 6 under `apify-client`. In `CODE`, `maplibre-gl` is on 6.x, `d3-color` is overridden to 3.1, and the unused `zod` was removed. What remains in `CODE` is moderate: `react-router` (deferred until after the election; v7 changes how relative links resolve under `/war-room/*`) and `minimatch` in the eslint toolchain, which has no upstream fix.
+
+**Status (Dec 17).** The weekly audit on `main` failed from Dec 7 on new advisories (`effect` under the Prisma 6 CLI, `ws`, `cross-spawn`, `vite`, `minimatch`, `semver`, `react-router`). All fixed on `claude/mycroft-security-fixes`: `effect` is overridden to 3.22.6 under `@prisma/config` (Prisma stays on 6.19.3), the rest came from `npm audit fix`, and `CODE` moved to `react-router-dom` 7.18.8. The site has no relative links or `navigate` targets that resolve differently under the `/war-room/*` splat in v7 (checked by grep: every link target is absolute, and the one search-only `navigate` keeps the current path in both versions). `npm audit` reports 0 vulnerabilities in `backend`, `CODE`, `admin-dashboard` and `e2e`.
+
+**Status (Dec 21).** Phase 2 (the Whitehall shell and the `/war-room/...` redirects) merged into the branch. One change was needed for react-router 7: the scorecard tests imported `StaticRouter` from `react-router-dom/server`, which v7 no longer has; it now comes from `react-router-dom`. Every Phase 2 link target is absolute, and the Playwright smoke tests confirm each old `/war-room/...` address still opens its Whitehall screen with the query string and hash kept. `npm audit` still reports 0 vulnerabilities in all four packages.
 
 ### M7. Per-IP limit sized for one person throttles shared networks; proxy-hop assumption unverified
 
@@ -557,7 +563,7 @@ if (top.length > 1 && poll.stateHint) { ... }   // hint consulted only on a tie
 - [ ] **M1** Collapse the admin sync path onto `triggerManualSync()`
 - [ ] **M10** Fix the deadline cut-off so today's deadline shows all day
 - [ ] **M5** Rate-limit the researcher login and shorten or revoke JWTs
-- [ ] **M4** Add a system prompt, daily budget and session gate to chat (or switch it off until grounded), and update the model id
+- [x] **M4** Add a system prompt, daily budget and session gate to chat (or switch it off until grounded), and update the model id. *Chat removed instead (Dec 21, branch `phase0/remove-gemini-chat`).*
 - [ ] **M6** `npm audit fix`; schedule the breaking upgrades (`maplibre-gl`, `zod`, `csv-parse`, `react-router`); allow-list GovTrack CSV headers meanwhile
 - [ ] **M8** Replace hard deletes in primary pruning with a flag before enabling `NOMINEES_ONLY`
 - [ ] **M9** Add Redis for rate-limit, Geocodio counter, market cache and Kalshi fan-out; pin `api` to one replica until then

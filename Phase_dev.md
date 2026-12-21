@@ -1,6 +1,6 @@
 # Mycroft development phases (Option B, Whitehall first)
 
-Written Dec 3, 2026. Updated Dec 19, 2026: the War Room dashboard merges into Whitehall (section 4.4). **Updated Dec 20, 2026: for about two months Mycroft is mainly for one user, so Phase 1 is now a cheap version (section 6) and the public release moves from Jan 15 to Feb 26, 2027. Phase 2 goes first and ends on Wednesday, Dec 23, with a working Whitehall to test (section 7).** **Updated Dec 21, 2026: Phase 2 was merged and deployed on Dec 20 (sections 3 and 7.5).** This file breaks the build of Mycroft into phases using the accepted tech stack, **Option B: TypeScript product, Python models** (`docs/plans/mycroft-tech-stack-options.md`).
+Written Dec 3, 2026. Updated Dec 19, 2026: the War Room dashboard merges into Whitehall (section 4.4). **Updated Dec 20, 2026: for about two months Mycroft is mainly for one user, so Phase 1 is now a cheap version (section 6) and the public release moves from Jan 15 to Feb 26, 2027. Phase 2 goes first and ends on Wednesday, Dec 23, with a working Whitehall to test (section 7).** **Updated Dec 21, 2026: Phase 2 was merged and deployed on Dec 20 (sections 3 and 7.5). Forecasting 2028 is now part of Whitehall; its stages are Phase 2C, in `Phase_2C.md` (section 10.1).** This file breaks the build of Mycroft into phases using the accepted tech stack, **Option B: TypeScript product, Python models** (`docs/plans/mycroft-tech-stack-options.md`).
 
 **How this file fits with the others**
 
@@ -26,6 +26,7 @@ The dates were reset on Dec 20, 2026 and match PLAN.md §0.4 and §0.5. Dates ma
 8. [Phase 3: Whitehall's public release](#8-phase-3-whitehalls-public-release)
 9. [Phase 4: The Python model layer](#9-phase-4-the-python-model-layer)
 10. [Phase 5: Whitehall after the release](#10-phase-5-whitehall-after-the-release)
+    - [Phase 2C: the 2028 forecast](#101-phase-2c-the-2028-forecast-beside-phase-5)
 11. [Phase 6: The Mycroft suite](#11-phase-6-the-mycroft-suite)
 12. [What blocks what](#12-what-blocks-what)
 13. [Rough monthly cost by phase](#13-rough-monthly-cost-by-phase)
@@ -60,6 +61,7 @@ The dates were reset on Dec 20, 2026 and match PLAN.md §0.4 and §0.5. Dates ma
 | **3** | Whitehall's public release | Feb 8 to Feb 26, 2027 *(proposed)* | Ship Whitehall to the public | The service split with Redis, so `api` can run 2 copies; nightly CSV and Parquet exports; Cloudflare in front of the domain | F-15, F-03, F-07, F-05, F-09 |
 | **4** | The Python model layer | Mar 1 to Apr 9, 2027 *(proposed)* | Add Python for statistics and ship the first model | The `models/` folder, `model_runs`, the TypeScript–Python contract | F-60, F-14 |
 | **5** | Whitehall after the release | Mid-April to July 2027 *(proposed)* | Work through Whitehall's backlog | Share images, PostGIS shapes, PMTiles, more Python models | #198, #177, #162, #179, the 2028 map, finishing the War Room merge, and more |
+| **2C** | The 2028 forecast | Mid-April 2027 to November 2028, in stages *(proposed)*; beside Phase 5 | Forecast 2028 in the open, and be scored before it | More Python models on Phase 4's layer. No new tools | F-80 to F-98 (`Phase_2C.md`, section 10.1) |
 | **6** | The Mycroft suite | After Whitehall ships (no date yet) | Turn Whitehall's platform into a suite | Better Auth, API keys, OpenAPI, the Astro hub, the MCP server, DuckDB ask the data | F-01, F-02, F-06, then the other apps |
 
 **How these numbers match PLAN.md §0.5.** PLAN.md numbers only the tech stack work. Here, Phase 0 and Phase 1 match PLAN.md's Phases 0 and 1, and PLAN.md's "Before the public release" row is part of Phase 3 here. PLAN.md's Phase 2 (Python) is **Phase 4 here**. PLAN.md's "Later, for Whitehall" is Phase 5, and "Deferred with the suite" is Phase 6. Phases 2 and 3 here are the feature rows of PLAN.md §0.4.
@@ -133,7 +135,7 @@ gantt
 - **CI passed may not be required yet.** It has to be made a required check in the branch protection rule on GitHub. This still wasn't checked on Dec 21.
 - **No monitoring (F-04):** no error tracking, analytics or uptime check.
 - **Security fixes are waiting to merge:** pull request #210 patches dependency advisories. Its branch, `claude/mycroft-security-fixes` (Dec 17), still isn't in `Mycroft_post_election_branch` on Dec 21.
-- **Security findings M4 and M5 are open.** M4: the anonymous Gemini chat is an open LLM proxy. Mycroft's `api` has no Gemini key, so the chat is off there, but the code remains. M5: the researcher login has no lockout.
+- **Security finding M5 is open:** the researcher login has no lockout. M4 (the anonymous Gemini chat, an open LLM proxy) is fixed: the chat was removed on Dec 21 (branch `phase0/remove-gemini-chat`, task 0.7).
 - **The legacy project still runs,** and still holds data Mycroft doesn't have (section 6.4). A `legacy-archive` Postgres service (Postgres 18, 5 GB volume) was added to the Mycroft project on Dec 20. What it holds isn't written down yet.
 
 **Today's architecture.** Everything on the server runs inside one Node process: the API, ten scheduled jobs, the Kalshi socket, the live price stream and the results ingestor. This is security findings H2 and M9, and it's why `api` can't run a second copy.
@@ -256,7 +258,7 @@ From PLAN.md §0.4:
 | 0.4 | **F-20: store every Kalshi price change** (#178, storage only) | A new `market_ticks` table, written by the existing Kalshi socket in `api`. No screens yet. First widen the list of markets the feed follows to 2027 specials and 2028, or the table stays empty | Dec 29 |
 | 0.5 | **F-50: daily signal archive** (#175, capture only) | A new `signal_archive` table, one row per race, signal and day. Start with signals we already store (Kalshi prices, poll averages). Add each ratings source once its terms are checked | Dec 29 |
 | 0.6 | **F-04: monitoring** (#193) | Sentry in `api` and `web` with release tags; cookieless analytics (Umami or Plausible) with query strings dropped; an uptime check on the site and `/api/health/ready`; a stale-data alert when ticks or the archive stop arriving. Free tiers are enough for one user | Jan 1 |
-| 0.7 | Decide on the Gemini chat (M4) | Recommended: remove it. Whitehall doesn't use it, and it's an open LLM proxy. It's off on Mycroft today because no Gemini key is set | Jan 1 |
+| 0.7 | ~~Decide on the Gemini chat (M4)~~ | **Removed Dec 21** (branch `phase0/remove-gemini-chat`): the `/api/chat` endpoint, its controller, `GEMINI_API_KEY`, the `@google/generative-ai` package and the chat button. Delete `GEMINI_API_KEY` from Railway if it's set | Done |
 
 ### 5.2 Design tip: make the new tables ready for TimescaleDB
 
@@ -340,16 +342,26 @@ The legacy project, `attractive-victory`, costs about $6 a month and repeats the
 
 ### 6.4a Step 1.4: Google sign-in (Jan 4 to 15)
 
-Decided Dec 20 (PLAN.md §0.2): visitors sign in with Google before Whitehall opens, instead of going straight to it. Only the plan is written; no work starts before Phase 1.
+Decided Dec 20 (PLAN.md §0.2): visitors sign in with Google before Whitehall opens, instead of going straight to it. **Built Dec 21 and switched off** (`specs/015-google-sign-in/`): it does nothing until the owner creates the OAuth client and sets `ACCOUNTS_ENABLED` and `GOOGLE_CLIENT_ID` on `api`, and `VITE_FEATURE_ACCOUNTS` and `VITE_GOOGLE_CLIENT_ID` on `web` (the spec's `plan.md`, "Owner steps").
 
 - **The flow** is PLAN.md section 4.12's: Google's "Sign in with Google" button, the ID token checked on the server (audience, issuer, `email_verified`), the user found or created by Google's `sub`, and our own session token back. We store only `sub`, email and name: no passwords, no profile photo, no Google tokens.
 - **Also:** sign-out, a session that ends after a set time, and a signed-out visitor sent to the sign-in page and then back to the address they asked for.
-- **Its own spec,** `specs/NNN-google-sign-in/`, through Spec Kit as usual. To decide there:
-  - which pages stay open without signing in: the trust pages, `/data` and the exports, shared links, and the public API itself
-  - how long a session lasts
-  - whether the researcher and admin logins stay separate (section 4.12 says yes)
-- **Owner steps:** create the Google OAuth client and set `GOOGLE_CLIENT_ID` on `api` and `web`.
+- **Its own spec,** `specs/015-google-sign-in/`. It proposes, for the owner to confirm:
+  - open without signing in: the sign-in page, the trust pages and `/data` once they exist, the researcher pages, the health checks and the whole public API. Only the web app is gated
+  - sessions last 30 days from sign-in
+  - the researcher and admin logins stay separate (section 4.12 says yes)
+  - the session is an `HttpOnly` cookie (partitioned while `web` and `api` are on different `*.up.railway.app` hosts), not a token in web storage
+- **Owner steps:** create the Google OAuth client and set the four variables (the spec's `plan.md`).
 - **Not in it:** API keys and accounts shared across Mycroft's apps (F-01's other parts), which stay deferred with the suite.
+
+### 6.4b Phase 1B: national polls from VoteHub (Jan 4 to 15, proposed)
+
+Proposed Dec 21; only the plan is written. The full plan is `docs/plans/phase-1b-national-polls.md`.
+
+- **What it adds:** the national polls VoteHub publishes (presidential approval, favorability, the generic ballot and the 2028 primaries) stored by the existing poll sync, fed into the daily signal archive (F-50), with approval and favorability shown on Whitehall's home page.
+- **What it costs:** no new service. It uses the `polling` database and the one `api` process.
+- **Not in it:** governor polls and a 2028 primary screen (#172).
+- **Before work starts:** a feature ID in PLAN.md §0.4 and its own spec through Spec Kit.
 
 ### 6.5 Architecture at the end of Phase 1
 
@@ -771,6 +783,23 @@ sequenceDiagram
 
 **Not before Phase 6:** anything that needs accounts or the public API, because they're part of the suite.
 
+### 10.1 Phase 2C: the 2028 forecast, beside Phase 5
+
+Decided Dec 21 (PLAN.md §0.2): Whitehall forecasts 2028 as well as analysing 2026. The features, rules and stages are in `Phase_2C.md`; this section only places them among the phases. The stage dates are proposed.
+
+| Stage | When *(proposed)* | Goal | Needs first |
+|---|---|---|---|
+| 2C.0 Capture | Now to January | Keep the inputs that can't be backfilled | F-20, F-50, Phase 1B (Phases 0 and 1) |
+| 2C.1 Foundations | Mid-April to June 2027 | A fundamentals-only forecast, backtests, the 2028 hub | Phase 4: `models/`, `model_runs` and F-60's simulation engine |
+| 2C.2 First public forecast | July to September 2027 | The presidential forecast, public and frozen daily | The polling design (F-80) |
+| 2C.3 Get scored | October to December 2027 | A live record on the November 2027 elections; scenario tools | F-12's scorecard, the F-50 archive |
+| 2C.4 The full cycle | January to August 2028 | Senate and House, the primaries | #162, for House districts on new lines |
+| 2C.5 Election night | By September 2028 | The live estimate and "when will we know" | #177 |
+
+- **Same stack.** Models are Python in `models/` and write only `model_*` tables; every screen is TypeScript. No new service beyond one cron job per model.
+- **It shares months with this phase.** Stage 2C.1 and the table above both fall in mid-April to June 2027. Until one order is set, the items on the forecast's path go first: #162, #148 and #161, and #177.
+- **Done when** each stage's goal is met and its runs are frozen in the archive. 2C doesn't end before November 2028.
+
 **Finish the War Room merge, then rename the code** *(proposed)*. Early in Phase 5, once the release is stable:
 
 1. Redraw the War Room screens that moved over as they were (section 4.4) in Whitehall's look.
@@ -896,7 +925,7 @@ Recommended answers are in **bold**.
 | 2 | ~~Add a `staging` environment?~~ | Done | The service split, QA | **Decided Dec 20: only when a risky change needs it, then delete it** |
 | 3 | Which markets F-20 follows, now that all the 2026 ones have settled | Dec 28 | F-20 | **The 2027 specials and 2028 control and presidential markets Kalshi has open** |
 | 4 | Which ratings and models go into the archive (F-50)? | Dec 28 | F-50, F-12 | **Start with the prices and poll averages we store; add each rating source after its terms are checked** |
-| 5 | Remove the anonymous Gemini chat (M4)? | Jan 1 (Feb 19 at the latest) | #197 | **Remove it** |
+| 5 | ~~Remove the anonymous Gemini chat (M4)?~~ | Done | #197 | **Removed Dec 21** (task 0.7) |
 | 6 | Delete the legacy project, a week after stopping it | Jan 22 | Saving about $6 a month | **Yes, after the copies in section 6.4 are checked** |
 | 7 | The scorecard's cut-off time | Dec 22 | F-12 | The prototype uses **6:00 PM ET on Nov 3**; confirm it |
 | 8 | The domain | Jan 29 | Cloudflare, F-09 | Choose early: DNS, SSL and Cloudflare need a few days of slack |

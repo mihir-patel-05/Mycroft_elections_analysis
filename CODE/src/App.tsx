@@ -22,6 +22,9 @@ import { newFrontendEnabled, newsEnabled, simulatorEnabled, warRoomEnabled } fro
 import { MONITOR_PATH } from "./features/whitehall/shell/paths";
 import { warRoomRedirect } from "./features/whitehall/shell/redirects";
 import { WHITEHALL_ROUTES } from "./features/whitehall/shell/routes";
+import { signInRequired } from "./features/accounts/flags";
+import { LOGIN_PATH } from "./features/accounts/paths";
+import { SignInGate } from "./features/accounts/SignInGate";
 
 const ElectionDashboard = lazy(() => import("./pages/ElectionDashboard"));
 const ElectionSimulator = lazy(() => import("./pages/ElectionSimulator"));
@@ -29,6 +32,8 @@ const MidtermSimulator = lazy(() => import("./pages/MidtermSimulator"));
 const News = lazy(() => import("./pages/News"));
 // Only rendered with its flag on; until then its chunk is never requested.
 const Whitehall = lazy(() => import("./pages/Whitehall"));
+// Only routed when sign-in is switched on (specs/015-google-sign-in).
+const LoginPage = lazy(() => import("./features/accounts/LoginPage"));
 
 const queryClient = new QueryClient();
 
@@ -70,6 +75,7 @@ const App = () => (
       <Sonner />
       <BrowserRouter>
         <ErrorBoundary>
+          <SignInGate>
           <Routes>
             {warRoomEnabled ? whitehallRoutes : newFrontendEnabled ? (
               <>
@@ -114,6 +120,12 @@ const App = () => (
                 <Route path="/election-dashboard" element={dashboard} />
               </>
             )}
+            {signInRequired && (
+              <Route
+                path={LOGIN_PATH}
+                element={<Suspense fallback={<main className="min-h-screen bg-background p-8 text-foreground">Loading…</main>}><LoginPage /></Suspense>}
+              />
+            )}
             <Route path="/elections" element={<Elections />} />
             <Route path="/elections/:state" element={<Elections />} />
             <Route path="/elections/:state/:electionId" element={<RaceDetail />} />
@@ -149,6 +161,7 @@ const App = () => (
             {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             <Route path="*" element={<NotFound />} />
           </Routes>
+          </SignInGate>
         </ErrorBoundary>
       </BrowserRouter>
     </TooltipProvider>
