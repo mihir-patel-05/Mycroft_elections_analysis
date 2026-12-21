@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Scenario studio for 2028</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="whitehall.css">
+<script src="fc.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&amp;family=JetBrains+Mono:wght@400..700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="wh" style="padding: {{pad}}">
+
+  <div style="padding-top: 14px; display: flex; flex-direction: column; gap: 10px">
+    <p class="eyebrow">Scenario studio · 2028 president · F-85, F-91, F-92</p>
+    <h1 class="h1">What if?</h1>
+    <p class="lede">Decide a state, shift the country, or assume the polls miss. The answer comes from the same 4,000 simulations as the forecast: we keep the ones that match your scenario and count again. No account needed; the scenario lives in the link.</p>
+  </div>
+
+  <div class="split" style="margin-top: 14px">
+    <div class="main">
+      <section class="sec" style="margin-top: 0 !important">
+        <div class="sec-h">
+          <h2 class="h2">1 · Decide a state</h2>
+          <button type="button" class="btn sm" onClick="{{reset}}">Reset everything</button>
+        </div>
+        <div class="tbl-box">
+          <table class="tbl" style="min-width: 620px">
+            <thead><tr><th>State</th><th class="r">EV</th><th class="r">Forecast</th><th>Your call</th><th class="r">In this scenario</th></tr></thead>
+            <tbody>
+              <sc-for list="{{locks}}" as="l" hint-placeholder-count="9">
+                <tr>
+                  <td style="font-weight: 700">{{l.name}}</td>
+                  <td class="r num">{{l.ev}}</td>
+                  <td class="r num">D {{l.base}}</td>
+                  <td>
+                    <div class="seg" role="group" aria-label="{{l.aria}}" style="flex-wrap: nowrap">
+                      <button type="button" class="btn sm" onClick="{{l.setD}}" aria-pressed="{{l.dP}}"><span class="pm d"></span>Dem.</button>
+                      <button type="button" class="btn sm" onClick="{{l.setOpen}}" aria-pressed="{{l.oP}}">Open</button>
+                      <button type="button" class="btn sm" onClick="{{l.setR}}" aria-pressed="{{l.rP}}"><span class="pm r"></span>Rep.</button>
+                    </div>
+                  </td>
+                  <td class="r num" style="font-weight: 700">{{l.now}}</td>
+                </tr>
+              </sc-for>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="sec">
+        <div class="sec-h"><h2 class="h2">2 · Shift the whole country</h2><span class="num" style="font-weight: 700">{{shiftLabel}}</span></div>
+        <input type="range" class="scrub" min="-6" max="6" step="0.5" value="{{shift}}" onChange="{{onShift}}" aria-label="Uniform national shift in points">
+        <div class="small num" style="display: flex; justify-content: space-between"><span>R +6</span><span>No shift</span><span>D +6</span></div>
+        <div class="row" style="margin-top: 12px; gap: 8px 12px">
+          <label class="field" style="flex: 1 1 280px">Or assume the polls miss the way they did in
+            <select value="{{preset}}" onChange="{{onPreset}}">
+              <option value="">No polling miss</option>
+              <option value="2016">2016 · about 2 points toward Republicans</option>
+              <option value="2020">2020 · about 3.5 points toward Republicans</option>
+              <option value="2022">2022 · about 1 point toward Democrats</option>
+              <option value="2024">2024 · about 2 points toward Republicans</option>
+            </select>
+          </label>
+          <p class="small" style="flex: 1 1 240px; margin: 0">A past year's miss is applied to every state by its size and direction. The real view (F-91) applies each state's own past miss. Illustrative sizes.</p>
+        </div>
+      </section>
+    </div>
+
+    <aside class="side stack" style="gap: 12px; flex-basis: 380px">
+      <div style="border: 1.5px solid var(--ink); padding: 12px">
+        <p class="eyebrow">Your scenario</p>
+        <p style="margin: 4px 0 10px; font-weight: 600; font-size: 13px">{{scenText}}</p>
+        <sc-if value="{{enough}}" hint-placeholder-val="{{true}}">
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px">
+            <div><div class="eyebrow"><span class="pm d"></span>Dem. nominee wins</div><div class="big">{{pD}}</div><div class="small num">forecast {{baseD}}</div><div class="small num">{{dD}}</div></div>
+            <div><div class="eyebrow"><span class="pm r"></span>Rep. nominee wins</div><div class="big">{{pR}}</div><div class="small num">forecast {{baseR}}</div><div class="small num">{{dR}}</div></div>
+          </div>
+          <div role="img" aria-label="{{barAria}}" style="position: relative; display: flex; height: 14px; margin-top: 12px; background: var(--zero)">
+            <span style="width: {{barD}}; background: var(--dem)"></span><span style="flex: 1"></span><span style="width: {{barR}}; background: var(--rep)"></span>
+            <span style="position: absolute; left: 50%; top: -4px; bottom: -4px; border-left: 1.5px solid var(--ink)"></span>
+          </div>
+          <dl class="kv" style="margin-top: 12px">
+            <dt>Electoral votes, Dem.</dt><dd class="num"><strong>{{evMed}}</strong> median · {{evLo}} to {{evHi}}</dd>
+            <dt>Tipping point</dt><dd>{{tipName}}</dd>
+            <dt>Simulations that match</dt><dd class="num">{{kept}} of 4,000</dd>
+            <dt>How likely is the scenario</dt><dd class="num">{{share}}</dd>
+          </dl>
+        </sc-if>
+        <sc-if value="{{tooFew}}" hint-placeholder-val="{{false}}">
+          <div class="nodata">Only <span class="num">{{kept}}</span> of 4,000 simulations match this scenario. That is too few to give a number. Loosen a call or two.</div>
+        </sc-if>
+        <p class="src" style="margin-top: 10px"><b>Model</b>whitehall-pres 0.4.2, run Feb 15, 2028, 6:00 AM ET. A conditional estimate, not a prediction.</p>
+      </div>
+
+      <div style="border: 1px solid var(--hair); padding: 10px 12px">
+        <p class="eyebrow">Link to this scenario</p>
+        <p class="formula" style="margin: 6px 0 8px; overflow-wrap: anywhere; display: block">{{url}}</p>
+        <div class="row">
+          <button type="button" class="btn sm" onClick="{{copy}}">{{copyLabel}}</button>
+          <button type="button" class="btn sm">Download image</button>
+          <button type="button" class="btn sm solid" onClick="{{save}}">Save as my forecast</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <section class="sec">
+    <div class="sec-h"><h2 class="h2">How every other state moves</h2><span class="small">States that are alike move together. Sorted by the size of the change</span></div>
+    <sc-if value="{{enough}}" hint-placeholder-val="{{true}}">
+      <div class="tbl-box">
+        <table class="tbl" style="min-width: 760px">
+          <thead><tr><th>State</th><th class="r">EV</th><th class="r">Forecast</th><th style="min-width: 220px">In this scenario</th><th class="r">Change</th><th class="r">Margin</th><th>Rating</th></tr></thead>
+          <tbody>
+            <sc-for list="{{moves}}" as="m" hint-placeholder-count="10">
+              <tr>
+                <td style="font-weight: 700">{{m.name}}</td>
+                <td class="r num">{{m.ev}}</td>
+                <td class="r num">D {{m.base}}</td>
+                <td>
+                  <div role="img" aria-label="{{m.aria}}" style="position: relative; height: 10px; background: var(--zero)"><span style="position: absolute; left: 0; top: 0; bottom: 0; width: {{m.w}}; background: var(--dem)"></span><span style="position: absolute; left: {{m.baseX}}; top: -3px; bottom: -3px; border-left: 2px solid var(--ink)"></span></div>
+                  <div class="small num" style="margin-top: 2px">D {{m.now}} · the tick is the forecast</div>
+                </td>
+                <td class="r num" style="font-weight: 700">{{m.delta}}</td>
+                <td class="r num"><span class="{{m.pm}}"></span>{{m.mean}}</td>
+                <td><span class="chip">{{m.rating}}</span></td>
+              </tr>
+            </sc-for>
+          </tbody>
+        </table>
+      </div>
+    </sc-if>
+    <sc-if value="{{tooFew}}" hint-placeholder-val="{{false}}"><div class="nodata">No table: too few simulations match.</div></sc-if>
+  </section>
+
+  <section class="sec">
+    <div class="sec-h"><h2 class="h2">My forecasts · saved in this browser</h2><span class="small">A prediction of the result, never how you plan to vote. Nothing is sent to us</span></div>
+    <div class="tbl-box">
+      <table class="tbl" style="min-width: 760px">
+        <thead><tr><th>Saved</th><th>Forecast</th><th>For</th><th>Status</th><th class="r">Your score</th><th class="r">Whitehall model</th><th class="r">Kalshi price</th></tr></thead>
+        <tbody>
+          <sc-for list="{{saved}}" as="s" hint-placeholder-count="2">
+            <tr class="{{s.cls}}">
+              <td class="num">{{s.when}}</td>
+              <td><div style="font-weight: 700">{{s.title}}</div><div class="small">{{s.detail}}</div></td>
+              <td>{{s.target}}</td>
+              <td><span class="{{s.chip}}">{{s.status}}</span></td>
+              <td class="r num" style="font-weight: 700">{{s.you}}</td>
+              <td class="r num">{{s.model}}</td>
+              <td class="r num">{{s.mkt}}</td>
+            </tr>
+          </sc-for>
+        </tbody>
+      </table>
+    </div>
+    <p class="small" style="margin: 8px 0 0">Scores are Brier scores; lower is better. A saved forecast is dated and can't be edited afterwards, only replaced by a newer one. Leaderboards wait for accounts.</p>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"onNav":{"editor":null,"tsType":"(id: string) => void"},"$preview":{"width":1360,"height":2700}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const F = window.WHF;
+    const st = this.state || {};
+    const standalone = !this.props.onNav;
+    const locks = st.locks || { PA: 'D' };
+    const shift = st.shift == null ? 0 : st.shift;
+    const preset = st.preset || '';
+    const B = F.summary('base');
+    const S = F.summary('base', { locks, shift });
+    const enough = S.n >= 150;
+    const ids = ['PA', 'MI', 'WI', 'GA', 'NC', 'AZ', 'NV', 'NH', 'MN', 'NE2'];
+    const pp = (x) => (x * 100).toFixed(1) + '%';
+    const sg = (x) => (Math.abs(x) < 0.0005 ? 'no change' : (x > 0 ? '+' : '−') + Math.abs(x * 100).toFixed(1) + ' pts');
+    const set = (id, v) => { const n = Object.assign({}, locks); if (v) n[id] = v; else delete n[id]; this.setState({ locks: n, copied: false }); };
+    const lk = Object.keys(locks);
+    const parts = lk.map((id) => 'the ' + (locks[id] === 'D' ? 'Democratic' : 'Republican') + ' nominee wins ' + B.byId[id].name);
+    if (shift) parts.push('the country shifts ' + F.mar(shift).replace('D +', '').replace('R +', '') + ' points toward ' + (shift > 0 ? 'Democrats' : 'Republicans'));
+    const url = 'whitehall.example/2028/scenario?' + (lk.length ? 'call=' + lk.map((id) => id + ':' + locks[id]).join(',') : '') + (shift ? (lk.length ? '&' : '') + 'shift=' + (shift > 0 ? 'D' : 'R') + Math.abs(shift) : '') + (!lk.length && !shift ? 'none' : '') + '&run=0254';
+    const moves = S.states.filter((x) => !locks[x.id]).map((x) => ({ x, d: x.pD - B.byId[x.id].pD })).sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).slice(0, 12);
+    const savedList = (st.saved || []).concat([
+      { when: 'Oct 28, 2027', title: 'November 2027 governors', detail: '3 races, a probability for each', target: 'Nov 2, 2027', status: 'Scored', chip: 'chip solid', you: '0.118', model: '0.131', mkt: '0.125', cls: '' },
+      { when: 'Sep 9, 2027', title: 'A special election to the House', detail: '1 race', target: 'Sep 21, 2027', status: 'Scored', chip: 'chip solid', you: '0.202', model: '0.090', mkt: '0.110', cls: '' }
+    ]);
+    const P = { 2016: -2, 2020: -3.5, 2022: 1, 2024: -2 };
+    return {
+      pad: standalone ? '0 40px 60px' : '0',
+      reset: () => this.setState({ locks: {}, shift: 0, preset: '', copied: false }),
+      locks: ids.map((id) => { const b = B.byId[id], v = locks[id] || ''; return {
+        name: b.name, ev: b.ev, base: F.pct(b.pD), aria: 'Your call for ' + b.name,
+        dP: v === 'D' ? 'true' : 'false', oP: v === '' ? 'true' : 'false', rP: v === 'R' ? 'true' : 'false',
+        setD: () => set(id, 'D'), setOpen: () => set(id, ''), setR: () => set(id, 'R'),
+        now: v ? (v === 'D' ? 'D wins' : 'R wins') : enough ? 'D ' + F.pct(S.byId[id].pD) : '—'
+      }; }),
+      shift, shiftLabel: shift === 0 ? 'No shift' : F.mar(shift) + ' everywhere', preset,
+      onShift: (e) => this.setState({ shift: +e.target.value, preset: '', copied: false }),
+      onPreset: (e) => { const k = e.target.value; this.setState({ preset: k, shift: k ? P[k] : 0, copied: false }); },
+      scenText: parts.length ? 'If ' + parts.join(', and ') + '.' : 'Nothing decided yet. This is the forecast as published.',
+      enough, tooFew: !enough,
+      pD: pp(S.pD), pR: pp(S.pR), baseD: pp(B.pD), baseR: pp(B.pR), dD: sg(S.pD - B.pD), dR: sg(S.pR - B.pR),
+      barD: (S.pD * 100).toFixed(1) + '%', barR: (S.pR * 100).toFixed(1) + '%', barAria: 'Democratic nominee ' + pp(S.pD) + ', Republican nominee ' + pp(S.pR),
+      evMed: S.evMed, evLo: S.evLo, evHi: S.evHi, tipName: S.tipState.name + ' · ' + F.pct(S.tipState.tip),
+      kept: S.n.toLocaleString('en-US'), share: shift ? 'Not given for a shift you set' : F.pct(S.share) + ' in the forecast',
+      url, copyLabel: st.copied ? 'Link copied' : 'Copy link', copy: () => this.setState({ copied: true }),
+      save: () => this.setState({ saved: [{ when: 'Feb 15, 2028', title: '2028 president, full map', detail: (parts.length ? 'If ' + parts.join('; ') : 'The published forecast') + ' · D ' + pp(S.pD), target: 'Nov 7, 2028', status: 'Waiting for the result', chip: 'chip hatch', you: '—', model: '—', mkt: '—', cls: 'sel' }].concat((st.saved || []).map((s) => Object.assign({}, s, { cls: '' }))) }),
+      moves: moves.map((m) => ({
+        name: m.x.name, ev: m.x.ev, base: F.pct(B.byId[m.x.id].pD), now: F.pct(m.x.pD), w: (m.x.pD * 100).toFixed(0) + '%', baseX: (B.byId[m.x.id].pD * 100).toFixed(0) + '%',
+        aria: 'Democratic nominee ' + F.pct(m.x.pD) + ', forecast ' + F.pct(B.byId[m.x.id].pD), delta: sg(m.d), pm: F.pm(m.x.mean), mean: F.mar(m.x.mean), rating: F.rating(m.x.pD)
+      })),
+      saved: savedList
+    };
+  }
+}
+</script>
+</body>
+</html>

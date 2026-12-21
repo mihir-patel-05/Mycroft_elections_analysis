@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Whitehall with the 2028 forecast</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="whitehall.css">
+<script src="fc.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&amp;family=JetBrains+Mono:wght@400..700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="wh" data-theme="{{theme}}" style="min-height: 900px">
+
+  <div class="band">
+    <div class="wrap">
+      <span class="t">Illustrative data</span>
+      <span>Prototype of Phase 2C. Every figure is invented. Candidates shown by party and role.</span>
+    </div>
+  </div>
+
+  <header class="wrap appbar">
+    <button type="button" class="brand" onClick="{{goHome}}" aria-label="Whitehall start screen">
+      <span class="glyph" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <span>Whitehall</span>
+      <small>Mycroft · election analysis and forecast</small>
+    </button>
+
+    <div class="search">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="7" cy="7" r="4.5"></circle><path d="m10.5 10.5 3.5 3.5"></path></svg>
+      <input type="search" value="{{q}}" onChange="{{onQ}}" placeholder="Find a state, race, county or tool" aria-label="Find a state, race, county or tool">
+      <sc-if value="{{hasResults}}" hint-placeholder-val="{{false}}">
+        <ul class="results">
+          <sc-for list="{{results}}" as="r" hint-placeholder-count="4">
+            <li><button type="button" onClick="{{r.go}}"><span style="font-weight: 600">{{r.label}}</span><span class="small">{{r.kind}}</span></button></li>
+          </sc-for>
+        </ul>
+      </sc-if>
+      <sc-if value="{{noResults}}" hint-placeholder-val="{{false}}">
+        <ul class="results"><li style="padding: 6px 8px" class="small">Nothing matches in the prototype's sample set. Try "Pennsylvania", "paths" or "replay".</li></ul>
+      </sc-if>
+    </div>
+
+    <div class="ctx">
+      <label style="display: block"><span class="k">Cycle</span>
+        <select class="sel" value="{{cycle}}" onChange="{{onCycle}}" aria-label="Election cycle" style="min-height: 26px">
+          <option value="2028">2028 general · forecast</option>
+          <option value="2026">2026 general · record</option>
+        </select>
+      </label>
+      <sc-if value="{{is28}}" hint-placeholder-val="{{true}}">
+        <div><span class="k">Forecast run</span><span class="num" style="font-weight: 600">Feb 15, 2028 06:00 ET</span></div>
+        <div><span class="k">Model</span><span class="chip num">whitehall-pres 0.4.2</span></div>
+      </sc-if>
+      <sc-if value="{{is26}}" hint-placeholder-val="{{false}}">
+        <div><span class="k">Record as of</span><span class="num" style="font-weight: 600">Nov 26, 2026 09:00 ET</span></div>
+        <div><span class="k">Status</span><span class="chip dot">212 of 470 certified</span></div>
+      </sc-if>
+      <button type="button" class="btn sm" onClick="{{toggleTheme}}" aria-pressed="{{darkPressed}}">
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="8" cy="8" r="6"></circle><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"></path></svg>
+        {{themeLabel}}
+      </button>
+    </div>
+  </header>
+
+  <nav class="nav" aria-label="Tools">
+    <div class="wrap" style="display: flex; width: 100%; padding-inline: min(20px, 3.4%)">
+      <sc-for list="{{navItems}}" as="item" hint-placeholder-count="8">
+        <button type="button" onClick="{{item.go}}" aria-current="{{item.cur}}">{{item.label}}</button>
+      </sc-for>
+    </div>
+  </nav>
+
+  <main class="wrap" style="padding-top: 4px; padding-bottom: 8px">
+    <sc-if value="{{isForecast}}" hint-placeholder-val="{{true}}">
+      <dc-import name="Forecast" on-nav="{{nav}}" hint-size="100%,1800px"></dc-import>
+    </sc-if>
+    <sc-if value="{{isScen}}" hint-placeholder-val="{{false}}">
+      <dc-import name="Scenarios" on-nav="{{nav}}" hint-size="100%,1800px"></dc-import>
+    </sc-if>
+    <sc-if value="{{isPaths}}" hint-placeholder-val="{{false}}">
+      <dc-import name="Paths" on-nav="{{nav}}" hint-size="100%,1800px"></dc-import>
+    </sc-if>
+    <sc-if value="{{isSignals}}" hint-placeholder-val="{{false}}">
+      <dc-import name="Signals" on-nav="{{nav}}" hint-size="100%,1800px"></dc-import>
+    </sc-if>
+    <sc-if value="{{isTrack}}" hint-placeholder-val="{{false}}">
+      <dc-import name="Track" on-nav="{{nav}}" hint-size="100%,1800px"></dc-import>
+    </sc-if>
+    <sc-if value="{{isHub}}" hint-placeholder-val="{{false}}">
+      <dc-import name="Hub" on-nav="{{nav}}" hint-size="100%,1800px"></dc-import>
+    </sc-if>
+    <sc-if value="{{isPrim}}" hint-placeholder-val="{{false}}">
+      <dc-import name="Primaries" on-nav="{{nav}}" hint-size="100%,1800px"></dc-import>
+    </sc-if>
+    <sc-if value="{{isNight}}" hint-placeholder-val="{{false}}">
+      <dc-import name="Night" on-nav="{{nav}}" hint-size="100%,1800px"></dc-import>
+    </sc-if>
+    <sc-if value="{{isHome}}" hint-placeholder-val="{{false}}">
+      <dc-import name="Home" on-nav="{{nav}}" hint-size="100%,1800px"></dc-import>
+    </sc-if>
+    <sc-if value="{{isReplay}}" hint-placeholder-val="{{false}}">
+      <dc-import name="Replay" on-nav="{{nav}}" hint-size="100%,1800px"></dc-import>
+    </sc-if>
+    <sc-if value="{{isSwing}}" hint-placeholder-val="{{false}}">
+      <dc-import name="Swing" on-nav="{{nav}}" hint-size="100%,1800px"></dc-import>
+    </sc-if>
+    <sc-if value="{{isPlace}}" hint-placeholder-val="{{false}}">
+      <dc-import name="Place" on-nav="{{nav}}" hint-size="100%,1800px"></dc-import>
+    </sc-if>
+    <sc-if value="{{isScore}}" hint-placeholder-val="{{false}}">
+      <dc-import name="Scorecard" on-nav="{{nav}}" hint-size="100%,1800px"></dc-import>
+    </sc-if>
+    <sc-if value="{{isRace}}" hint-placeholder-val="{{false}}">
+      <dc-import name="Race" on-nav="{{nav}}" hint-size="100%,1800px"></dc-import>
+    </sc-if>
+    <sc-if value="{{isSpecials}}" hint-placeholder-val="{{false}}">
+      <dc-import name="Specials" on-nav="{{nav}}" hint-size="100%,1800px"></dc-import>
+    </sc-if>
+    <sc-if value="{{isData}}" hint-placeholder-val="{{false}}">
+      <dc-import name="Data" on-nav="{{nav}}" hint-size="100%,1800px"></dc-import>
+    </sc-if>
+  </main>
+
+  <footer class="foot">
+    <sc-if value="{{is28}}" hint-placeholder-val="{{true}}">
+      <div class="wrap statusbar">
+        <span><span class="dotk"></span><strong>Model</strong> daily run · 4,000 simulations · <span class="num">06:00 ET</span></span>
+        <span><span class="dotk"></span><strong>Polls</strong> VoteHub · <span class="num">214 in the average</span> · <span class="num">03:20 ET</span></span>
+        <span><span class="dotk"></span><strong>Prices</strong> Kalshi, by tick · <span class="num">06:00 ET</span> · not forecasts</span>
+        <span><span class="dotk"></span><strong>Archive</strong> today's run frozen · <span class="num">run 0254</span></span>
+        <span><span class="dotk stale"></span><strong>Ratings</strong> 2 of 3 current</span>
+        <span style="margin-left: auto; display: flex; flex-wrap: wrap; gap: 4px 14px">
+          <button type="button" class="lnk" style="font-size: 11px" onClick="{{goTrack}}">How the forecast is scored</button>
+          <span>Method</span><span>Privacy</span><span>Terms</span>
+        </span>
+      </div>
+    </sc-if>
+    <sc-if value="{{is26}}" hint-placeholder-val="{{false}}">
+      <div class="wrap statusbar">
+        <span><span class="dotk"></span><strong>Results</strong> civicAPI · state offices · <span class="num">09:00 ET</span></span>
+        <span><span class="dotk"></span><strong>Calls</strong> civicAPI decision desk · <span class="num">467 of 470</span></span>
+        <span><span class="dotk"></span><strong>Prices</strong> Kalshi, hourly · <span class="num">09:00 ET</span> · not forecasts</span>
+        <span><span class="dotk"></span><strong>Certification</strong> entered by editors · <span class="num">Nov 25 18:30 ET</span></span>
+        <span><span class="dotk stale"></span><strong>Exports</strong> 8 of 9 current · <span class="num">02:10 ET</span></span>
+        <span style="margin-left: auto; display: flex; flex-wrap: wrap; gap: 4px 14px">
+          <button type="button" class="lnk" style="font-size: 11px" onClick="{{goRace}}">Report a data error</button>
+          <button type="button" class="lnk" style="font-size: 11px" onClick="{{goData}}">Sources and licences</button>
+          <span>Privacy</span><span>Terms</span>
+        </span>
+      </div>
+    </sc-if>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["forecast","scen","paths","signals","track","hub","prim","night","home","replay","swing","place","score","race","specials","data"],"default":"forecast"},"startTheme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1360,"height":3400}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const st = this.state || {};
+    const screen = st.screen || this.props.start || 'forecast';
+    const theme = st.theme || this.props.startTheme || 'light';
+    const q = st.q || '';
+    const nav = (id) => this.setState({ screen: id, q: '' });
+    const t28 = [['forecast', 'Forecast'], ['scen', 'Scenarios'], ['paths', 'Paths to 270'], ['signals', 'Signal board'], ['track', 'Track record'], ['hub', '2028 hub'], ['prim', 'Primaries'], ['night', 'Election night']];
+    const t26 = [['home', 'Overview'], ['replay', 'Night replay'], ['swing', 'Compare'], ['place', 'Places'], ['score', 'Scorecard'], ['race', 'Races'], ['specials', 'Specials'], ['data', 'Data']];
+    const is28 = t28.some((t) => t[0] === screen);
+    const items = is28 ? t28 : t26;
+    const index = [
+      ['Pennsylvania · 2028 forecast', 'Forecast', 'forecast'], ['Electoral vote distribution', 'Forecast', 'forecast'], ['Why the forecast moved', 'Forecast', 'forecast'],
+      ['What if a party wins Pennsylvania', 'Scenarios', 'scen'], ['Polls miss like a past year', 'Scenarios', 'scen'], ['My forecast, saved and scored', 'Scenarios', 'scen'],
+      ['Paths to 270', 'Paths', 'paths'], ['Must-win states', 'Paths', 'paths'],
+      ['Forecast against market prices and ratings', 'Signal board', 'signals'], ['Backtests, 2018 to 2026', 'Track record', 'track'], ['Calibration', 'Track record', 'track'],
+      ['National environment tracker', '2028 hub', 'hub'], ['2028 calendar', '2028 hub', 'hub'], ['Senate seats up in 2028', '2028 hub', 'hub'],
+      ['Delegate math', 'Primaries', 'prim'], ['When will we know', 'Election night', 'night'],
+      ['Election-night replay, Nov 3 to 12, 2026', '2026 record', 'replay'], ['Compare elections, 2018 to 2026', '2026 record', 'swing'], ['Signal scorecard, 2026', '2026 record', 'score'], ['Datasets: CSV and Parquet', '2026 record', 'data']
+    ];
+    const needle = q.trim().toLowerCase();
+    const results = needle ? index.filter((r) => (r[0] + ' ' + r[1]).toLowerCase().indexOf(needle) >= 0).slice(0, 6).map((r) => ({ label: r[0], kind: r[1], go: () => nav(r[2]) })) : [];
+    const is = (id) => screen === id;
+    return {
+      theme, themeLabel: theme === 'dark' ? 'Light' : 'Dark', darkPressed: theme === 'dark' ? 'true' : 'false',
+      toggleTheme: () => this.setState({ theme: theme === 'dark' ? 'light' : 'dark' }),
+      nav, q, onQ: (e) => this.setState({ q: e.target.value }),
+      results, hasResults: results.length > 0, noResults: needle.length > 0 && results.length === 0,
+      cycle: is28 ? '2028' : '2026', is28, is26: !is28,
+      onCycle: (e) => nav(e.target.value === '2026' ? 'home' : 'forecast'),
+      goHome: () => nav(is28 ? 'forecast' : 'home'), goRace: () => nav('race'), goData: () => nav('data'), goTrack: () => nav('track'),
+      navItems: items.map((it) => ({ label: it[1], go: () => nav(it[0]), cur: screen === it[0] ? 'page' : 'false' })),
+      isForecast: is('forecast'), isScen: is('scen'), isPaths: is('paths'), isSignals: is('signals'), isTrack: is('track'), isHub: is('hub'), isPrim: is('prim'), isNight: is('night'),
+      isHome: is('home'), isReplay: is('replay'), isSwing: is('swing'), isPlace: is('place'), isScore: is('score'), isRace: is('race'), isSpecials: is('specials'), isData: is('data')
+    };
+  }
+}
+</script>
+</body>
+</html>
