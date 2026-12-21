@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { browserSentryOptions, createSentryReporter, QUEUE_LIMIT, sentrySettings } from "./sentry";
-import { maskSecrets, scrubBreadcrumb, scrubEvent, stripQuery } from "./scrub";
+import { maskSecrets, scrubBreadcrumb, scrubEvent, stripQuery, stripUrlsInText } from "./scrub";
 
 type SentryModule = typeof import("./sentry-sdk");
 
@@ -88,6 +88,24 @@ describe("console breadcrumbs (address leak through the API client's logs)", () 
     const names = getDefaultIntegrations({}).map((integration) => integration.name);
     expect(names).toContain("Console");
     expect(browserSentryOptions({ dsn, release: undefined, environment: "production" }).integrations(getDefaultIntegrations({})).map((integration) => integration.name)).not.toContain("Console");
+  });
+
+  it("a console breadcrumb is dropped, even if one gets through", () => {
+    expect(scrubBreadcrumb({ category: "console", level: "log", message: "[API] Fetching: https://api.example/api/districts/lookup?address=1+Main+St", data: { arguments: ["x"], logger: "console" } })).toBeNull();
+    const event = scrubEvent({ breadcrumbs: [{ category: "console", message: "[API] Fetching: /api/districts/lookup?address=1+Main+St" }, { category: "navigation", data: { to: "/race/PA-07" } }] });
+    expect(event.breadcrumbs).toEqual([{ category: "navigation", data: { to: "/race/PA-07" } }]);
+  });
+
+  it("console arguments are removed from any other breadcrumb", () => {
+    expect(scrubBreadcrumb({ category: "ui.click", data: { arguments: ["1 Main St"], target: "button" } })).toEqual({ category: "ui.click", data: { target: "button" } });
+  });
+
+  it("URLs inside message text lose their query strings and fragments", () => {
+    expect(stripUrlsInText("[API] Fetching: /api/districts/lookup?address=1+Main+St")).toBe("[API] Fetching: /api/districts/lookup");
+    expect(stripUrlsInText("GET https://api.example/api/districts/lookup?address=1+Main+St#x failed")).toBe("GET https://api.example/api/districts/lookup failed");
+    expect(scrubBreadcrumb({ category: "fetch", message: "/api/districts/lookup?address=1+Main+St" })).toEqual({ category: "fetch", message: "/api/districts/lookup" });
+    expect(scrubEvent({ message: "Lookup failed for /api/districts/lookup?address=1+Main+St", exception: { values: [{ value: "at https://w.example/race?q=me" }] } }))
+      .toEqual({ message: "Lookup failed for /api/districts/lookup", exception: { values: [{ value: "at https://w.example/race" }] } });
   });
 });
 
