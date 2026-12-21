@@ -125,6 +125,7 @@ This is the heart of the forecast.
 - **Picking nominees, calling states, scenarios and paths to 270** run in the browser, using the simulations Python saved. That is why they can answer instantly.
 - **Market prices** are shown beside our forecast. They aren't an input, except in a separate version labelled that way.
 - **AI never sets a forecast number.** It may explain a change, with sources.
+- **Deep learning models from Hugging Face** would read text such as speeches, not predict results. What's available and what fits is in `hugging-face-models.md`.
 
 ## 5. Tools
 
