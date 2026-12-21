@@ -57,7 +57,7 @@ This is the single planning document for the repo. It replaces all earlier plans
   - the three Docker images, built and started; the backup's dump-and-restore check; a secret scan of the new commits; new high or critical dependency advisories
   - A PR runs only the jobs its files can affect. One check, **CI passed**, reports the result. It still has to be made a required check in the branch's protection rule on GitHub.
 - **Security:** the anonymous Gemini chat is still an open LLM proxy (M4), and the researcher login has no lockout (M5).
-- **Phase 2 is built on the `phase-two` branch** (Dec 20; `Phase_dev.md` section 7.5): specs 001 to 010, from past results to the home and race pages, with every check passing. It isn't merged into `Mycroft_post_election_branch` or live yet; the merge, the past-results import, `CIVICAPI_FINALS_UNTIL` and the `admin` deploy wait for the owner.
+- **Phase 2 is built and live** (`Phase_dev.md` section 7.5): specs 001 to 010, from past results to the home and race pages, with every check passing. It was merged into `Mycroft_post_election_branch` and deployed on Dec 20 (#214, #218), with `admin`, and the past results are on Mycroft's database (checked Dec 21). Still for the owner: the certification deadlines in `admin`, Cloudflare Access in front of it, and a pass through section 7.4 on the live site.
 
 ### 0.4 Whitehall features, in order
 

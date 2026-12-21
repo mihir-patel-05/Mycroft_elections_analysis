@@ -1,6 +1,6 @@
 # Mycroft development phases (Option B, Whitehall first)
 
-Written Dec 3, 2026. Updated Dec 19, 2026: the War Room dashboard merges into Whitehall (section 4.4). **Updated Dec 20, 2026: for about two months Mycroft is mainly for one user, so Phase 1 is now a cheap version (section 6) and the public release moves from Jan 15 to Feb 26, 2027. Phase 2 goes first and ends on Wednesday, Dec 23, with a working Whitehall to test (section 7).** This file breaks the build of Mycroft into phases using the accepted tech stack, **Option B: TypeScript product, Python models** (`docs/plans/mycroft-tech-stack-options.md`).
+Written Dec 3, 2026. Updated Dec 19, 2026: the War Room dashboard merges into Whitehall (section 4.4). **Updated Dec 20, 2026: for about two months Mycroft is mainly for one user, so Phase 1 is now a cheap version (section 6) and the public release moves from Jan 15 to Feb 26, 2027. Phase 2 goes first and ends on Wednesday, Dec 23, with a working Whitehall to test (section 7).** **Updated Dec 21, 2026: Phase 2 was merged and deployed on Dec 20 (sections 3 and 7.5).** This file breaks the build of Mycroft into phases using the accepted tech stack, **Option B: TypeScript product, Python models** (`docs/plans/mycroft-tech-stack-options.md`).
 
 **How this file fits with the others**
 
@@ -18,7 +18,7 @@ The dates were reset on Dec 20, 2026 and match PLAN.md §0.4 and §0.5. Dates ma
 
 1. [How to read this](#1-how-to-read-this)
 2. [The phases at a glance](#2-the-phases-at-a-glance)
-3. [Where we are on Dec 20](#3-where-we-are-on-dec-20)
+3. [Where we are on Dec 21](#3-where-we-are-on-dec-21)
 4. [Rules for every phase](#4-rules-for-every-phase)
 5. [Phase 0: Capture and watch](#5-phase-0-capture-and-watch)
 6. [Phase 1: Run it cheaply for one user](#6-phase-1-run-it-cheaply-for-one-user)
@@ -101,9 +101,9 @@ gantt
 
 ---
 
-## 3. Where we are on Dec 20
+## 3. Where we are on Dec 21
 
-**We are starting Phase 2,** which now goes first (section 7). The last code merged was the CI gate (Nov 30).
+**Phase 2 is built, merged and live** (section 7.5), two days ahead of Dec 23. What's left of it is checking the live site against section 7.4 and the owner steps in section 7.5. Phase 0 starts Dec 24. The last code merged was #218 (Dec 20).
 
 **Done**
 
@@ -115,22 +115,26 @@ gantt
   - Mycroft was restored from the legacy Nov 14 backup. On Nov 15, the row counts of all 51 tables matched that backup.
   - Election night has the same counts in both databases: 9,812 result snapshots, 36,342 candidate votes, 405 race calls and 6,403 market prices.
   - Both APIs give the same totals, county results, calls and final status for all 470 races.
+- **Phase 2 is live** (Dec 20). `phase-two` was merged into `Mycroft_post_election_branch` (#214, then #218 with the tariff map's green scale), and `web`, `api` and `admin` all deployed that commit (`4b28077e`). Whitehall is the home page at `/`, and `/war-room` still opens.
+- **`admin` is deployed to Mycroft** (Dec 20).
+- **Past results are on Mycroft's database** (checked Dec 21). The live compare API gives all 3,142 counties for President 2020 to 2024, and 235 House districts compared for 2024 to 2026 (181 redrawn, 19 not two-sided), the same as on the branch.
+- **Polls update again** (checked Dec 21). VoteHub's new address is live, and the national polls were fetched on Dec 21.
+- **The finals job runs to Jan 31, 2027 by default** (`CIVICAPI_FINALS_UNTIL` in `backend/src/config/env.ts`), unless `api` sets its own value. That wasn't checked.
 - **Two settings fixed on Mycroft's `api`** (Dec 20). The results API was returning 404 because no results provider was enabled. civicAPI's source documents were going to temporary disk because the bucket settings were blank. Results now load, and documents go to the `db-backups` bucket.
 
 **Not done**
 
-- **Mycroft's live site is still the older VoteInformed dashboard at `/`.** The War Room and the 2026 results were switched on in `web` on Dec 20, so `/war-room` works there, but Whitehall itself is only on `phase-two` until it is merged (section 7.5).
-- **Polls have stopped updating** (last good sync Dec 18). VoteHub moved its API to `polling.votehub.com`. The fix is on `phase-two` (section 7.5) and reaches the live site when that is merged.
+- **The live site hasn't been checked against section 7.4.** It was checked on the branch, against a local copy of the database.
 - **The fuel price sync failed** after `api` restarted on Dec 19 and 20. EIA was refusing requests that weekend: a check on Dec 20 got "403 Access Denied" from EIA's API and from www.eia.gov, while the Dec 15 run had worked. The sync now logs the reason, and a restart no longer refetches prices that were loaded in the past six days. Still to confirm: the scheduled run on Tuesday, Dec 22 at 9:20 AM ET.
 - **F-20 and F-50 aren't on the branch.** No `market_ticks` or `signal_archive` migration exists yet.
 - **F-20 would record nothing today.** All 929 Kalshi markets we track have settled, and the live feed finds 0 open markets. Someone has to choose which 2027 and 2028 markets to follow first (section 14, decision 3).
-- **No certification is recorded (F-13).** The certification, deadline and ranked-choice tables are empty in both databases, and `admin` isn't deployed to Mycroft. The job that re-reads final results stops on Jan 6, 2027 (`CIVICAPI_FINALS_UNTIL`).
+- **No certification is recorded (F-13).** The certification, deadline and ranked-choice tables were empty in both databases on Dec 20. `admin` is now deployed, so the states' deadlines and certifications can be entered there. Whether Cloudflare Access is in front of `admin` wasn't checked.
 - **The Spec Kit constitution is filled in** (version 1.0.0, Dec 20), but its rules marked (proposed) still need the owner's confirmation.
-- **CI passed may not be required yet.** It has to be made a required check in the branch protection rule on GitHub. This wasn't checked on Dec 20.
+- **CI passed may not be required yet.** It has to be made a required check in the branch protection rule on GitHub. This still wasn't checked on Dec 21.
 - **No monitoring (F-04):** no error tracking, analytics or uptime check.
-- **Security fixes are waiting to merge:** pull request #210 patches dependency advisories.
+- **Security fixes are waiting to merge:** pull request #210 patches dependency advisories. Its branch, `claude/mycroft-security-fixes` (Dec 17), still isn't in `Mycroft_post_election_branch` on Dec 21.
 - **Security findings M4 and M5 are open.** M4: the anonymous Gemini chat is an open LLM proxy. Mycroft's `api` has no Gemini key, so the chat is off there, but the code remains. M5: the researcher login has no lockout.
-- **The legacy project still runs,** and still holds data Mycroft doesn't have (section 6.4).
+- **The legacy project still runs,** and still holds data Mycroft doesn't have (section 6.4). A `legacy-archive` Postgres service (Postgres 18, 5 GB volume) was added to the Mycroft project on Dec 20. What it holds isn't written down yet.
 
 **Today's architecture.** Everything on the server runs inside one Node process: the API, ten scheduled jobs, the Kalshi socket, the live price stream and the results ingestor. This is security findings H2 and M9, and it's why `api` can't run a second copy.
 
@@ -575,20 +579,20 @@ flowchart LR
 
 ### 7.4 Done when
 
-Checked Dec 20 on the `phase-two` branch, against a local copy of the database (election night as rehearsed, plus every past result). A box is ticked only where the branch meets it; none of it is on the live site yet.
+Checked Dec 20 on the `phase-two` branch, against a local copy of the database (election night as rehearsed, plus every past result). A box is ticked only where the branch meets it. The branch was merged and deployed on Dec 20; the notes marked **Live** say what was checked on the live site on Dec 21.
 
-- [ ] Whitehall opens at Mycroft's web address. Every tab opens a working screen, and no old `/war-room/...` link gives a 404. **On the branch: yes** (every tab, and every old address redirects with its query and hash, checked by the browser tests). **Live: not until `phase-two` is merged and deployed.**
-- [x] The map shows the 2020 and 2024 presidential results by county, and 2026 Senate and House results, and the totals match the source files. All 51 state and 3,142 county totals for both years equal MIT's files, vote for vote. **Live needs the past-results import run on Mycroft's database.**
-- [x] Swing compares 2020 with 2024 by county, and 2024 with 2026 by House district (235 compared; 181 left out as redrawn, 19 as not two-sided).
+- [ ] Whitehall opens at Mycroft's web address. Every tab opens a working screen, and no old `/war-room/...` link gives a 404. **On the branch: yes** (every tab, and every old address redirects with its query and hash, checked by the browser tests). **Live: deployed Dec 20.** Whitehall opens at `/` and `/war-room` opens; every tab hasn't been gone through on the live site yet.
+- [x] The map shows the 2020 and 2024 presidential results by county, and 2026 Senate and House results, and the totals match the source files. All 51 state and 3,142 county totals for both years equal MIT's files, vote for vote. **Live: the import has been run on Mycroft's database** (the compare API gives all 3,142 counties, checked Dec 21). The map hasn't been checked against the source files on the live site.
+- [x] Swing compares 2020 with 2024 by county, and 2024 with 2026 by House district (235 compared; 181 left out as redrawn, 19 as not two-sided). **Live: the same counts** (Dec 21).
 - [ ] The replay plays Nov 3 from first close to last call and loads in **under 3 seconds** (#145). Its final frame matches the final results. **Plays and matches: yes. Under 3 s: only on a fast connection.** The night is 299 KB compressed; at 1.6 Mbps the controls show after about 5 s. Splitting `/api/v1/replay/2026` is a Phase 3 task (#145).
 - [x] The scorecard shows a score, its coverage and its cut-off time for 2026. On 2020 and 2024 it says why there's none.
-- [ ] Polls, national polls, prices, the economy and fuel prices load without an error. **Polls: fixed on the branch** (VoteHub's new service). **Fuel: EIA refused requests Dec 19 and 20;** the scheduled run on Tue Dec 22, 9:20 AM ET is the check. Prices and the economy read the stored data and show their date.
+- [ ] Polls, national polls, prices, the economy and fuel prices load without an error. **Polls: fixed and live** (VoteHub's new service; national polls fetched on the live site Dec 21). **Fuel: EIA refused requests Dec 19 and 20;** the scheduled run on Tue Dec 22, 9:20 AM ET is the check. Prices and the economy read the stored data and show their date.
 - [x] Every screen works in light and dark, and at phone width. Every screen was opened at 1440 px light and 390 px dark: none scrolls sideways.
 - [x] Each feature has a spec in `specs/NNN-name/` (001 to 010), merged code, and a line in `e2e/tests/pages.spec.ts` (71 browser tests pass).
 
-### 7.5 Where Phase 2 stands (Dec 20)
+### 7.5 Where Phase 2 stands (Dec 21)
 
-**Built on `phase-two`, not yet merged into `Mycroft_post_election_branch`:**
+**Built on `phase-two`, merged into `Mycroft_post_election_branch` and deployed on Dec 20** (#214, then #218). `web`, `api` and `admin` run commit `4b28077e`.
 
 | Spec | What |
 |---|---|
@@ -607,12 +611,13 @@ Also: polls read VoteHub's new service, the fuel sync says why it fails and no l
 
 **Checks on the merged branch:** web lint, types, 543 tests and build; backend 360 tests on a fresh database with no schema drift; admin types and build; 71 browser tests.
 
-**Needs the owner (each changes the live site):**
+**The owner steps (each changes the live site):**
 
-1. Merge `phase-two` into `Mycroft_post_election_branch`. Whitehall shows on the live site as soon as `web` deploys, because `VITE_FEATURE_WAR_ROOM` is already on.
-2. Run the past-results import on Mycroft's database, or the map, compare, places and race pages have no history there.
-3. Set `CIVICAPI_FINALS_UNTIL=2027-01-31T00:00:00Z` on `api`, so final results keep being re-read past Jan 6.
-4. Deploy `admin` to Mycroft (`docs/plans/deploy-admin.md`) and enter the states' certification deadlines. `admin` has no second factor; put Cloudflare Access in front of it.
+1. ~~Merge `phase-two` into `Mycroft_post_election_branch`.~~ **Done Dec 20** (#214, #218). Whitehall is the live home page.
+2. ~~Run the past-results import on Mycroft's database.~~ **Done:** the live compare and elections APIs return 1976 to 2024 (checked Dec 21).
+3. Final results keep being re-read past Jan 6. **The code now defaults `CIVICAPI_FINALS_UNTIL` to Jan 31, 2027**, so this is needed only if `api` sets its own earlier value. Not checked on Dec 21.
+4. ~~Deploy `admin` to Mycroft~~ (**done Dec 20**). Still to do: enter the states' certification deadlines, and put Cloudflare Access in front of `admin`, which has no second factor. Neither was checked on Dec 21.
+5. **Go through section 7.4 on the live site**, then use it and list what to change (from Dec 24).
 
 **Known gaps:**
 
