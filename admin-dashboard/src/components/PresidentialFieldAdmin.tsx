@@ -21,7 +21,7 @@ const bodyOf = (draft: Draft): FieldPersonBody => ({
 });
 
 const FOCUS = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400';
-const INPUT = `w-full rounded-lg bg-slate-900 border border-slate-600 px-3 py-1.5 text-sm text-white ${FOCUS}`;
+const INPUT = `w-full rounded-lg bg-slate-900 border border-slate-600 px-3 py-1.5 text-sm text-white [color-scheme:dark] ${FOCUS}`;
 const LABEL = 'block text-sm text-slate-300 mb-1';
 const PLAIN_BUTTON = `px-3 py-1.5 bg-slate-700 hover:bg-slate-600 disabled:opacity-50 text-white text-sm rounded-lg ${FOCUS}`;
 const MAIN_BUTTON = `px-3 py-1.5 bg-amber-700 hover:bg-amber-600 disabled:opacity-50 text-white text-sm rounded-lg ${FOCUS}`;
@@ -122,9 +122,19 @@ export function PresidentialFieldAdmin() {
     }
   };
 
-  const useFiling = (filing: FieldSuggestion) => open({
-    ...EMPTY, name: filing.name, party: filing.party, sourceUrl: filing.sourceUrl, fecCandidateId: filing.fecCandidateId, statusDate: filing.firstFiled ?? '',
+  /** The date stays empty: the first filing may be from an earlier election. */
+  const prefill = (filing: FieldSuggestion) => open({
+    ...EMPTY, name: filing.name, party: filing.party, sourceUrl: filing.sourceUrl, fecCandidateId: filing.fecCandidateId,
   }, null);
+
+  // Beside the Save button while the form is open, so a refusal is seen.
+  const notice = (
+    <div aria-live="polite">
+      {message && (
+        <p className={`rounded-lg px-3 py-2 text-sm ${message.type === 'success' ? 'bg-emerald-900/40 text-emerald-300' : 'bg-red-900/40 text-red-300'}`}>{message.text}</p>
+      )}
+    </div>
+  );
 
   return (
     <section aria-labelledby="field-title" className="bg-slate-800 rounded-xl border border-slate-700 overflow-hidden mb-8">
@@ -149,11 +159,7 @@ export function PresidentialFieldAdmin() {
           The people readers can pick on the 2028 pages. People named in at least half of recent national primary polls also
           show there, marked as polled. To hide one, add them as not running.
         </p>
-        <div aria-live="polite">
-          {message && (
-            <p role={message.type === 'error' ? 'alert' : undefined} className={`rounded-lg px-3 py-2 text-sm ${message.type === 'success' ? 'bg-emerald-900/40 text-emerald-300' : 'bg-red-900/40 text-red-300'}`}>{message.text}</p>
-          )}
-        </div>
+        {!draft && notice}
 
         {draft && (
           <form ref={form} onSubmit={(event) => void save(event)} onKeyDown={(event) => { if (event.key === 'Escape') close(); }}
@@ -203,6 +209,7 @@ export function PresidentialFieldAdmin() {
                 <textarea id="field-notes" rows={2} maxLength={1000} value={draft.notes} onChange={(event) => set({ notes: event.target.value })} className={INPUT} />
               </div>
             </div>
+            {notice}
             <div className="flex flex-wrap gap-2">
               <button type="submit" disabled={busy} className={MAIN_BUTTON}>{busy ? 'Saving…' : 'Save'}</button>
               <button type="button" onClick={close} className={PLAIN_BUTTON}>Cancel</button>
@@ -230,7 +237,7 @@ export function PresidentialFieldAdmin() {
                       {filing.firstFiled && ` · first filed ${formatCalendarDate(filing.firstFiled)}`}{' · '}
                       <a href={filing.sourceUrl} target="_blank" rel="noreferrer" className={`underline ${FOCUS}`} aria-label={`${filing.name}'s FEC page`}>FEC page</a>
                     </span>
-                    <button type="button" onClick={() => useFiling(filing)} aria-label={`Use this: ${filing.name}`} className={PLAIN_BUTTON}>Use this</button>
+                    <button type="button" onClick={() => prefill(filing)} aria-label={`Use this: ${filing.name}`} className={PLAIN_BUTTON}>Use this</button>
                   </li>
                 ))}
               </ul>
