@@ -126,6 +126,15 @@ These apply the principles in `PLAN.md` section 1 to forecasts. They belong in t
 
 IDs F-80 to F-99 are proposed and not yet in the Spec Kit inputs (`06-features.md`). Each would get its own `/speckit-specify` run. Effort: S is days, M is one to two weeks, L is more.
 
+### 4.0 One app, two views
+
+Whitehall's app bar gets one switch with two options (added Dec 21, at the owner's request):
+
+- **2028 forecast.** The forecasting tabs in this file: the forecast, scenarios, your own map, paths, the signal board, the track record, the 2028 hub, primaries and election night.
+- **Historical election analysis.** Everything built so far: the result, the replay, compare, places, the map, races and the scorecard, over the elections from 1976 to 2026.
+
+The two views share the shell, the map and the find box, so a state or district opens in either. Each view has its own tab strip and its own status line: the forecast's shows the model run, the historical one's shows the record.
+
 ### 4.1 Group A: the forecast itself
 
 | ID | Feature | What it does | Builds on | Effort |
@@ -150,6 +159,7 @@ These are where an analyst spends time. They need nothing stored about the user 
 | **F-87** | **Model dials** | Run named variants of the model side by side: polls only, fundamentals only, polls plus fundamentals (the default), and one that includes market prices as an input. Each is a labelled variant, each is scored separately. It shows users how much each ingredient matters, and it keeps rule 3 honest | F-83 | S after F-83 |
 | **F-91** | **"Polls could be wrong" view** | Rerun the map assuming a polling miss the size and direction of a past year (2016, 2020, 2022, 2024, 2026), or a uniform miss the user sets. Shows which states flip. Needs historical polls and results; see section 8 for the source question | F-80, F-83, #137 | M |
 | **F-92** | **My forecast, scored** | Save a full map as a dated prediction in the browser. After each scored election (2027 specials and governors, then 2028) it is scored against the result and against the model and markets. The browser-only version of the forecasting league (#180). A leaderboard needs picks stored per user, so it waits for the suite's accounts | The saved forecast in `savedForecast.ts`, F-12 | S to M |
+| **F-99** | **Fill in the map yourself** | A blank 2028 map the user paints by hand, in three modes. **Each party's nomination, state by state:** pick who wins each state's Democratic primary and each state's Republican primary, with a running count of states and estimated delegates against the majority needed; states that have voted start filled in with their results. **The general election:** call each state (and the Maine and Nebraska districts) for either nominee or leave it a toss-up, with the electoral count against 270. The general map is then compared with the forecast: where the user differs from the favourite, how many simulations match their close calls, and one click to open the calls as a scenario (F-85). Any map can be saved and scored (F-92) and lives in a link. It replaces the electoral map in today's simulator | `CODE/src/features/simulator`, the map (spec 004), F-95 for candidates and delegate rules, F-83 for the comparison | M |
 
 ### 4.3 Group C: forecasts compared and scored
 
@@ -181,12 +191,13 @@ A forecast needs a place to live between now and the first votes. These are most
 
 ### 4.6 See it: the clickable prototype
 
-[Mycroft Whitehall 2028 forecast prototype](https://claude.ai/artifact/QkV54n7swuVwcvFjceEg7G). Press Play on the first artboard. The **Cycle** menu in the app bar switches between the 2028 forecast and the 2026 record, so you can see both halves of Whitehall in one app. Every figure is invented, and nominees and candidates are shown by party and role.
+[Mycroft Whitehall 2028 forecast prototype](https://claude.ai/artifact/QkV54n7swuVwcvFjceEg7G). Press Play on the first artboard. The **View** menu in the app bar switches between **2028 forecast** and **Historical election analysis** (section 4.0), so you can see both halves of Whitehall in one app. Every figure is invented, and nominees and candidates are shown by party and role.
 
 | Tab | Features | What to try |
 |---|---|---|
 | Forecast | F-83, F-87, F-90 | Switch the model variant. Select a state on the map. Drag the two date sliders under "why it moved" |
 | Scenarios | F-85, F-91, F-92 | Call a state for either side, shift the country, pick a past polling miss, then "Save as my forecast" |
+| Your map | F-99 | Switch between the Democratic nomination, the Republican nomination and the general election. Pick a brush and select states on the map or in the grid; try "Fill the rest from the forecast" and then flip a state |
 | Paths to 270 | F-86 | Switch sides and read the must-win table |
 | Signal board | F-88 | Filter to "where they disagree most" and select a state |
 | Track record | F-89, F-93 | "Misses only", and the live calibration chart that is withheld for too few races |
@@ -205,9 +216,9 @@ The stages follow one idea: **publish early, freeze, and get scored before 2028*
 | Stage | When (proposed) | Goal | Features |
 |---|---|---|---|
 | **2C.0** Capture | Now to January | Don't lose inputs we can't backfill | F-20 and F-50 (due Dec 29) and Phase 1B. Add to the archive's list: 2028 markets as they open, ratings, and later our own forecast |
-| **2C.1** Foundations | Mid-April to June 2027, after F-60 | A fundamentals-only forecast and a place to put it | F-81, F-82, F-94, the first half of F-89 (backtests), F-93 |
+| **2C.1** Foundations | Mid-April to June 2027, after F-60 | A fundamentals-only forecast and a place to put it | F-81, F-82, F-94, the first half of F-89 (backtests), F-93, and F-99's general election map (it needs only the map; the comparison with the forecast joins it in 2C.2) |
 | **2C.2** First public forecast | July to September 2027 | The presidential forecast, public and frozen daily | F-80 (owner's design), F-83, F-90, F-86, F-88 |
-| **2C.3** Get scored | October to December 2027 | A live record on real elections; tools for users | F-89 live scoring on the November 2027 races, F-85, F-87, F-92, F-95 tracker, #174 |
+| **2C.3** Get scored | October to December 2027 | A live record on real elections; tools for users | F-89 live scoring on the November 2027 races, F-85, F-87, F-92, F-95 tracker, F-99's nomination maps, #174 |
 | **2C.4** The full cycle | January to August 2028 | Everything down the ballot, through the primaries | F-84 (after #162), F-91, F-96, F-95 delegate math |
 | **2C.5** Election night | By September 2028, with a full rehearsal | The night itself | #177, F-97, F-98, streamer mode (#184) |
 
