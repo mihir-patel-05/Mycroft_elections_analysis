@@ -351,6 +351,15 @@ Decided Dec 20 (PLAN.md §0.2): visitors sign in with Google before Whitehall op
 - **Owner steps:** create the Google OAuth client and set `GOOGLE_CLIENT_ID` on `api` and `web`.
 - **Not in it:** API keys and accounts shared across Mycroft's apps (F-01's other parts), which stay deferred with the suite.
 
+### 6.4b Phase 1B: national polls from VoteHub (Jan 4 to 15, proposed)
+
+Proposed Dec 21; only the plan is written. The full plan is `docs/plans/phase-1b-national-polls.md`.
+
+- **What it adds:** the national polls VoteHub publishes (presidential approval, favorability, the generic ballot and the 2028 primaries) stored by the existing poll sync, fed into the daily signal archive (F-50), with approval and favorability shown on Whitehall's home page.
+- **What it costs:** no new service. It uses the `polling` database and the one `api` process.
+- **Not in it:** governor polls and a 2028 primary screen (#172).
+- **Before work starts:** a feature ID in PLAN.md §0.4 and its own spec through Spec Kit.
+
 ### 6.5 Architecture at the end of Phase 1
 
 ```mermaid
