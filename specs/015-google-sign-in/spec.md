@@ -1,6 +1,6 @@
 # Feature Specification: Sign in with Google before Whitehall opens
 
-**Feature Branch**: `phase1/google-sign-in` · **Created**: 2026-12-21 · **Status**: Draft
+**Feature Branch**: `phase1/google-sign-in` · **Created**: 2026-12-21 · **Status**: Built, switched off until the owner creates the OAuth client
 
 **Input**: `PLAN.md` section 0.2 ("Sign in to use Whitehall", Dec 20) and section 4.12 (the flow), `Phase_dev.md` section
 6.4a (step 1.4). This brings forward the Google sign-in part of F-01 (accounts). API keys and accounts shared across
@@ -138,7 +138,8 @@ left open. Each can change without a rewrite.
 2. **Open without signing in (proposed, owner to confirm):** the sign-in page, the trust pages and `/data` (once they
    exist), the researcher pages (their own login), the health checks, and the whole public API. Only the web app is
    gated, so the gate is a front door, not a lock on the data: everything Whitehall shows is public data any visitor
-   could read from the API.
+   could read from the API. Shared links (#198) aren't built yet; when they are, their link-preview images should open
+   without signing in, so previews work in chat apps, while the page they open stays gated.
 3. **Sessions last 30 days (proposed, owner to confirm),** fixed from sign-in (`USER_SESSION_TTL_DAYS`), as section 4.12
    planned. There's no "remember me" choice.
 4. **The researcher and admin logins stay separate (proposed, owner to confirm),** as section 4.12 says. A Google
