@@ -6,20 +6,27 @@ import { API_BASE_URL } from "@/lib/apiBase";
  * is shared by every component and closed shortly after the last one unmounts.
  */
 export type KalshiFeedStatus = "disabled" | "connecting" | "live" | "degraded" | "offline";
-export type KalshiScope = "NATIONAL_HOUSE" | "NATIONAL_SENATE" | "STATE_SENATE" | "HOUSE_DISTRICT";
+export type KalshiScope = "NATIONAL_HOUSE" | "NATIONAL_SENATE" | "STATE_SENATE" | "HOUSE_DISTRICT"
+  // Followed events (the API's KALSHI_TRACKED_EVENTS), e.g. the 2028 president and its nominees.
+  | "NATIONAL_PRESIDENT" | "NATIONAL_POPULAR_VOTE" | "STATE_PRESIDENT" | "PRESIDENTIAL_NOMINEE" | "OTHER";
 
 export interface KalshiMarket {
   ticker: string;
   eventTicker: string;
   eventTitle: string;
   scope: KalshiScope;
-  /** `US-HOUSE`, `US-SENATE`, `GA-SEN`, or `PA-07` (`DE-00` at-large). */
+  /**
+   * `US-HOUSE`, `US-SENATE`, `GA-SEN`, or `PA-07` (`DE-00` at-large) for 2026. A followed event's key carries its year
+   * (`US-PRES-2028`, `TX-PRES-2028`, `US-SENATE-2028`), so it never matches a 2026 race.
+   */
   race: string;
   stateCode: string | null;
   district: string | null;
   outcome: string;
   party: "D" | "R" | null;
   url: string;
+  /** From the API's list of followed events rather than the 2026 races. Missing from older APIs. */
+  followed?: boolean;
   pricePercent: number | null;
   priceType: "MIDPOINT" | "LAST_TRADE" | null;
   updatedAt: string;
