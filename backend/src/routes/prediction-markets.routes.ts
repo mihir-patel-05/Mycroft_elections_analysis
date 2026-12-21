@@ -5,6 +5,7 @@ import { prisma } from '../config/database.js';
 import { getPredictionMarkets, isStateCode, knownStateCode } from '../services/prediction-markets.service.js';
 import { kalshiLiveFeed, type FeedStatus, type PriceDelta } from '../services/kalshi/live-feed.js';
 import { getMarketHistory, getMovers, parseRaceKey, type RaceRef } from '../services/kalshi/history.js';
+import { cache } from '../utils/v1-http.js';
 
 const router = Router();
 const MAX_STREAM_CLIENTS = 2000;
@@ -16,9 +17,9 @@ const DISTRICT_NUMBERS = Array.from({ length: 53 }, (_, index) => String(index +
 let streamClients = 0;
 const streamClientsByIp = new Map<string, number>();
 
-/** Every Kalshi market we track, with its latest price. */
-router.get('/kalshi/board', (_req, res) => {
-  res.set('Cache-Control', 'no-store').json(kalshiLiveFeed.snapshot());
+/** Every Kalshi market we track, with its latest price. The stream sends a fresh board on connect. */
+router.get('/kalshi/board', cache('live'), (_req, res) => {
+  res.json(kalshiLiveFeed.snapshot());
 });
 
 /**
@@ -93,19 +94,19 @@ export const moversQuery = z.object({
 
 const SOURCE = { name: 'Kalshi', note: 'Hourly market prices from Kalshi. Traded prices, not forecasts or results. Hours with no stored price are gaps.' };
 
-// Snapshots are written once an hour, so a five-minute cache loses nothing.
-const cached = (res: Response) => res.set('Cache-Control', 'public, max-age=300');
+// Snapshots are written once an hour, so a five-minute CDN cache loses nothing.
+const hourly = cache('standard');
 const historyEnabled = (_req: Request, res: Response, next: NextFunction) => {
   if (!env.MARKET_HISTORY_ENABLED) return res.status(404).json({ error: 'Market history is turned off' });
   next();
 };
 
 /** GET /api/prediction-markets/history?race=PA-07,PA-SEN&days=14 */
-router.get('/history', historyEnabled, async (req, res) => {
+router.get('/history', hourly, historyEnabled, async (req, res) => {
   const parsed = historyQuery.safeParse(req.query);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid query' });
   try {
-    cached(res).json({ data: await getMarketHistory(prisma, parsed.data.race, parsed.data.days), source: SOURCE });
+    res.json({ data: await getMarketHistory(prisma, parsed.data.race, parsed.data.days), source: SOURCE });
   } catch (error) {
     console.error('Market history failed:', error instanceof Error ? error.message : error);
     res.status(503).json({ error: 'Market history is unavailable' });
@@ -113,18 +114,19 @@ router.get('/history', historyEnabled, async (req, res) => {
 });
 
 /** GET /api/prediction-markets/movers?window=24h&state=PA&limit=10 */
-router.get('/movers', historyEnabled, async (req, res) => {
+router.get('/movers', hourly, historyEnabled, async (req, res) => {
   const parsed = moversQuery.safeParse(req.query);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid query' });
   try {
-    cached(res).json({ data: await getMovers(prisma, parsed.data), source: SOURCE });
+    res.json({ data: await getMovers(prisma, parsed.data), source: SOURCE });
   } catch (error) {
     console.error('Market movers failed:', error instanceof Error ? error.message : error);
     res.status(503).json({ error: 'Market movers are unavailable' });
   }
 });
 
-router.get('/', async (req, res) => {
+/** Current prices for a state or district: live, from the feed or Kalshi's REST API. */
+router.get('/', cache('live'), async (req, res) => {
   const rawState = typeof req.query.state === 'string' ? req.query.state.toUpperCase() : null;
   const rawDistrict = typeof req.query.district === 'string' ? req.query.district.padStart(2, '0') : null;
   // Continue with our own copies of the checked values, so no client string reaches the Kalshi URL.
