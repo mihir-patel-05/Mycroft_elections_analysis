@@ -26,6 +26,7 @@ import newsRoutes from './news.routes.js';
 import { candidateController } from '../controllers/candidate.controller.js';
 import { prisma } from '../config/database.js';
 import { env } from '../config/env.js';
+import { cache } from '../utils/v1-http.js';
 
 const router = Router();
 
@@ -61,11 +62,11 @@ router.use('/cost-of-living', costOfLivingRoutes);
 router.use('/early-vote', earlyVoteRoutes);
 
 // Static catalog of supported lobbies (for UI legends/filters)
-router.get('/lobbies', (req, res) => candidateController.getLobbyCatalog(req, res));
+router.get('/lobbies', cache('stable'), (req, res) => candidateController.getLobbyCatalog(req, res));
 
 // Liveness intentionally avoids database/provider calls. Railway and container
 // smoke tests can use this to determine whether the HTTP process is running.
-router.get('/health/live', (_req, res) => {
+router.get('/health/live', cache('private'), (_req, res) => {
   res.json({
     status: 'ok',
     timestamp: new Date().toISOString(),
@@ -97,9 +98,10 @@ const readinessHandler = async (_req: Request, res: Response) => {
 
 // Readiness is database-aware but deliberately independent of upstream result
 // providers so the API can continue serving a last-known-good snapshot.
-router.get('/health/ready', readinessHandler);
+// Health checks are never cached: a CDN answering for a dead server would hide it.
+router.get('/health/ready', cache('private'), readinessHandler);
 
 // Preserve the original endpoint for existing deployments and monitors.
-router.get('/health', readinessHandler);
+router.get('/health', cache('private'), readinessHandler);
 
 export default router;

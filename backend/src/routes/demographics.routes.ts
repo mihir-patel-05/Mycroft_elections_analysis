@@ -11,6 +11,7 @@ import {
   MAX_SELECTED_DISTRICTS,
   stateFipsFor,
 } from '../services/demographics.service.js';
+import { cache } from '../utils/v1-http.js';
 
 const router = Router();
 
@@ -46,7 +47,8 @@ export const demographicsMapQuery = z
  * One ACS metric for every state, county, or House district (optionally in one
  * state), for colouring the map. Counties nationwide are about 3,200 values.
  */
-router.get('/map', async (req, res) => {
+// ACS figures change once a year.
+router.get('/map', cache('stable'), async (req, res) => {
   const parsed = demographicsMapQuery.safeParse(req.query);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid request' });
@@ -56,7 +58,6 @@ router.get('/map', async (req, res) => {
 
   try {
     const data = await getDemographicsMap(prisma, { level, metric, state, year });
-    res.set('Cache-Control', 'public, max-age=3600');
     res.json({ data });
   } catch (error) {
     if (error instanceof DemographicsNotLoadedError) {
@@ -74,7 +75,7 @@ router.get('/map', async (req, res) => {
  * the figures cover the whole state. With both, they cover only the parts of
  * those counties inside those districts.
  */
-router.get('/', async (req, res) => {
+router.get('/', cache('stable'), async (req, res) => {
   const parsed = demographicsQuery.safeParse(req.query);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid selection' });
@@ -84,8 +85,6 @@ router.get('/', async (req, res) => {
 
   try {
     const data = await getDemographics(prisma, { state, counties, districts, year });
-    // ACS figures change once a year; a short browser cache keeps map clicking snappy.
-    res.set('Cache-Control', 'public, max-age=3600');
     res.json({ data });
   } catch (error) {
     if (error instanceof DemographicsNotLoadedError) {

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { DistrictLookupError, districtLookupService } from '../services/district-lookup.service.js';
+import { cache } from '../utils/v1-http.js';
 
 const router = Router();
 
@@ -21,7 +22,8 @@ const lookupQuery = z.object({ address: z.string().trim().min(3).max(200) });
  * The 2026 congressional district(s) for an address or ZIP. A ZIP or partial
  * address can span districts; each comes with its share of the matched area.
  */
-router.get('/lookup', lookupLimiter, async (req, res) => {
+// The query is someone's address: never kept by a browser or a shared cache.
+router.get('/lookup', cache('private'), lookupLimiter, async (req, res) => {
   const parsed = lookupQuery.safeParse(req.query);
   if (!parsed.success) {
     res.status(400).json({ error: 'Provide an address or ZIP code (3-200 characters)' });

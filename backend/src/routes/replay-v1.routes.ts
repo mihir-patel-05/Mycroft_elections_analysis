@@ -9,7 +9,7 @@ import { getCount, getReplay, getReplayPrices, getReplayRace, none, onlyThisNigh
 import { DEFAULT_CUTOFF, EARLIEST_CUTOFF, getScorecard } from '../features/replay/scorecard-read.js';
 import { parseRaceKey } from '../services/kalshi/history.js';
 import { knownStateCode } from '../services/kalshi/shared.js';
-import { respondV1 } from '../utils/v1-http.js';
+import { cache, respondV1 } from '../utils/v1-http.js';
 
 /**
  * The election-night replay, how the count came in, and the signal scorecard under /api/v1 (#138):
@@ -20,7 +20,7 @@ router.use(['/replay', '/scorecard'], compression());
 
 // The night is over: only a finals pass or a certification changes an answer.
 const TTL_MS = 10 * 60_000;
-const MAX_AGE_SECONDS = 300;
+const POLICY = 'standard';
 const RACE_CODE = /^[A-Z]{2}-(SEN|\d{2})$/;
 
 const config = (): ReadConfig => ({ enabledProviderKeys: env.RESULTS_PROVIDER_ENABLED_IDS, showTestData: env.CIVICAPI_ACCEPT_TEST_DATA });
@@ -30,24 +30,24 @@ const text = (value: unknown) => (value === undefined ? null : typeof value === 
 /** Answers for the year we hold. Other election years say why there is nothing, and any other year is a 404. */
 function answer(req: Request, res: Response, key: string, load: () => Promise<unknown>, { missing = 'Not found', otherYears = onlyThisNight } = {}) {
   const year = /^\d{4}$/.test(req.params.year) ? Number(req.params.year) : 0;
-  const options = { ttlMs: TTL_MS, maxAgeSeconds: MAX_AGE_SECONDS, missing };
+  const options = { ttlMs: TTL_MS, cache: POLICY, missing } as const;
   if (year === REPLAY_YEAR) return respondV1(req, res, { ...options, key, load });
   if (YEARS_WITHOUT_NIGHT.has(year)) return respondV1(req, res, { ...options, key: otherYears, load: async () => none(otherYears) });
   return res.status(404).json({ error: 'No such election year' });
 }
 
-router.get('/replay/:year', (req, res) => answer(req, res, 'replay', () => getReplay(prisma, config())));
+router.get('/replay/:year', cache(POLICY), (req, res) => answer(req, res, 'replay', () => getReplay(prisma, config())));
 
-router.get('/replay/:year/prices', (req, res) => answer(req, res, 'replay-prices', () => getReplayPrices(prisma, config())));
+router.get('/replay/:year/prices', cache(POLICY), (req, res) => answer(req, res, 'replay-prices', () => getReplayPrices(prisma, config())));
 
-router.get('/replay/:year/races/:code', (req, res) => {
+router.get('/replay/:year/races/:code', cache(POLICY), (req, res) => {
   const code = req.params.code.toUpperCase();
   if (!RACE_CODE.test(code)) return bad(res, 'A race is a state and a district (NH-01), or a state and SEN (NH-SEN)');
   if (!parseRaceKey(code)) return res.status(404).json({ error: 'No such race' });
   return answer(req, res, `replay-race:${code}`, () => getReplayRace(prisma, config(), code), { missing: 'No such race' });
 });
 
-router.get('/replay/:year/count', (req, res) => {
+router.get('/replay/:year/count', cache(POLICY), (req, res) => {
   const office = text(req.query.office);
   if (office !== 'senate' && office !== 'house') return bad(res, 'office is senate or house');
   const asked = text(req.query.state);
@@ -56,7 +56,7 @@ router.get('/replay/:year/count', (req, res) => {
   return answer(req, res, `replay-count:${office}:${state ?? 'all'}`, () => getCount(prisma, config(), office as OfficeCode, state));
 });
 
-router.get('/scorecard/:year', (req, res) => {
+router.get('/scorecard/:year', cache(POLICY), (req, res) => {
   const asked = text(req.query.cutoff);
   const at = asked === null ? DEFAULT_CUTOFF : /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(asked) ? Date.parse(asked) / 1000 : NaN;
   // Prices are hourly, so a cut-off is too.
