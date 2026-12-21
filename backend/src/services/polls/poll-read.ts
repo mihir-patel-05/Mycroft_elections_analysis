@@ -5,7 +5,7 @@
  */
 import type { PrismaClient as PollsPrismaClient } from '@prisma-polls/client';
 import { computeAverage, type AverageInputPoll, type PollAverage } from './average.js';
-import { VOTEHUB_ATTRIBUTION, VOTEHUB_HOMEPAGE_URL, VOTEHUB_LICENSE_URL, VOTEHUB_SOURCE } from './votehub-client.js';
+import { RACE_POLL_TYPES, VOTEHUB_ATTRIBUTION, VOTEHUB_HOMEPAGE_URL, VOTEHUB_LICENSE_URL, VOTEHUB_SOURCE } from './votehub-client.js';
 
 /** PA-SEN, PA-07, AK-00. */
 export const RACE_CODE = /^[A-Z]{2}-(SEN|\d{2})$/;
@@ -40,7 +40,7 @@ export interface PollsSourceView {
   attribution: string;
   licenseUrl: string;
   homepageUrl: string;
-  /** When the last sync that fetched anything finished. */
+  /** When the last sync that fetched race polls finished. */
   lastSyncedAt: string | null;
 }
 
@@ -61,19 +61,31 @@ export interface ReadOptions {
 
 const isoDay = (date: Date) => date.toISOString().slice(0, 10);
 
+/** A run that got only the polls without a race says nothing about how fresh the race polls are. */
+function fetchedNoRacePolls(metadata: unknown): boolean {
+  const types = (metadata as { pollTypes?: Array<{ pollType: string; error?: string }> } | null)?.pollTypes;
+  const races = Array.isArray(types) ? types.filter((type) => (RACE_POLL_TYPES as readonly string[]).includes(type.pollType)) : [];
+  return races.length > 0 && races.every((type) => type.error);
+}
+
 async function sourceView(db: PollsPrismaClient, source: string): Promise<PollsSourceView> {
   const lastRun = await db.pollSyncRun.findFirst({
     where: { source, status: { in: ['SUCCEEDED', 'PARTIAL'] } },
     orderBy: { completedAt: 'desc' },
-    select: { completedAt: true },
+    select: { completedAt: true, metadata: true },
   });
   if (!lastRun) throw new PollsNotLoadedError();
+  let lastSyncedAt = lastRun.completedAt;
+  if (fetchedNoRacePolls(lastRun.metadata)) {
+    const seen = await db.poll.aggregate({ where: { source, pollType: { in: [...RACE_POLL_TYPES] } }, _max: { lastSeenAt: true } });
+    lastSyncedAt = seen._max.lastSeenAt;
+  }
   return {
     name: 'VoteHub',
     attribution: VOTEHUB_ATTRIBUTION,
     licenseUrl: VOTEHUB_LICENSE_URL,
     homepageUrl: VOTEHUB_HOMEPAGE_URL,
-    lastSyncedAt: lastRun.completedAt?.toISOString() ?? null,
+    lastSyncedAt: lastSyncedAt?.toISOString() ?? null,
   };
 }
 

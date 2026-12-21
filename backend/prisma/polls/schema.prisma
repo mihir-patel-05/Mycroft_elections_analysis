@@ -50,13 +50,16 @@ model Poll {
   // "votehub" for synced polls, "manual" for polls an admin typed in.
   source     String
   externalId String  @map("external_id")
-  // PA-SEN, PA-07, or AK-00 (at-large). Null until the poll is matched to a race.
+  // PA-SEN, PA-07, or AK-00 (at-large). Null until the poll is matched to a race. Always null, like `office`, for the
+  // poll types that have a subject and no race: approval, favorability, generic-ballot and presidential-primary.
   raceCode   String? @map("race_code")
   office     PollOffice?
+  // For a presidential primary, the state whose primary it is; null when the poll is national.
   state      String? @db.Char(2)
   district   String? @db.Char(2)
 
   pollType   String         @map("poll_type")
+  // As VoteHub writes it: "Donald Trump", "2026", "2028 Democratic", "2028 New Hampshire Democratic".
   subject    String?
   pollster   String
   sponsors   String[]
@@ -66,6 +69,8 @@ model Poll {
   population PollPopulation
   // Released by a campaign or party. Listed, but left out of the average.
   isInternal Boolean        @default(false) @map("is_internal")
+  // The party a sponsor works for, as VoteHub marks it ("DEM", "REP"). Null when it marks none.
+  partisan   String?
   url        String?
 
   status       PollStatus
@@ -89,6 +94,8 @@ model Poll {
   @@unique([source, externalId])
   @@index([raceCode, status, endDate(sort: Desc)])
   @@index([status, lastSeenAt])
+  // The polls with a subject and no race are read by these.
+  @@index([pollType, subject, endDate(sort: Desc)])
   @@map("polls")
 }
 
@@ -132,6 +139,25 @@ model PollSyncRun {
 
   @@index([source, startedAt(sort: Desc)])
   @@map("poll_sync_runs")
+}
+
+// VoteHub's own published averages, one row per series, day and answer (spec 020). They are VoteHub's numbers, not ours:
+// never mixed with `polls-avg-v1`, and labelled as VoteHub's wherever they are shown. Insert-only: a day is stored once
+// it is over, and stays as first read.
+model VoteHubAverage {
+  // VoteHub's key: trump_approval, generic_ballot_2026, dem_primary_2028, ...
+  series    String
+  day       DateTime @db.Date
+  // As VoteHub names it: "approve", "dem", "JD Vance", ...
+  choice    String
+  pct       Decimal  @db.Decimal(5, 2)
+  // VoteHub's interval, on the days it gives one.
+  lower     Decimal? @db.Decimal(5, 2)
+  upper     Decimal? @db.Decimal(5, 2)
+  fetchedAt DateTime @map("fetched_at")
+
+  @@id([series, day, choice])
+  @@map("votehub_averages")
 }
 
 // Cross-process lease so two poll syncs never overlap. Kept in this database so

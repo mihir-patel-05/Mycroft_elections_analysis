@@ -62,7 +62,7 @@ test('a feed that is not live and a missing polls database are skipped and named
   const feed = { status: 'degraded', priceInputs: () => [input('CONTROLH-2028-D', 'US-HOUSE-2028', { last: '0.7800' })] };
   const run = await runSignalArchive({ db: db as never, feed, pollsDb: null, now: at });
   assert.deepEqual(run, {
-    day: '2026-12-22', kalshi: 0, polls: 0, written: 0,
+    day: '2026-12-22', kalshi: 0, polls: 0, national: 0, written: 0,
     skipped: ['Kalshi: the feed is degraded, so its prices may be stale', 'Polls: POLLS_DATABASE_URL is not set'],
   });
   feed.status = 'live';
