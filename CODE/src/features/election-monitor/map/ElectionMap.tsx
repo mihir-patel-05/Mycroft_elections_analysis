@@ -1,10 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource, Map as MapLibreMap, MapMouseEvent } from "maplibre-gl";
-import "maplibre-gl/dist/maplibre-gl.css";
-import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
+import { createMap, EMPTY_SHAPES, hatchImage, labelFont, largestPart, redistrictedFilter } from "./mapEngine";
 import "./electionMap.css";
-import type { Position } from "geojson";
 import type { MapLayer, Readiness } from "../types";
 import {
   ALASKA_BOUNDS,
@@ -20,11 +18,6 @@ import {
   type StateFeature,
 } from "./geo";
 import { resolveMapStyle } from "./mapStyle";
-import { REDISTRICTED_STATES } from "./redistricting";
-
-// MapLibre 6 is ESM-only, and under a bundler it needs its worker's URL. Vite's
-// `?worker&url` emits the worker as a self-contained same-origin asset.
-maplibregl.setWorkerUrl(maplibreWorkerUrl);
 
 export interface MapView {
   lat: number;
@@ -140,39 +133,7 @@ const INTERACTIVE = ["districts-fill", "counties-fill", "states-fill"] as const;
 const LABEL_INTERVAL_MS = 2_000;
 const hatchOpacity = ["case", ["boolean", ["feature-state", "hatch"], false], 0.55, 0];
 
-/** Each state's largest polygon, so a label is placed once (not on every island) at its pole of inaccessibility. */
-function largestPart(item: StateFeature): StateFeature {
-  if (item.geometry.type !== "MultiPolygon") return item;
-  const area = (ring: Position[]) => Math.abs(ring.reduce((sum, [x, y], i) => {
-    const [nx, ny] = ring[(i + 1) % ring.length];
-    return sum + x * ny - nx * y;
-  }, 0));
-  const largest = item.geometry.coordinates.reduce((best, polygon) => (area(polygon[0]) > area(best[0]) ? polygon : best));
-  return { ...item, geometry: { type: "Polygon", coordinates: largest } };
-}
-
-/** White diagonal stripes on a transparent tile, for the hatch layers' fill-pattern. */
-function hatchImage() {
-  const ratio = Math.max(1, Math.round(window.devicePixelRatio || 1));
-  const size = 8 * ratio;
-  const canvas = document.createElement("canvas");
-  canvas.width = size;
-  canvas.height = size;
-  const context = canvas.getContext("2d");
-  if (!context) return null;
-  context.strokeStyle = "#ffffff";
-  context.lineWidth = 1.5 * ratio;
-  // Three strokes so the stripes join across tile edges.
-  for (const offset of [-size, 0, size]) {
-    context.beginPath();
-    context.moveTo(offset, size);
-    context.lineTo(offset + size, 0);
-    context.stroke();
-  }
-  return { image: context.getImageData(0, 0, size, size), ratio };
-}
-/** Districts in states that adopted a new map for 2026; their outlines are the 119th Congress lines. */
-const redistrictedFilter = ["in", ["get", "state"], ["literal", [...REDISTRICTED_STATES]]];
+const redrawn = redistrictedFilter("state");
 
 type LayerStatus = "idle" | "loading" | "ready" | "missing" | "error";
 
@@ -230,24 +191,16 @@ export default function ElectionMap(props: ElectionMapProps) {
 
       const start = initialViewRef.current;
       try {
-        map = new maplibregl.Map({
+        map = createMap({
           container: containerRef.current,
           style,
           ...(start ? { center: [start.lon, start.lat] as [number, number], zoom: start.zoom } : { bounds: LOWER_48_BOUNDS, fitBoundsOptions: { padding: 24 } }),
-          minZoom: 1.5,
-          maxZoom: 11,
           attributionControl: { compact: true },
-          dragRotate: false,
-          // Shift-click adds to the selection; box zoom would swallow Shift+mousedown.
-          boxZoom: false,
-          pitchWithRotate: false,
-          touchPitch: false,
         });
       } catch {
         setStatus("no-webgl");
         return;
       }
-      map.touchZoomRotate.disableRotation();
       map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
       mapRef.current = map;
       resizeObserver = new ResizeObserver(([entry]) => {
@@ -259,10 +212,9 @@ export default function ElectionMap(props: ElectionMapProps) {
         if (!map) return;
         // Election overlays go under the basemap's labels so place names stay readable.
         const beforeId = map.getStyle().layers.find((item) => item.type === "symbol")?.id;
-        const empty = { type: "FeatureCollection" as const, features: [] };
         map.addSource("states", { type: "geojson", data: states, promoteId: "code" });
-        map.addSource("districts", { type: "geojson", data: empty, promoteId: "code" });
-        map.addSource("counties", { type: "geojson", data: empty, promoteId: "fips" });
+        map.addSource("districts", { type: "geojson", data: EMPTY_SHAPES, promoteId: "code" });
+        map.addSource("counties", { type: "geojson", data: EMPTY_SHAPES, promoteId: "fips" });
 
         const colors = themeRef.current;
         map.addLayer({ id: "states-fill", type: "fill", source: "states", paint: {
@@ -292,7 +244,7 @@ export default function ElectionMap(props: ElectionMapProps) {
         map.addLayer({ id: "districts-line", type: "line", source: "districts", layout: { visibility: "none" }, paint: {
           "line-color": colors.primary, "line-opacity": 0.7, "line-width": ["interpolate", ["linear"], ["zoom"], 3, 0.4, 8, 1.4] as never,
         } }, beforeId);
-        map.addLayer({ id: "districts-outdated-line", type: "line", source: "districts", layout: { visibility: "none" }, filter: redistrictedFilter as never, paint: {
+        map.addLayer({ id: "districts-outdated-line", type: "line", source: "districts", layout: { visibility: "none" }, filter: redrawn as never, paint: {
           "line-color": colors.warning, "line-opacity": 0.85, "line-dasharray": [2, 2],
           "line-width": ["interpolate", ["linear"], ["zoom"], 3, 0.6, 8, 1.6] as never,
         } }, beforeId);
@@ -304,13 +256,9 @@ export default function ElectionMap(props: ElectionMapProps) {
         } }, beforeId);
 
         // Labels need the basemap's glyphs; the fallback style has none, so it shows colours only.
-        // Prefer an upright bold or medium face; the basemap's first symbol layer is often italic water names.
-        const stacks = map.getStyle().layers.map((item) => (item.type === "symbol" ? item.layout?.["text-font"] : undefined))
-          .filter((font): font is string[] => Array.isArray(font) && font.every((part) => typeof part === "string"))
-          .filter((font) => !font.some((part) => /italic/i.test(part)));
-        const fontStack = stacks.find((font) => font.some((part) => /bold|medium/i.test(part))) ?? stacks[0];
-        if (map.getStyle().glyphs && fontStack) {
-          map.addSource("states-labels", { type: "geojson", data: empty });
+        const fontStack = labelFont(map);
+        if (fontStack) {
+          map.addSource("states-labels", { type: "geojson", data: EMPTY_SHAPES });
           map.addLayer({ id: "states-labels", type: "symbol", source: "states-labels", layout: {
             "text-field": ["get", "text"], "text-font": fontStack, "text-size": 12, "text-line-height": 1.25, "text-padding": 1,
           }, paint: { "text-color": ["get", "ink"] as never } });
@@ -467,8 +415,8 @@ export default function ElectionMap(props: ElectionMapProps) {
     for (const id of ["districts-fill", "districts-hatch", "counties-fill", "counties-line"]) map.setFilter(id, stateFilter as never);
     // Redistricted states get a dashed outline; line-dasharray cannot vary per feature.
     const both = (filter: unknown[]) => (stateFilter ? ["all", stateFilter, filter] : filter) as never;
-    map.setFilter("districts-line", outdatedLines ? both(["!", redistrictedFilter]) : stateFilter as never);
-    map.setFilter("districts-outdated-line", both(redistrictedFilter));
+    map.setFilter("districts-line", outdatedLines ? both(["!", redrawn]) : stateFilter as never);
+    map.setFilter("districts-outdated-line", both(redrawn));
   }, [layer, ready, selectedState, overlayOn, overlayPainted, overlayColors, overlayFallback, outdatedLines, theme]);
 
   // Overlay colour bins, as feature state on the layer's source (over 3,000 counties). Live odds

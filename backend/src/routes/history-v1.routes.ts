@@ -1,0 +1,87 @@
+import compression from 'compression';
+import { Router, type Request, type Response } from 'express';
+import { prisma } from '../config/database.js';
+import { env } from '../config/env.js';
+import { dbBootstrapPayload } from '../features/election-results/read-model.js';
+import { CURRENT_YEAR, results2026, type Results2026 } from '../features/history/results-2026.js';
+import { compareAnswer, electionsAnswer, HistoryInputError, loadElections, parseCompare, parsePlaceId, placeAnswer, type HistoryDeps } from '../features/history/service.js';
+import { respondV1 } from '../utils/v1-http.js';
+
+/**
+ * Past results and comparisons under /api/v1 (#137, #138): /elections, /compare and /places/:id.
+ * The contract is in docs/plans/phase-2-contracts.md.
+ */
+const router = Router();
+router.use(['/elections', '/compare', '/places'], compression());
+
+/** Past elections change only when a file is loaded; 2026 changes as states finish and certify. */
+const PAST = { ttlMs: 3_600_000, maxAgeSeconds: 3_600 };
+const CURRENT = { ttlMs: 60_000, maxAgeSeconds: 60 };
+
+/** Keeps the newest answer for a minute, so asking for many pairs of elections reads each thing once. */
+function kept<T>(load: () => Promise<T>): () => Promise<T> {
+  let last: { at: number; promise: Promise<T> } | null = null;
+  return () => {
+    if (last && Date.now() - last.at < CURRENT.ttlMs) return last.promise;
+    const entry = { at: Date.now(), promise: load() };
+    last = entry;
+    entry.promise.catch(() => {
+      if (last === entry) last = null;
+    });
+    return entry.promise;
+  };
+}
+
+async function read2026(includeUnits: boolean): Promise<Results2026 | null> {
+  // With the dashboard off or on fixtures, /results/bootstrap has no real 2026 results either.
+  if (!env.FEATURE_ELECTION_DASHBOARD || env.RESULTS_READ_SOURCE !== 'database') return null;
+  const body = await dbBootstrapPayload(prisma, {
+    mockEnabled: env.RESULTS_PROVIDER_MOCK_ENABLED,
+    enabledProviderKeys: env.RESULTS_PROVIDER_ENABLED_IDS,
+    staleAfterSeconds: env.RESULTS_STALE_AFTER_SECONDS,
+    showTestData: env.CIVICAPI_ACCEPT_TEST_DATA,
+  }, new Date(), { includeUnits });
+  return body && results2026(body.data.results);
+}
+
+const withCounties = kept(() => read2026(true));
+const withoutCounties = kept(() => read2026(false));
+const deps: HistoryDeps = {
+  db: prisma,
+  current: ({ counties }) => (counties ? withCounties() : withoutCounties()),
+  acsYear: env.CENSUS_ACS_YEAR,
+};
+const elections = kept(() => loadElections(deps));
+
+/** Answers 400 with the reason for a request we can't answer, and 503 when the database can't be read. */
+async function checked<T>(res: Response, check: () => T | Promise<T>): Promise<T | null> {
+  try {
+    return await check();
+  } catch (error) {
+    res.set('Cache-Control', 'no-store');
+    if (error instanceof HistoryInputError) res.status(400).json({ error: error.message });
+    else {
+      console.error('[v1] history request failed:', error instanceof Error ? error.message : error);
+      res.status(503).json({ error: 'Temporarily unavailable' });
+    }
+    return null;
+  }
+}
+
+router.get('/elections', (req, res) => respondV1(req, res, { key: 'elections', ...CURRENT, load: async () => electionsAnswer(await elections()) }));
+
+router.get('/compare', async (req: Request, res: Response) => {
+  const request = await checked(res, async () => parseCompare(req.query, (await elections()).elections));
+  if (!request) return;
+  const { from, to, geography, state } = request;
+  const lifetime = from.year === CURRENT_YEAR || to.year === CURRENT_YEAR ? CURRENT : PAST;
+  await respondV1(req, res, { key: `compare:${from.id}:${to.id}:${geography}:${state ?? 'all'}`, ...lifetime, load: () => compareAnswer(deps, request) });
+});
+
+router.get('/places/:id', async (req: Request<{ id: string }>, res: Response) => {
+  const place = await checked(res, () => parsePlaceId(req.params.id));
+  if (!place) return;
+  await respondV1(req, res, { key: `place:${place.id}`, ...CURRENT, load: async () => placeAnswer(deps, place, await elections()), missing: 'We have no results for this place.' });
+});
+
+export default router;

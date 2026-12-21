@@ -5,8 +5,7 @@ import {
   classifyPollType,
   normalizeParty,
   parseVoteHubPoll,
-  pollList,
-  pollTypeList,
+  pollPage,
   raceHintFromText,
   VoteHubClient,
   VoteHubRequestError,
@@ -25,7 +24,7 @@ test('a VoteHub record parses into a poll', () => {
   assert.ok(parsed.ok);
   assert.deepEqual(parsed.poll, {
     externalId: 'vh-1001',
-    pollType: 'us-senate',
+    pollType: 'us-senator',
     office: 'SENATE',
     subject: 'Ohio Senate',
     pollster: 'Emerson College',
@@ -118,11 +117,11 @@ test('parties normalize to the codes the frontend colours', () => {
 });
 
 test('poll lists may be bare or wrapped', () => {
-  assert.deepEqual(pollList([1]), [1]);
-  assert.deepEqual(pollList({ polls: [1] }), [1]);
-  assert.deepEqual(pollList({ data: [1] }), [1]);
-  assert.throws(() => pollList({ error: 'x' }), VoteHubRequestError);
-  assert.deepEqual(pollTypeList(['approval', ' us-senate ', '', { name: 'us-representative' }]), ['approval', 'us-senate', 'us-representative']);
+  assert.deepEqual(pollPage({ items: [1], total: 7 }), { polls: [1], total: 7 });
+  assert.deepEqual(pollPage([1]), { polls: [1], total: 1 });
+  assert.deepEqual(pollPage({ polls: [1] }), { polls: [1], total: 1 });
+  assert.deepEqual(pollPage({ data: [1] }), { polls: [1], total: 1 });
+  assert.throws(() => pollPage({ error: 'x' }), VoteHubRequestError);
 });
 
 test('the client paces requests, retries server errors, and gives up on client errors', async () => {
@@ -131,20 +130,40 @@ test('the client paces requests, retries server errors, and gives up on client e
   const clock = { now: () => now, sleep: async (ms: number) => { sleeps.push(ms); now += ms; } };
   let failures = 1;
   const requested: string[] = [];
-  const fetchImpl = fakeVoteHubFetch({ pollTypes: ['approval', 'us-senate'], polls: { 'us-senate': [votehubPoll()] } }, (url) => requested.push(url.pathname + url.search));
+  const fetchImpl = fakeVoteHubFetch({ 'us-senator': [votehubPoll()], governor: 410 }, (url) => requested.push(url.pathname + url.search));
   const flaky: typeof fetch = async (input, init) => {
     if (failures-- > 0) return new Response('busy', { status: 503 });
     return fetchImpl(input, init);
   };
-  const client = new VoteHubClient({ baseUrl: 'https://api.votehub.com/', fetchImpl: flaky, retryDelayMs: 100, minIntervalMs: 1000, clock });
+  const client = new VoteHubClient({ baseUrl: 'https://polling.votehub.com/', fetchImpl: flaky, retryDelayMs: 100, minIntervalMs: 1000, clock });
 
-  assert.deepEqual(await client.getPollTypes(), ['approval', 'us-senate']);
-  assert.equal((await client.getPolls('us-senate')).length, 1);
-  assert.deepEqual(requested, ['/poll-types', '/polls?poll_type=us-senate']);
+  assert.equal((await client.getPolls('us-senator')).length, 1);
+  assert.equal((await client.getNewestPolls('us-senator')).length, 1);
+  assert.deepEqual(requested, ['/polls?poll_type=us-senator&limit=500', '/polls?poll_type=us-senator&limit=500']);
   assert.equal(client.requestCount, 3);
   // A 100 ms back-off after the 503, then the pacing gaps.
   assert.deepEqual(sleeps, [100, 900, 1000]);
 
-  await assert.rejects(client.getPolls('governor'), (error: Error) => error instanceof VoteHubRequestError && /400/.test(error.message));
+  await assert.rejects(client.getPolls('governor'), (error: Error) => error instanceof VoteHubRequestError && /410/.test(error.message));
   assert.equal(client.requestCount, 4);
+});
+
+test('a long list is read page by page, and one that stops short is an error', async () => {
+  const many = Array.from({ length: 1201 }, (_, index) => votehubPoll({ id: `vh-${index}` }));
+  const offsets: Array<string | null> = [];
+  const client = (fetchImpl: typeof fetch) => new VoteHubClient({ baseUrl: 'https://polling.votehub.com', retries: 0, minIntervalMs: 0, fetchImpl });
+  const paged = client(fakeVoteHubFetch({ 'us-senator': many }, (url) => offsets.push(url.searchParams.get('offset'))));
+  const ids = (await paged.getPolls('us-senator')).map((poll) => (poll as { id: string }).id);
+  assert.deepEqual([ids.length, new Set(ids).size], [1201, 1201]);
+  assert.deepEqual(offsets, [null, '500', '1000']);
+
+  // The newest polls take one request however long the list is.
+  assert.equal((await paged.getNewestPolls('us-senator')).length, 500);
+  assert.equal(offsets.length, 4);
+
+  // An unknown type is an empty list, not an error.
+  assert.deepEqual(await paged.getPolls('us-senate'), []);
+
+  const short = client((async (input: string) => new Response(JSON.stringify({ items: new URL(input).searchParams.has('offset') ? [] : many.slice(0, 500), total: 1201 }))) as typeof fetch);
+  await assert.rejects(short.getPolls('us-senator'), /500 of 1201 us-senator polls/);
 });

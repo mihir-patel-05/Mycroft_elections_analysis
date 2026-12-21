@@ -30,19 +30,19 @@ export const nationalPollsEnabled = import.meta.env.VITE_FEATURE_NATIONAL_POLLS 
 /** Top political stories of the past 24 hours: the /news page and the monitor's Top stories card. Off unless set to "true"; needs NEWS_ENABLED on the backend. */
 export const newsEnabled = flag(import.meta.env.VITE_FEATURE_NEWS);
 /**
- * The War Room dashboard at /war-room. Off unless set to "true", unlike the flags above: the current monitor is what
- * voters use on election night, so the War Room stays out of production builds (and its code is never downloaded)
- * until the cut-over. See docs/plans/war-room-frontend.md.
+ * Whitehall, the election analysis app: the home page, its tabs, and the redirects from the old /war-room addresses,
+ * with the monitor moved to /monitor. Off unless set to "true", unlike the flags above, so a build without it is the
+ * old site and never downloads Whitehall's code. See specs/003-whitehall-shell/.
  */
 export const warRoomEnabled = import.meta.env.VITE_FEATURE_WAR_ROOM === "true";
 /**
- * Live election results (civicAPI through /api/v1) in the War Room: the Night screen, the map's Results lens, and
- * each dossier. On unless set to "false"; until the backend serves a results source the War Room says so.
+ * Live election results (civicAPI through /api/v1) in Whitehall: the result, Election night, the map's Results
+ * lens, and each race page. On unless set to "false"; until the backend serves a results source the screens say so.
  */
 export const liveResultsEnabled = import.meta.env.VITE_RESULTS_LIVE_ENABLED !== "false";
 /** The Live coverage panel (network YouTube streams, click to load). On unless set to "false"; admins can also hide it. */
 export const liveStreamsEnabled = import.meta.env.VITE_FEATURE_LIVE_STREAMS !== "false";
 /** The map's Cost of living tab (EIA gasoline and diesel prices by state). On unless set to "false"; says so until the EIA sync has run. */
 export const costOfLivingEnabled = import.meta.env.VITE_FEATURE_COST_OF_LIVING !== "false";
-/** The War Room's early vote tracker (civicAPI, by state and county) and the map's Early vote tab. On unless set to "false"; needs EARLY_VOTE_ENABLED on the backend. */
+/** The early vote tracker at /early-vote (civicAPI, by state and county) and the map's Early vote tab. On unless set to "false"; needs EARLY_VOTE_ENABLED on the backend. */
 export const earlyVoteEnabled = import.meta.env.VITE_FEATURE_EARLY_VOTE !== "false";

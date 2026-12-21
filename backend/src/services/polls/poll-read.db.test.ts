@@ -24,9 +24,8 @@ test('race polls and averages are read from published polls only, and reviews pu
     await assert.rejects(getRacePolls(db, 'OH-SEN', { now: NOW, source: SOURCE }), PollsNotLoadedError);
 
     const routes = {
-      pollTypes: ['us-senate', 'us-representative'],
       polls: {
-        'us-senate': [
+        'us-senator': [
           votehubPoll({ id: 'a', pollster: 'Emerson College', end_date: '2026-10-25', answers: [{ choice: 'Brown', pct: 47 }, { choice: 'Husted', pct: 49 }] }),
           votehubPoll({ id: 'b', pollster: 'Siena', end_date: '2026-10-25', answers: [{ choice: 'Brown', pct: 49 }, { choice: 'Husted', pct: 47 }] }),
           votehubPoll({ id: 'c', pollster: 'Siena', end_date: '2026-09-01', start_date: '2026-08-28', answers: [{ choice: 'Brown', pct: 40 }, { choice: 'Husted', pct: 55 }] }),
@@ -37,7 +36,7 @@ test('race polls and averages are read from published polls only, and reviews pu
         'us-representative': [],
       },
     };
-    const client = new VoteHubClient({ baseUrl: 'https://api.votehub.com', retries: 0, minIntervalMs: 0, fetchImpl: fakeVoteHubFetch(routes) });
+    const client = new VoteHubClient({ baseUrl: 'https://polling.votehub.com', retries: 0, minIntervalMs: 0, fetchImpl: fakeVoteHubFetch(routes.polls) });
     await syncPolls(db, client, CANDIDATES, { source: SOURCE, now: NOW, log: () => {} });
 
     const ohio = await getRacePolls(db, 'OH-SEN', { now: NOW, source: SOURCE });

@@ -361,7 +361,7 @@ jobs:
         env:
           # Must match e2e/env.ts: Vite inlines the API address.
           VITE_API_URL: http://127.0.0.1:3001
-          # Whitehall (still /war-room in the code) and the news page are off unless set.
+          # Whitehall and the news page are off unless set.
           VITE_FEATURE_WAR_ROOM: 'true'
           VITE_FEATURE_NEWS: 'true'
           VITE_FEATURE_ELECTION_DASHBOARD: 'true'

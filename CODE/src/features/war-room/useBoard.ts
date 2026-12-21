@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useOddsView, type SeatHolder } from "@/features/election-monitor/oddsMap";
 import { useKalshiMarkets } from "@/features/election-monitor/useKalshiLive";
+import { noPrice } from "./night/afterNight";
 
 /**
  * Both chambers' odds views from the one shared Kalshi stream, plus the House holders once their file has loaded.
@@ -29,3 +30,6 @@ export function useBoard() {
 }
 
 export type Board = ReturnType<typeof useBoard>;
+
+/** Why there are no prices: the markets have closed, the feed is down, or it is still connecting. */
+export const noPricesText = (status: Board["status"]) => noPrice(Date.now(), status === "offline" ? "Kalshi feed offline · no prices" : "Waiting for Kalshi prices…");

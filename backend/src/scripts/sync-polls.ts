@@ -2,7 +2,7 @@
 /**
  * Load 2026 Senate and House polls from VoteHub. See src/services/polls/.
  *
- * Needs egress to api.votehub.com, a reachable DATABASE_URL (to read
+ * Needs egress to polling.votehub.com, a reachable DATABASE_URL (to read
  * candidates), and POLLS_DATABASE_URL (where polls are written). VoteHub needs
  * no key. A run makes about three requests, one second apart.
  *

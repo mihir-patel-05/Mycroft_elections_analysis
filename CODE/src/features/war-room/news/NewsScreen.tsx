@@ -9,7 +9,7 @@ import { useNow } from "../useNow";
 import { StoryList } from "./StoryList";
 import { statesIn, storiesFor, topicsIn } from "./stories";
 
-/** The past 24 hours' top political stories, filtered by topic and state, in the War Room. */
+/** The past 24 hours' top political stories, filtered by topic and state. */
 export function NewsScreen() {
   const [search, setSearch] = useSearchParams();
   const query = useTopStories();
@@ -34,7 +34,6 @@ export function NewsScreen() {
     <>
       <div className="wr-head">
         <div>
-          <div className="wr-eyebrow">OPS // News // {state ? STATE_NAMES[state] : "National"}</div>
           <h1 className="wr-page-title">Top political stories</h1>
         </div>
         <div className="wr-head-actions">

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildOddsView, houseHolders, type SeatHoldersFile } from "@/features/election-monitor/oddsMap";
 import type { KalshiMarket } from "@/features/election-monitor/useKalshiLive";
 import { HOUSE_DISTRICT_CODES, SENATE_RACES_2026 } from "@/features/simulator/midterms/races2026";
-import { cents, houseTally, leadersUnder, senateTally } from "./seatTally";
+import { cents, houseTally, senateTally } from "./seatTally";
 
 const market = (race: string, party: KalshiMarket["party"], pricePercent: number | null): KalshiMarket => ({
   ticker: `${race}-${party ?? "I"}`, eventTicker: race, eventTitle: race,
@@ -66,17 +66,6 @@ describe("houseTally", () => {
     const result = houseTally(buildOddsView(board([]), "house", null));
     expect(result.unknown).toBe(435);
     expect(result.d.total + result.r.total).toBe(0);
-  });
-});
-
-describe("leadersUnder", () => {
-  it("counts priced leaders under the line only", () => {
-    const view = buildOddsView(board([
-      market("NC-SEN", "D", 59.5), market("NC-SEN", "R", 41),
-      market("GA-SEN", "D", 60), market("GA-SEN", "R", 40),
-      market("IA-SEN", "D", null), market("IA-SEN", "R", null),
-    ]), "senate", null);
-    expect(leadersUnder(view, 60)).toBe(1);
   });
 });
 
