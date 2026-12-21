@@ -56,7 +56,7 @@ This is the single planning document for the repo. It replaces all earlier plans
   - browser smoke tests of the built API and web app together (`e2e/`), with every outside provider unreachable
   - the three Docker images, built and started; the backup's dump-and-restore check; a secret scan of the new commits; new high or critical dependency advisories
   - A PR runs only the jobs its files can affect. One check, **CI passed**, reports the result. It still has to be made a required check in the branch's protection rule on GitHub.
-- **Security:** the anonymous Gemini chat is still an open LLM proxy (M4), and the researcher login has no lockout (M5).
+- **Security:** the researcher login has no lockout (M5). The anonymous Gemini chat (M4) was removed on Dec 21.
 - **Phase 2 is built and live** (`Phase_dev.md` section 7.5): specs 001 to 010, from past results to the home and race pages, with every check passing. It was merged into `Mycroft_post_election_branch` and deployed on Dec 20 (#214, #218), with `admin`, and the past results are on Mycroft's database (checked Dec 21). Still for the owner: the certification deadlines in `admin`, Cloudflare Access in front of it, and a pass through section 7.4 on the live site.
 
 ### 0.4 Whitehall features, in order
@@ -1221,7 +1221,7 @@ Every open `war-room-2.0` issue, in the order to work on it, plus nine tasks the
 | Admin web | React, Vite, TypeScript, Tailwind, served by nginx | `admin-dashboard/` |
 | API | Node 20, Express, TypeScript, Zod, node-cron, `ws` | `backend/` |
 | Database | PostgreSQL with Prisma 6 (Postgres 18 in the Mycroft project; 16 in the legacy project). Target: Postgres with TimescaleDB, PostGIS and pgvector (section 0.5) | `backend/prisma/` |
-| AI | Anthropic Claude (`@anthropic-ai/sdk`) for chat (section 4.12) and the agents, through one provider layer. Gemini (`@google/generative-ai`) runs today's chat until 4.12 ships. | `backend/src/` |
+| AI | Anthropic Claude (`@anthropic-ai/sdk`) for chat (section 4.12) and the agents, through one provider layer. The anonymous Gemini chat was removed on Dec 21 (security finding M4). | `backend/src/` |
 | Local development | `docker-compose.yml` (Postgres, backend, frontend, admin) | repo root |
 
 ### 5.2 Railway services (one project, `staging` and `production` environments)
@@ -1280,7 +1280,6 @@ Every open `war-room-2.0` issue, in the order to work on it, plus nine tasks the
 | AP Elections API or Decision Desk HQ | Election-night results | **not licensed yet**; AP has not answered (Oct 29); DDHQ is sales-only |
 | Anthropic (Claude) | Research chatbot (section 4.12) and agents | `ANTHROPIC_API_KEY` (chat returns 503 when blank), `CHAT_MODEL`, `CHAT_DAILY_MESSAGE_LIMIT` |
 | Google Identity Services (Sign in with Google) | Chatbot login (section 4.12) | `GOOGLE_CLIENT_ID` (`api`), `VITE_GOOGLE_CLIENT_ID` (`web`); public client ID, no secret |
-| Gemini | Today's anonymous chat; retired when section 4.12 ships | `GEMINI_API_KEY` |
 
 ### 5.5 Moving the main database (Oct 29)
 
