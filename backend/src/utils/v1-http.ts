@@ -119,24 +119,24 @@ export interface V1ReadOptions {
   /** Unique per route and parameters. Build it from parsed parameters, never from the raw URL. */
   key: string;
   ttlMs: number;
-  /** Seconds a browser or CDN may keep the answer. */
-  maxAgeSeconds: number;
+  /** How long a browser or CDN may keep the answer. */
+  cache: CachePolicy;
   /** Resolve null for "no such thing", which answers 404 with `missing`. */
   load: () => Promise<unknown>;
   missing?: string;
 }
 
-export async function respondV1(req: Request, res: Response, { key, ttlMs, maxAgeSeconds, load, missing = 'Not found' }: V1ReadOptions) {
+export async function respondV1(req: Request, res: Response, { key, ttlMs, cache: policy, load, missing = 'Not found' }: V1ReadOptions) {
   try {
     const answer = await read(key, ttlMs, load, Date.now());
     if (!answer) return res.status(404).json({ error: missing });
     res.set('ETag', answer.etag);
-    res.set('Cache-Control', `public, max-age=${maxAgeSeconds}, stale-while-revalidate=${maxAgeSeconds}`);
+    setCache(res, policy);
     if (req.headers['if-none-match'] === answer.etag) return res.status(304).end();
     return res.type('application/json').send(answer.text);
   } catch (error) {
     console.error(`[v1] ${key} failed:`, error instanceof Error ? error.message : error);
-    res.set('Cache-Control', 'no-store');
+    setCache(res, 'private');
     return res.status(503).json({ error: 'Temporarily unavailable' });
   }
 }

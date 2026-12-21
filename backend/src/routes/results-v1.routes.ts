@@ -14,6 +14,7 @@ import {
   dbSourceStatusPayload,
   type ReadModelConfig,
 } from '../features/election-results/read-model.js';
+import { cache } from '../utils/v1-http.js';
 
 const router = Router();
 const fromDatabase = () => env.RESULTS_READ_SOURCE === 'database';
@@ -67,7 +68,6 @@ export function stableEtagFor(body: unknown) {
 
 function respond(req: Request, res: Response, body: unknown, etag = etagFor(body)) {
   res.set('ETag', etag);
-  res.set('Cache-Control', 'private, max-age=0, must-revalidate');
   if (req.headers['if-none-match'] === etag) return res.status(304).end();
   return res.json(body);
 }
@@ -121,7 +121,8 @@ async function respondFromDatabase(
   }
 }
 
-router.get('/bootstrap', (req, res) => {
+// Live while results are counted: the CDN answers for at most ~10 seconds, and ETags let browsers skip the body.
+router.get('/bootstrap', cache('live'), (req, res) => {
   if (!fromDatabase()) return respond(req, res, mockBootstrapPayload());
   // `?units=none` leaves out counties, which come from /contests/:id/results/current for one race.
   const includeUnits = req.query.units !== 'none';
@@ -134,7 +135,7 @@ export function mockCurrentResult(contestId: string) {
   );
 }
 
-router.get('/contests/:id/results/current', (req, res) => {
+router.get('/contests/:id/results/current', cache('live'), (req, res) => {
   if (fromDatabase()) {
     return respondFromDatabase(req, res, () => cachedRead(`contest:${req.params.id}`, () => dbCurrentResult(prisma, readModelConfig(), req.params.id)), {
       status: 404, body: { error: 'Contest not found' },
@@ -150,7 +151,7 @@ export function mockSourceStatusPayload() {
   return { data: { sources }, meta: metadata() };
 }
 
-router.get('/sources/status', (req, res) => {
+router.get('/sources/status', cache('live'), (req, res) => {
   if (!fromDatabase()) return respond(req, res, mockSourceStatusPayload());
   return respondFromDatabase(req, res, () => cachedRead('sources', () => dbSourceStatusPayload(prisma, readModelConfig())), { status: 503, body: NO_SOURCE });
 });

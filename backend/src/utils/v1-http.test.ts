@@ -17,7 +17,7 @@ function fakeResponse() {
   return { res: res as unknown as Response, seen };
 }
 const request = (etag?: string) => ({ headers: etag ? { 'if-none-match': etag } : {} }) as unknown as Request;
-const options = (load: () => Promise<unknown>) => ({ key: 'test', ttlMs: 60_000, maxAgeSeconds: 300, load });
+const options = (load: () => Promise<unknown>) => ({ key: 'test', ttlMs: 60_000, cache: 'standard' as const, load });
 
 test('one load serves many requests, and an unchanged answer is a 304', async () => {
   clearV1Cache();
@@ -25,7 +25,7 @@ test('one load serves many requests, and an unchanged answer is a 304', async ()
   const load = async () => { loads++; return envelope({ n: 1 }); };
   const first = fakeResponse();
   await respondV1(request(), first.res, options(load));
-  assert.equal(first.seen.headers['Cache-Control'], 'public, max-age=300, stale-while-revalidate=300');
+  assert.equal(first.seen.headers['Cache-Control'], CACHE_POLICIES.standard);
   assert.deepEqual((first.seen.body as { data: unknown }).data, { n: 1 });
   const second = fakeResponse();
   await respondV1(request(first.seen.headers.ETag), second.res, options(load));
