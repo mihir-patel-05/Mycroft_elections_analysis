@@ -1,6 +1,6 @@
 # Mycroft (Whitehall first)
 
-- **Names:** Mycroft is the suite of political and policy analysis tools. Whitehall ("Mycroft Whitehall") is its U.S. election analysis tool, the app formerly called the War Room (`CODE/`). VoteInformed was the pre-election site; older docs and code still use that name and "War Room".
+- **Names:** Mycroft is the suite of political and policy analysis tools. Whitehall ("Mycroft Whitehall") is its U.S. election analysis and forecasting tool, the app formerly called the War Room (`CODE/`). VoteInformed was the pre-election site; older docs and code still use that name and "War Room".
 - **Scope:** Whitehall first, and only Whitehall for now. Don't start work for another Mycroft app (Markets, legAI, Money, Referee, Simulator) or suite-wide pieces (shared accounts, public API keys, the hub) until Whitehall ships. See `PLAN.md` section 0.
 - **Branches:** `Mycroft_post_election_branch` is the main branch for the Mycroft post-election product and the one that gets deployed. All work merges into it: branch from it, open every pull request against it (never `main` or `2026Midterm_intel_v2`), and merge `origin/Mycroft_post_election_branch` into your branch to resolve conflicts.
 - **Hosting:** the Railway project "Mycroft" is the primary project. "attractive-victory" and "impartial-expression" are legacy: add nothing to them.

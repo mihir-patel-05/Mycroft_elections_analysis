@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>2028 hub</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="whitehall.css">
+<script src="fc.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&amp;family=JetBrains+Mono:wght@400..700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="wh" style="padding: {{pad}}">
+
+  <div style="padding-top: 14px; display: flex; flex-direction: column; gap: 10px">
+    <p class="eyebrow">2028 hub · F-94, F-82, F-96</p>
+    <h1 class="h1">The road to November 7, 2028</h1>
+    <p class="lede">Everything about the cycle that isn't the forecast itself: what is on the ballot, what happens next, the national mood, and how the electorate has changed since 2024.</p>
+  </div>
+
+  <div style="display: grid; gap: 0 32px; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); margin-top: 14px; border-top: 1px solid var(--ink-3)">
+    <div style="padding: 12px 0; border-bottom: 1px solid var(--hair)"><div class="eyebrow">Election day</div><div class="mid">266 <span class="small" style="font-weight: 500">days</span></div><div class="small num">Tue, Nov 7, 2028</div></div>
+    <div style="padding: 12px 0; border-bottom: 1px solid var(--hair)"><div class="eyebrow">President</div><div class="mid">538 <span class="small" style="font-weight: 500">electoral votes</span></div><button type="button" class="lnk" onClick="{{goForecast}}">Open the forecast</button></div>
+    <div style="padding: 12px 0; border-bottom: 1px solid var(--hair)"><div class="eyebrow">Senate</div><div class="mid">34 <span class="small" style="font-weight: 500">seats up</span></div><div class="small">7 rated competitive on fundamentals</div></div>
+    <div style="padding: 12px 0; border-bottom: 1px solid var(--hair)"><div class="eyebrow">House</div><div class="mid">435 <span class="small" style="font-weight: 500">seats</span></div><div class="small">6 states on new district lines</div></div>
+    <div style="padding: 12px 0; border-bottom: 1px solid var(--hair)"><div class="eyebrow">Governors</div><div class="mid">11 <span class="small" style="font-weight: 500">races</span></div><div class="small">Results and tracking; no forecast yet</div></div>
+  </div>
+
+  <div class="split" style="margin-top: 0">
+    <div class="main">
+      <section class="sec">
+        <div class="sec-h">
+          <h2 class="h2">National environment · one estimate, its parts shown</h2>
+          <span class="num" style="font-weight: 700">{{envNow}}</span>
+        </div>
+        <div class="row" style="margin-bottom: 8px" role="group" aria-label="Lines to show">
+          <sc-for list="{{parts}}" as="p" hint-placeholder-count="5">
+            <button type="button" class="btn sm" onClick="{{p.toggle}}" aria-pressed="{{p.on}}">{{p.label}}</button>
+          </sc-for>
+        </div>
+        <svg class="ch" viewBox="0 0 1000 270" role="img" aria-label="National environment since June 2027, with the poll, approval and special election parts">
+          <line class="gr" x1="48" x2="1000" y1="30" y2="30"></line><text x="4" y="34">D +6</text>
+          <line class="gr" x1="48" x2="1000" y1="80" y2="80"></line><text x="4" y="84">D +3</text>
+          <line class="dash" x1="48" x2="1000" y1="130" y2="130"></line><text x="4" y="134">Even</text>
+          <line class="gr" x1="48" x2="1000" y1="180" y2="180"></line><text x="4" y="184">R +3</text>
+          <sc-for list="{{lines}}" as="l" hint-placeholder-count="4">
+            <polyline points="{{l.pts}}" style="fill: none; stroke: var(--ink-3); stroke-width: 1.2; stroke-dasharray: {{l.dash}}"></polyline>
+            <text x="{{l.lx}}" y="{{l.ly}}" text-anchor="middle">{{l.tag}}</text>
+          </sc-for>
+          <polyline class="li" points="{{envPts}}" style="stroke-width: 2.4"></polyline>
+          <circle class="fm" cx="990" cy="{{envY}}" r="6"></circle>
+          <line class="ax" x1="48" x2="1000" y1="230" y2="230"></line>
+          <text x="52" y="248">Jun 2027</text><text x="524" y="248" text-anchor="middle">Oct 2027</text><text x="996" y="248" text-anchor="end">Feb 2028</text>
+        </svg>
+        <div class="tbl-box" style="margin-top: 10px">
+          <table class="tbl" style="min-width: 640px">
+            <thead><tr><th>Part</th><th class="r">Now</th><th class="r">A month ago</th><th class="r">Weight</th><th>Source</th></tr></thead>
+            <tbody>
+              <sc-for list="{{partRows}}" as="r" hint-placeholder-count="4">
+                <tr><td style="font-weight: 700">{{r.name}}</td><td class="r num">{{r.now}}</td><td class="r num">{{r.then}}</td><td class="r num">{{r.w}}</td><td class="small">{{r.src}}</td></tr>
+              </sc-for>
+            </tbody>
+          </table>
+        </div>
+        <p class="src" style="margin-top: 8px"><b>Method</b>whitehall-env 0.3: a weighted average of the parts, each put on the scale of a national margin. The weights are published and fixed between versions. It is an input to the forecast and is shown here on its own.</p>
+      </section>
+    </div>
+
+    <aside class="side" style="flex-basis: 360px">
+      <section class="sec">
+        <div class="sec-h"><h2 class="h2">What happens next</h2><span class="chip dot">Dates illustrative</span></div>
+        <ul class="rule-list">
+          <sc-for list="{{cal}}" as="c" hint-placeholder-count="8">
+            <li style="display: grid; grid-template-columns: 86px 1fr; gap: 8px"><span class="num" style="font-weight: 700">{{c.date}}</span><span><strong>{{c.what}}</strong><br><span class="small">{{c.note}}</span></span></li>
+          </sc-for>
+        </ul>
+        <button type="button" class="btn sm" style="margin-top: 10px" onClick="{{goPrim}}">Open the primary tracker</button>
+      </section>
+    </aside>
+  </div>
+
+  <section class="sec">
+    <div class="sec-h">
+      <h2 class="h2">On the ballot · {{raceTitle}}</h2>
+      <div class="seg" role="group" aria-label="Office">
+        <button type="button" class="btn sm" onClick="{{setSen}}" aria-pressed="{{senP}}">Senate</button>
+        <button type="button" class="btn sm" onClick="{{setHouse}}" aria-pressed="{{houseP}}">House</button>
+        <button type="button" class="btn sm" onClick="{{setGov}}" aria-pressed="{{govP}}">Governors</button>
+      </div>
+    </div>
+    <div class="tbl-box">
+      <table class="tbl" style="min-width: 860px">
+        <thead><tr><th>Race</th><th>Seat holder</th><th>Status</th><th class="r">The lean (fundamentals)</th><th class="r">2024 president here</th><th class="r">Raised so far</th><th>Forecast</th></tr></thead>
+        <tbody>
+          <sc-for list="{{races}}" as="r" hint-placeholder-count="8">
+            <tr>
+              <td style="font-weight: 700">{{r.name}}</td>
+              <td><span class="{{r.pm}}"></span>{{r.holder}}</td>
+              <td><span class="{{r.chip}}">{{r.status}}</span></td>
+              <td class="r num">{{r.lean}}</td>
+              <td class="r num">{{r.pres}}</td>
+              <td class="r num">{{r.money}}</td>
+              <td><span class="chip dash">{{r.fc}}</span></td>
+            </tr>
+          </sc-for>
+        </tbody>
+      </table>
+    </div>
+    <p class="small" style="margin: 8px 0 0">{{raceNote}}</p>
+  </section>
+
+  <section class="sec">
+    <div class="sec-h">
+      <h2 class="h2">The changing electorate · since the 2024 election</h2>
+      <select class="sel" value="{{metric}}" onChange="{{onMetric}}" aria-label="Measure">
+        <option value="pop">Population change</option>
+        <option value="reg">Party registration, net change</option>
+        <option value="ba">Share with a college degree</option>
+        <option value="a65">Share aged 65 and over</option>
+      </select>
+    </div>
+    <div class="cols">
+      <div>
+        <sc-for list="{{elect}}" as="e" hint-placeholder-count="7">
+          <div style="display: grid; grid-template-columns: 130px 1fr 96px; gap: 10px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--hair)">
+            <span style="font-weight: 600">{{e.name}}</span>
+            <sc-if value="{{e.has}}" hint-placeholder-val="{{true}}"><span style="position: relative; height: 10px; background: var(--paper-2); display: block"><span style="position: absolute; top: 0; bottom: 0; left: {{e.left}}; width: {{e.w}}; background: {{e.col}}"></span><span style="position: absolute; left: 50%; top: -3px; bottom: -3px; border-left: 1px solid var(--ink-3)"></span></span></sc-if>
+            <sc-if value="{{e.none}}" hint-placeholder-val="{{false}}"><span class="chip dash" style="justify-self: start">Not published by the state</span></sc-if>
+            <span class="num" style="text-align: right; font-weight: 700">{{e.val}}</span>
+          </div>
+        </sc-for>
+      </div>
+      <div class="stack">
+        <p class="prose">{{metricNote}}</p>
+        <p class="prose">These are also layers on the map, down to the county, and starting points in the scenario studio: "what if turnout in the fastest-growing counties rises 5 points?"</p>
+        <p class="src"><b>Source</b>Census Bureau population estimates and ACS; state voter registration files where the state publishes them. As of Feb 1, 2028.</p>
+      </div>
+    </div>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"onNav":{"editor":null,"tsType":"(id: string) => void"},"$preview":{"width":1360,"height":2500}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const F = window.WHF;
+    const st = this.state || {};
+    const standalone = !this.props.onNav;
+    const nav = (id) => { if (this.props.onNav) this.props.onNav(id); };
+    const office = st.office || 'sen';
+    const metric = st.metric || 'pop';
+    const off = st.off || {};
+    const X = (i) => 48 + (i / 36) * 942, Y = (m) => 130 - m * (50 / 3);
+    const wob = (i, a, b, c) => a + Math.sin(i / 5 + b) * c + Math.sin(i / 2.3 + b * 2) * c * 0.4;
+    const defs = [
+      ['polls', 'National polls', '6 4', (i) => wob(i, 0.9 + i * 0.01, 0.4, 1.1), 0.40, 'VoteHub national series'],
+      ['generic', 'Generic ballot', '2 3', (i) => wob(i, 1.6, 2.0, 0.9), 0.25, 'VoteHub, U.S. House generic'],
+      ['approve', 'Presidential approval', '10 3 2 3', (i) => wob(i, -0.6 + i * 0.03, 4.1, 1.3), 0.20, 'Net approval, rescaled to a margin'],
+      ['specials', 'Special elections index', '1 5', (i) => wob(i, 2.6 - i * 0.02, 1.2, 1.6), 0.15, 'Whitehall special elections tracker']
+    ];
+    const series = defs.map((d) => Array.from({ length: 37 }, (_, i) => d[3](i)));
+    const env = Array.from({ length: 37 }, (_, i) => defs.reduce((a, d, k) => a + series[k][i] * d[4], 0));
+    const line = (arr) => arr.map((m, i) => X(i).toFixed(1) + ',' + Y(m).toFixed(1)).join(' ');
+    const sen = [
+      ['Arizona', 'd', 'Democratic', 'Incumbent running', -1.0, 'R +5.5', '$14.2M'], ['Georgia', 'd', 'Democratic', 'Incumbent running', -0.2, 'R +2.2', '$21.8M'], ['Nevada', 'd', 'Democratic', 'Incumbent running', 0.6, 'R +3.1', '$9.6M'],
+      ['New Hampshire', 'd', 'Democratic', 'Open seat', 2.4, 'D +2.8', '$6.1M'], ['North Carolina', 'r', 'Republican', 'Incumbent running', -3.4, 'R +3.2', '$11.4M'], ['Pennsylvania', 'd', 'Democratic', 'Incumbent running', 1.1, 'R +1.7', '$18.9M'],
+      ['Wisconsin', 'r', 'Republican', 'Open seat', 0.3, 'R +0.9', '$7.3M'], ['Ohio', 'r', 'Republican', 'Incumbent running', -8.8, 'R +11.2', '$5.0M']
+    ];
+    const house = [
+      ['TX-28', 'd', 'Democratic', 'New lines', -2.1, 'R +7.0', '$1.9M'], ['CA-13', 'd', 'Democratic', 'New lines', 3.8, 'R +5.4', '$2.6M'], ['NY-17', 'r', 'Republican', 'Incumbent running', 1.9, 'D +0.6', '$3.1M'],
+      ['PA-07', 'r', 'Republican', 'Incumbent running', -0.6, 'R +2.0', '$2.2M'], ['NE-02', 'r', 'Republican', 'Open seat', 2.7, 'D +4.6', '$1.4M'], ['OH-09', 'd', 'Democratic', 'New lines', -4.9, 'R +6.8', '$1.7M'],
+      ['MI-07', 'r', 'Republican', 'Incumbent running', -0.9, 'R +1.3', '$2.0M'], ['AZ-06', 'r', 'Republican', 'Incumbent running', -0.2, 'R +0.7', '$2.8M']
+    ];
+    const gov = [
+      ['North Carolina', 'd', 'Democratic', 'Incumbent running', 0.8, 'R +3.2', '—'], ['New Hampshire', 'r', 'Republican', 'Incumbent running', -3.0, 'D +2.8', '—'], ['Montana', 'r', 'Republican', 'Open seat', -12.5, 'R +19.9', '—'],
+      ['Washington', 'd', 'Democratic', 'Incumbent running', 13.0, 'D +18.2', '—'], ['Indiana', 'r', 'Republican', 'Incumbent running', -12.0, 'R +19.0', '—'], ['Missouri', 'r', 'Republican', 'Incumbent running', -14.5, 'R +18.4', '—']
+    ];
+    const R = office === 'sen' ? sen : office === 'house' ? house : gov;
+    const E = {
+      pop: [['Arizona', 3.1], ['Georgia', 2.4], ['Nevada', 2.9], ['North Carolina', 2.8], ['Michigan', 0.3], ['Pennsylvania', 0.2], ['Wisconsin', 0.5]],
+      reg: [['Arizona', -1.9], ['Georgia', null], ['Nevada', -2.6], ['North Carolina', -1.4], ['Michigan', null], ['Pennsylvania', -2.2], ['Wisconsin', null]],
+      ba: [['Arizona', 1.1], ['Georgia', 1.4], ['Nevada', 0.8], ['North Carolina', 1.3], ['Michigan', 0.9], ['Pennsylvania', 1.0], ['Wisconsin', 0.9]],
+      a65: [['Arizona', 0.9], ['Georgia', 0.7], ['Nevada', 0.8], ['North Carolina', 0.8], ['Michigan', 1.2], ['Pennsylvania', 1.1], ['Wisconsin', 1.2]]
+    };
+    const cfg = { pop: [4, '%', 'Residents, change since July 2024. The Sun Belt battlegrounds grew about ten times as fast as the northern three.'], reg: [3, ' pts', 'Democratic share of registered voters minus Republican share, change since November 2024. Georgia, Michigan and Wisconsin don\'t register voters by party, so nothing is shown for them.'], ba: [2, ' pts', 'Adults 25 and over with a bachelor\'s degree, change in the share since the 2024 ACS.'], a65: [2, ' pts', 'Residents aged 65 and over, change in the share since 2024.'] }[metric];
+    return {
+      pad: standalone ? '0 40px 60px' : '0',
+      goForecast: () => nav('forecast'), goPrim: () => nav('prim'),
+      envNow: F.mar(env[36]) + ' now', envPts: line(env), envY: Y(env[36]).toFixed(1),
+      parts: defs.map((d) => ({ label: d[1], on: off[d[0]] ? 'false' : 'true', toggle: () => this.setState({ off: Object.assign({}, off, { [d[0]]: !off[d[0]] }) }) })),
+      lines: defs.map((d, k) => ({ id: d[0], pts: line(series[k]), dash: d[2], tag: d[1], lx: X([5, 14, 23, 31][k]).toFixed(1), ly: (Y(series[k][[5, 14, 23, 31][k]]) + ([-9, -9, 17, -9][k])).toFixed(1) })).filter((l) => !off[l.id]),
+      partRows: defs.map((d, k) => ({ name: d[1], now: F.mar(series[k][36]), then: F.mar(series[k][32]), w: Math.round(d[4] * 100) + '%', src: d[5] })),
+      cal: [
+        ['Feb 22', 'Next primaries: 2 states', 'Results on the primary tracker as they are counted'], ['Mar 7', 'Super Tuesday: 14 states', 'About a third of all delegates in one night'], ['Apr 15', 'First-quarter fundraising reports', 'FEC filings, loaded the same day'],
+        ['Jun 6', 'Last primaries', 'Both nominations likely settled before this'], ['Jul and Aug', 'Party conventions', 'The forecast switches from "nominee" to named tickets'], ['Sep 22', 'First early voting opens', 'Early-vote tracker turns on'],
+        ['Nov 7', 'Election day', 'Live results, the live forecast and "what\'s still out"'], ['Dec 12', 'Certification deadline', 'The record is locked, then scored']
+      ].map((c) => ({ date: c[0], what: c[1], note: c[2] })),
+      raceTitle: office === 'sen' ? 'Senate, the 8 closest of 34' : office === 'house' ? 'House, 8 of 435 to watch' : 'Governors, 6 of 11',
+      setSen: () => this.setState({ office: 'sen' }), setHouse: () => this.setState({ office: 'house' }), setGov: () => this.setState({ office: 'gov' }),
+      senP: office === 'sen' ? 'true' : 'false', houseP: office === 'house' ? 'true' : 'false', govP: office === 'gov' ? 'true' : 'false',
+      races: R.map((r) => ({ name: r[0], pm: 'pm ' + r[1], holder: r[2], status: r[3], chip: r[3] === 'Open seat' ? 'chip hatch' : r[3] === 'New lines' ? 'chip dot' : 'chip plain', lean: F.mar(r[4]), pres: r[5], money: r[6], fc: office === 'gov' ? 'Not forecast' : 'Arrives with F-84' })),
+      raceNote: office === 'house' ? 'Districts marked "New lines" were redrawn after 2026. Their lean is recomputed from precinct results by the redistricting tracker (#162), and they are not compared with their old numbers.' : office === 'gov' ? 'Governor races have no FEC filings, so money is not shown. They are tracked and, later, scored; they are not forecast in this plan.' : 'The lean is the forecast until polls arrive. Money is from FEC filings through Dec 31, 2027.',
+      metric, onMetric: (e) => this.setState({ metric: e.target.value }),
+      elect: E[metric].map((e) => { const v = e[1]; return { name: e[0], has: v != null, none: v == null, val: v == null ? '' : (v > 0 ? '+' : '−') + Math.abs(v).toFixed(1) + cfg[1], left: v == null ? '50%' : (v >= 0 ? 50 : 50 + (v / cfg[0]) * 50) + '%', w: v == null ? '0' : (Math.abs(v) / cfg[0]) * 50 + '%', col: metric === 'reg' ? (v > 0 ? 'var(--dem)' : 'var(--rep)') : 'var(--ink)' }; }),
+      metricNote: cfg[2]
+    };
+  }
+}
+</script>
+</body>
+</html>
