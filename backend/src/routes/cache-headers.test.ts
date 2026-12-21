@@ -118,6 +118,7 @@ test('each kind of data has the policy it should', () => {
     '/api/early-vote': 'short',
     '/api/war-room/flags': 'short',
     '/api/live-streams': 'short',
+    '/api/v1/field/:year': 'short',
     '/api/candidates': 'standard',
     '/api/elections': 'standard',
     '/api/polls': 'standard',
