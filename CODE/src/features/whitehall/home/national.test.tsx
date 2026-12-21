@@ -28,8 +28,12 @@ const loaded = (): TrendsRead => ({
   loading: false, error: null,
   data: { calculatedBy: "VoteHub", fetchedAt: "2026-12-21T12:20:00Z", source: environment().source, series: [trend("trump_approval", POINTS), trend("generic_ballot_2026", [["2026-11-03", 52.1, 43.3]])] },
 });
+/** The words a reader sees. Keeps only the text between tags, so no tag, whole or partial, is left; a block's end is a space. */
+const words = (markup: string) => [...markup.matchAll(/<(\/?\w+)[^>]*>|[^<]+/g)]
+  .map(([piece, tag]) => (tag ? (/^\/(p|div|h3|td|th|figcaption|summary|section)$/.test(tag) ? " " : "") : piece))
+  .join("").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
 const text = (data: NationalEnvironment, trends: TrendsRead = loaded(), now = NOW) =>
-  renderToStaticMarkup(<NationalView data={data} trends={trends} now={now} />).replace(/<\/(p|div|h3|td|th|figcaption|summary|section)>/g, " ").replace(/<[^>]+>/g, "").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
+  words(renderToStaticMarkup(<NationalView data={data} trends={trends} now={now} />));
 
 describe("the national polls pane", () => {
   it("shows our average with what it rests on, and credits VoteHub", () => {
