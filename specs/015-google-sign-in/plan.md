@@ -2,7 +2,7 @@
 
 ## How
 
-- **Schema** (one additive migration, `20261221120000_google_sign_in`):
+- **Schema** (one additive migration, `20261221140000_google_sign_in`):
   - `users`: `id` (uuid), `google_sub` (unique), `email`, `name` (nullable), `created_at`, `updated_at`,
     `last_sign_in_at`.
   - `user_sessions`: `id`, `token_hash` (unique, SHA-256 hex), `user_id` (cascade delete), `expires_at`,
