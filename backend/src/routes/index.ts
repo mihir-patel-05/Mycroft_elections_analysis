@@ -24,6 +24,7 @@ import earlyVoteRoutes from './early-vote.routes.js';
 import adminPollsRoutes from './admin-polls.routes.js';
 import newsRoutes from './news.routes.js';
 import { candidateController } from '../controllers/candidate.controller.js';
+import { checkDatabase } from '../services/monitoring/readiness.js';
 import { prisma } from '../config/database.js';
 import { env } from '../config/env.js';
 import { cache } from '../utils/v1-http.js';
@@ -85,18 +86,18 @@ router.get('/health/live', cache('private'), (_req, res) => {
 });
 
 const readinessHandler = async (_req: Request, res: Response) => {
-  try {
-    await prisma.$queryRaw`SELECT 1`;
-
+  // A query that fails or takes over 5 seconds is a 503, so an uptime check sees the database is down (specs/014-monitoring).
+  const database = await checkDatabase(prisma);
+  if (database.ok) {
     res.json({
       status: 'ok',
       timestamp: new Date().toISOString(),
       service: '2026 Midterms API',
       database: 'connected',
     });
-  } catch (error) {
+  } else {
     // The driver error can name hosts and credentials; keep it in the logs, not the response.
-    console.error('Readiness check failed:', error instanceof Error ? error.message : error);
+    console.error('Readiness check failed:', database.reason);
     res.status(503).json({
       status: 'error',
       timestamp: new Date().toISOString(),

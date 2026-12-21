@@ -1,3 +1,6 @@
+// First: Sentry, when SENTRY_DSN is set (specs/014-monitoring).
+import './instrument.js';
+import { reportError } from './services/monitoring/sentry.js';
 import express, { Application, Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import rateLimit from 'express-rate-limit';
@@ -145,6 +148,8 @@ app.use((req: Request, res: Response) => {
 // Error handling middleware
 app.use((err: Error, req: Request, res: Response, next: NextFunction) => {
   console.error('❌ Unhandled error:', err);
+  // The route pattern when Express matched one, else the path; never the query string.
+  reportError(err, { method: req.method, route: req.route?.path ? `${req.baseUrl}${req.route.path}` : req.path });
 
   res.status(500).json({
     error: 'Internal Server Error',
