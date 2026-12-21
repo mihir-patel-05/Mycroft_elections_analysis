@@ -16,14 +16,15 @@ No migration, no new Railway service. Two new dependencies: `@sentry/node` in `b
 | `backend/src/services/monitoring/stale-data.ts` | The three checks, the alert repeat rule, the scheduled run |
 | `backend/src/scripts/monitoring-test.ts` | `npm run monitoring:test`: sends a test error and alert |
 | `CODE/src/lib/monitoring/sentry.ts` | Lazy `@sentry/react`; `reportError` with a short queue |
+| `CODE/src/lib/monitoring/sentry-sdk.ts` | Names the three SDK functions used, so the lazy chunk is tree-shaken (33 kB gzipped instead of 160) |
 | `CODE/src/lib/monitoring/scrub.ts` | The same scrubbing rules for browser events |
 | `CODE/src/lib/monitoring/analytics.ts` | Adds the Umami script with its attributes and the `before-send` hook |
 | `CODE/src/main.tsx` | Starts both, and wraps the app in the root error boundary |
 | `CODE/src/components/ErrorBoundary.tsx` | Reports a caught render error |
 | `CODE/Dockerfile`, `CODE/vite.config.ts` | Build args; release and environment fall back to Railway's build variables |
 
-**Lazy loading.** `web` imports `@sentry/react` with `import()` behind the DSN check, so the main bundle carries only a few
-hundred bytes; the Sentry chunk is fetched only on a build that has a DSN. `api` does the same with `@sentry/node`.
+**Lazy loading.** `web` imports `@sentry/react` with `import()` behind the DSN check, so the main bundle grows by about 1 kB
+gzipped; the Sentry chunk is fetched only on a build that has a DSN. `api` does the same with `@sentry/node`.
 
 **Express.** Sentry's Express auto-instrumentation needs `node --import`, which would change the start command on Railway.
 Instead, the existing error handler calls `reportError` with the method and route path. Process-level errors are Sentry's
