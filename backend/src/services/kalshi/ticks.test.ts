@@ -65,3 +65,28 @@ test('a failed write is logged and kept for the next flush, never thrown', async
   assert.equal(buffer.size, 0);
   assert.ok(errors.length >= 2);
 });
+
+test('the live feed queues a tick for every price change on a followed market, and nothing else', async () => {
+  const { KalshiLiveFeed } = await import('./live-feed.js');
+  const { followedEventMarkets } = await import('./catalog.js');
+  const written: TickRow[] = [];
+  const ticks = new TickBuffer(async (rows) => { written.push(...rows); return rows.length; });
+  const feed = new KalshiLiveFeed(null, async () => new Map(), ticks);
+  feed.setCatalog(followedEventMarkets({
+    event_ticker: 'CONTROLH-2028', title: '2028 U.S. House winner?',
+    markets: [{ ticker: 'CONTROLH-2028-D', yes_sub_title: 'Democratic party', status: 'active', yes_bid_dollars: '0.7800', yes_ask_dollars: '0.8100' }],
+  }), 0);
+
+  feed.applyTicker(message, 1);
+  feed.applyTicker({ ...message, volume_fp: '127100.00' }, 2); // Volume only: no new row.
+  feed.applyTicker({ ...message, yes_ask_dollars: '0.8000', ts_ms: message.ts_ms + 5 }, 3);
+  feed.applyTicker({ ...message, market_ticker: 'NOT-FOLLOWED' }, 4);
+  assert.equal(await feed.flushTicks(), 2);
+  assert.deepEqual(written.map((tick) => [tick.marketTicker, tick.eventTicker, tick.yesAsk, tick.receivedAt.getTime()]), [
+    ['CONTROLH-2028-D', 'CONTROLH-2028', 0.81, 1],
+    ['CONTROLH-2028-D', 'CONTROLH-2028', 0.8, 3],
+  ]);
+  // The board still moves as before.
+  assert.equal(feed.snapshot().markets[0].pricePercent, 79);
+  assert.equal(await new KalshiLiveFeed(null, async () => new Map(), null).flushTicks(), 0, 'KALSHI_TICKS_ENABLED off');
+});
