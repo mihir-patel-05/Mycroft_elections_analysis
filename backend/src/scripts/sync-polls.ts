@@ -1,10 +1,11 @@
 #!/usr/bin/env tsx
 /**
- * Load 2026 Senate and House polls from VoteHub. See src/services/polls/.
+ * Load polls from VoteHub: 2026 Senate and House races, approval, favorability, the generic ballot and 2028 primaries,
+ * and once a day VoteHub's own averages. See src/services/polls/.
  *
  * Needs egress to polling.votehub.com, a reachable DATABASE_URL (to read
  * candidates), and POLLS_DATABASE_URL (where polls are written). VoteHub needs
- * no key. A run makes about three requests, one second apart.
+ * no key. A run makes about 15 requests, one second apart, and 6 more once a day.
  *
  * Usage:
  *   npm run sync:polls

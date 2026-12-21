@@ -2,7 +2,8 @@
  * One VoteHub poll sync under its own lease, shared by the CLI and the schedule.
  *
  * Candidates are read from the main database; everything the sync writes,
- * the lease included, goes to the polls database.
+ * the lease included, goes to the polls database. Once a day the same run also
+ * refreshes VoteHub's own averages (votehub-averages.ts), which never fails it.
  */
 import { randomUUID } from 'node:crypto';
 import { prisma } from '../../config/database.js';
@@ -11,6 +12,7 @@ import { getPollsDb, type PollsPrismaClient } from '../../config/polls-database.
 import { SyncAlreadyRunningError } from '../sync-lock.service.js';
 import type { RaceCandidate } from './race-match.js';
 import { syncPolls, type PollSyncStats } from './poll-sync.js';
+import { refreshVoteHubAverages } from './votehub-averages.js';
 import { VoteHubClient } from './votehub-client.js';
 
 export const POLLS_LEASE = 'polls-votehub';
@@ -74,7 +76,14 @@ export async function runPollSync(log: (message: string) => void = console.log):
     const candidates = await loadRaceCandidates();
     log(`  ${candidates.length} 2026 Senate and House candidates to match against`);
     const client = new VoteHubClient({ baseUrl: env.VOTEHUB_API_BASE_URL });
-    return await syncPolls(db, client, candidates, { log });
+    const stats = await syncPolls(db, client, candidates, { log });
+    try {
+      const averages = await refreshVoteHubAverages(db, client, { log });
+      if (averages) log(`  VoteHub's own averages: ${averages.inserted} new daily values (${averages.status})`);
+    } catch (error) {
+      log(`  VoteHub's own averages were not refreshed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    return stats;
   } finally {
     await releasePollsLease(db, POLLS_LEASE, token);
   }
