@@ -10,5 +10,5 @@ export async function runDailySignalArchive(now = new Date()): Promise<ArchiveRu
 
 export function archiveLine(why: string, run: ArchiveRun): string {
   const skipped = run.skipped.length ? `; skipped ${run.skipped.join('; ')}` : '';
-  return `🗄️  Signal archive (${why}) for ${run.day}: ${run.written} new of ${run.kalshi} Kalshi prices and ${run.polls} poll averages${skipped}`;
+  return `🗄️  Signal archive (${why}) for ${run.day}: ${run.written} new of ${run.kalshi} Kalshi prices, ${run.polls} race poll averages and ${run.national} national ones${skipped}`;
 }
