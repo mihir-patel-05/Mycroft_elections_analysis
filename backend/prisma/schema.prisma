@@ -1231,6 +1231,31 @@ model MarketTick {
   @@map("market_ticks")
 }
 
+// One row per race, signal and day (F-50, #175): the day's Kalshi price for each market and poll average for each
+// candidate, so any later screen can show a signal as of a past day. Insert-only; the first value of the day stays.
+// Ready to become a TimescaleDB hypertable (Phase_dev 5.2): the key includes the day, no id, no partitions.
+model SignalArchive {
+  // `US-PRES-2028`, `TX-PRES-2028`, `PA-SEN`, `PA-07`: the live board's and the polls' race keys.
+  raceKey    String   @map("race_key")
+  // `kalshi:<market ticker>` or `polls-avg-v1:<candidate key>`.
+  signal     String
+  // The calendar date in New York when the row was captured.
+  day        DateTime @db.Date
+  value      Decimal  @db.Decimal(12, 4)
+  // `usd` (a contract's price, 0 to 1) or `pct` (a share of the vote, 0 to 100).
+  unit       String
+  // `kalshi` or `votehub`.
+  source     String
+  detail     Json?
+  capturedAt DateTime @map("captured_at") @db.Timestamptz(3)
+
+  @@id([raceKey, signal, day])
+  @@index([raceKey, day])
+  // The stale-data alert (F-04) reads the newest day.
+  @@index([day])
+  @@map("signal_archive")
+}
+
 // Economic indicator catalog (e.g. FRED DGS10, T10Y2Y, VIXCLS).
 model IndicatorSeries {
   id          String             @id @default(uuid())
