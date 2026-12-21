@@ -228,6 +228,17 @@ export class KalshiLiveFeed extends EventEmitter {
   }
 
   /**
+   * Every catalog market with the raw prices the feed holds for it (dollar strings, as Kalshi sent them) and when they
+   * last changed. For the hourly snapshot and the daily archive; check `status` first, since a board that isn't live is stale.
+   */
+  priceInputs(): Array<{ market: Omit<CatalogMarket, 'seed'>; bid?: string; ask?: string; last?: string; updatedAt: string | null }> {
+    return [...this.catalog.values()].map(({ seed: _seed, ...market }) => {
+      const price = this.prices.get(market.ticker);
+      return { market, bid: price?.bid, ask: price?.ask, last: price?.last, updatedAt: price?.delta.updatedAt ?? null };
+    });
+  }
+
+  /**
    * Writes this hour's prices for the 2026 markets to market_snapshots once per hour, only while the
    * socket is live so a stale board is never recorded as current. Returns rows written.
    */
@@ -236,10 +247,7 @@ export class KalshiLiveFeed extends EventEmitter {
     if (!this.writeSnapshots || this.status !== 'live' || this.capturedHour >= hour.getTime()) return 0;
     this.capturedHour = hour.getTime();
     // Followed events (2028 and later) go to market_ticks only, so hourly history and movers stay the 2026 record.
-    const inputs = [...this.catalog.values()].filter((market) => !market.followed).map(({ seed: _seed, ...market }) => {
-      const { bid, ask, last } = this.prices.get(market.ticker) ?? {};
-      return { market, bid, ask, last };
-    });
+    const inputs = this.priceInputs().filter(({ market }) => !market.followed);
     try {
       const written = await this.writeSnapshots(inputs, hour, now);
       // 0 after a restart mid-hour just means this hour was already stored.
