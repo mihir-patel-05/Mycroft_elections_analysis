@@ -46,6 +46,16 @@ const SCREENS: Array<{ path: string; title: string }> = [
   { path: '/simulator/midterms', title: 'Midterm simulator' },
   // Not in the tab strip, but still reachable by address.
   { path: '/early-vote', title: 'Early vote' },
+  // The 2028 view.
+  { path: '/2028', title: '2028 hub' },
+  { path: '/2028/map', title: 'Your map' },
+  { path: '/2028/primaries', title: 'Primaries' },
+  { path: '/2028/forecast', title: 'Forecast' },
+  { path: '/2028/scenarios', title: 'Scenarios' },
+  { path: '/2028/paths', title: 'Paths to 270' },
+  { path: '/2028/signals', title: 'Signal board' },
+  { path: '/2028/track-record', title: 'Track record' },
+  { path: '/2028/night', title: 'Election night 2028' },
 ];
 
 /** Old War Room addresses, and where each lands now. The query string and hash come along. */
@@ -146,7 +156,7 @@ for (const { from, to } of MOVED) {
 
 test('an unknown address shows the not found page, not a blank screen', async ({ page }) => {
   const problems = await watch(page);
-  for (const path of ['/no-such-page', '/map/no-such-page', '/replay/no-such-page', '/compare/no-such-page', '/scorecard/no-such-page']) {
+  for (const path of ['/no-such-page', '/map/no-such-page', '/replay/no-such-page', '/compare/no-such-page', '/scorecard/no-such-page', '/2028/no-such-page']) {
     await page.goto(path);
     await settle(page);
     await expect(page.locator('#root'), path).toContainText(/not found|404/i);
@@ -177,6 +187,23 @@ test('the frame stays mounted while its screens change', async ({ page }) => {
     await expect(tabs.getByRole('link', { name, exact: true })).toHaveAttribute('aria-current', 'page');
   }
   await expect(tabs).toHaveAttribute('data-kept', 'yes');
+});
+
+test('the view switch changes the tabs and keeps the frame', async ({ page }) => {
+  await watch(page);
+  await page.goto('/');
+  await settle(page);
+  const views = page.getByRole('navigation', { name: 'View' });
+  const tabs = page.getByRole('navigation', { name: 'Screens' });
+  await expect(views.getByRole('link', { name: 'Historical election analysis' })).toHaveAttribute('aria-current', 'true');
+  await views.getByRole('link', { name: '2028 forecast' }).click();
+  await expect(page).toHaveURL(/\/2028$/);
+  await expect(views.getByRole('link', { name: '2028 forecast' })).toHaveAttribute('aria-current', 'true');
+  await expect(tabs.getByRole('link', { name: '2028 hub' })).toHaveAttribute('aria-current', 'page');
+  await tabs.getByRole('link', { name: 'Forecast', exact: true }).click();
+  await expect(page.locator('main')).toContainText('Forecasting features will be released soon');
+  await views.getByRole('link', { name: 'Historical election analysis' }).click();
+  await expect(tabs.getByRole('link', { name: 'The result' })).toHaveAttribute('aria-current', 'page');
 });
 
 test('moving between screens in one tab keeps working', async ({ page }) => {
