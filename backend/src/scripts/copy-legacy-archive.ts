@@ -11,13 +11,15 @@
  * BEFORE --apply:
  *   1. A fresh nightly backup of Mycroft's main `Postgres` must exist (check Railway's Backups tab, or take one).
  *   2. Run the dry run first and read it.
- * The owner runs this, not an agent and not CI. Two ways:
- *   - Inside the `api` service, where the private URLs resolve: `railway ssh --service api`, then
- *     `LEGACY_ARCHIVE_DATABASE_URL='<legacy-archive DATABASE_URL>' node dist/scripts/copy-legacy-archive.js`
- *     (add `--apply` for the real run). DATABASE_URL is already set there.
- *   - From a laptop with `railway run --service api`, which injects DATABASE_URL but runs locally, where
- *     `*.railway.internal` does not resolve: set DATABASE_URL and LEGACY_ARCHIVE_DATABASE_URL to the two databases'
- *     public URLs (DATABASE_PUBLIC_URL) for that one command.
+ * The owner runs this, not an agent and not CI. It holds every row's key in memory (about 1 GB at today's sizes).
+ *   - From a laptop (preferred: it keeps that load off the live `api`). `railway run` runs locally, where
+ *     `*.railway.internal` does not resolve, so use the two databases' public URLs (each service's
+ *     DATABASE_PUBLIC_URL), from backend/:
+ *       DATABASE_URL='<Postgres public URL>' LEGACY_ARCHIVE_DATABASE_URL='<legacy-archive public URL>' npm run legacy:copy
+ *   - Or inside the `api` service, where the private URLs resolve: `railway ssh --service api`, then
+ *       LEGACY_ARCHIVE_DATABASE_URL='<legacy-archive DATABASE_URL>' node dist/scripts/copy-legacy-archive.js
+ *     DATABASE_URL is already set there.
+ *   Add `--apply` (after `--` with npm) for the real run.
  *
  * What it does:
  *   - Copies only rows that Mycroft lacks, insert-only (INSERT ... ON CONFLICT DO NOTHING). It never updates or deletes
