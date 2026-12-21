@@ -1,7 +1,6 @@
 import { ReactNode } from "react";
 import { Navbar } from "./Navbar";
 import { Footer } from "./Footer";
-import { ChatButton } from "@/components/chat/ChatButton";
 import { AppShell } from "@/components/shell/AppShell";
 import { newFrontendEnabled } from "@/lib/featureFlags";
 
@@ -17,7 +16,6 @@ export function Layout({ children }: LayoutProps) {
       <Navbar />
       <main className="flex-1">{children}</main>
       <Footer />
-      <ChatButton />
     </div>
   );
 }

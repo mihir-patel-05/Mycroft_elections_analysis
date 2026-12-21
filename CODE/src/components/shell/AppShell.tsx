@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { ChatButton } from "@/components/chat/ChatButton";
 import { DataBanner } from "./DataBanner";
 import { TopBar } from "./TopBar";
 
@@ -19,7 +18,6 @@ export function AppShell({ children, variant = "page" }: { children: ReactNode; 
       <DataBanner />
       <main id="main-content" className="flex-1">{children}</main>
       {variant === "page" && <ShellFooter />}
-      <ChatButton />
     </div>
   );
 }
