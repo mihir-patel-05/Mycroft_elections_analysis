@@ -7,10 +7,15 @@ import routes from './routes/index.js';
 import { initializeScheduler } from './jobs/scheduler.js';
 import { kalshiLiveFeed } from './services/kalshi/live-feed.js';
 import { skipPublicRateLimit } from './middleware/public-rate-limit.js';
+import { cacheDefaults } from './utils/v1-http.js';
 
 const app: Application = express();
 
 app.disable('x-powered-by');
+
+// First, so every answer has a Cache-Control: no-store unless a public GET names a policy, and always no-store
+// for an error, a refusal or a rate-limit answer (Phase 1 step 1.2; policies in utils/v1-http.ts).
+app.use(cacheDefaults);
 
 // Railway terminates TLS at one proxy hop. Trust it so req.ip is the visitor's address,
 // otherwise every visitor shares the proxy's IP and one rate-limit bucket.
