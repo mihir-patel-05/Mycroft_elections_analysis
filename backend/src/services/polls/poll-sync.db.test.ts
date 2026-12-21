@@ -5,7 +5,7 @@ import { PrismaClient as PollsPrismaClient } from '@prisma-polls/client';
 import { acquirePollsLease, releasePollsLease } from './run-poll-sync.js';
 import { REMOVED_FROM_SOURCE, syncPolls } from './poll-sync.js';
 import { CANDIDATES, fakeVoteHubFetch, votehubPoll } from './test-fixtures.js';
-import { VoteHubClient } from './votehub-client.js';
+import { RACE_POLL_TYPES, VoteHubClient } from './votehub-client.js';
 
 const testDatabaseUrl = process.env.TEST_POLLS_DATABASE_URL;
 // A source no real sync uses, so the test never touches real rows.
@@ -34,7 +34,7 @@ test('poll sync inserts, re-runs cheaply, applies changes, keeps reviews, and hi
     } as Record<string, unknown[] | number>,
   };
   const client = () => new VoteHubClient({ baseUrl: 'https://polling.votehub.com', retries: 0, minIntervalMs: 0, fetchImpl: fakeVoteHubFetch(routes.polls) });
-  const sync = (now = NOW) => syncPolls(db, client(), CANDIDATES, { source: SOURCE, now, log: () => {} });
+  const sync = (now = NOW) => syncPolls(db, client(), CANDIDATES, { source: SOURCE, pollTypes: RACE_POLL_TYPES, now, log: () => {} });
   const row = (externalId: string) => db.poll.findUniqueOrThrow({ where: { source_externalId: { source: SOURCE, externalId } }, include: { answers: { orderBy: { sortOrder: 'asc' } } } });
 
   try {
@@ -117,7 +117,7 @@ test('a poll we hold under another ID updates that row instead of being listed t
     'us-senator': [votehubPoll(), votehubPoll({ id: 'vh-fake', pollster: 'Nobody Research', sample_size: 640 }), votehubPoll({ id: 'vh-unsized', sample_size: null })],
     'us-representative': [house('vh-2001')],
   };
-  const sync = (now: Date) => syncPolls(db, new VoteHubClient({ baseUrl: 'https://polling.votehub.com', retries: 0, minIntervalMs: 0, fetchImpl: fakeVoteHubFetch(polls) }), CANDIDATES, { source, now, log: () => {} });
+  const sync = (now: Date) => syncPolls(db, new VoteHubClient({ baseUrl: 'https://polling.votehub.com', retries: 0, minIntervalMs: 0, fetchImpl: fakeVoteHubFetch(polls) }), CANDIDATES, { source, pollTypes: RACE_POLL_TYPES, now, log: () => {} });
   const row = (externalId: string) => db.poll.findUnique({ where: { source_externalId: { source, externalId } }, include: { answers: true } });
   try {
     await db.poll.deleteMany({ where: { source } });
@@ -161,7 +161,7 @@ test('a rounded copy of a poll we hold is the same poll; another matchup in the 
     db,
     new VoteHubClient({ baseUrl: 'https://polling.votehub.com', retries: 0, minIntervalMs: 0, fetchImpl: fakeVoteHubFetch({ 'us-senator': polls, 'us-representative': [house('vh-h')] }) }),
     CANDIDATES,
-    { source, now, log: () => {} },
+    { source, pollTypes: RACE_POLL_TYPES, now, log: () => {} },
   );
   try {
     await db.poll.deleteMany({ where: { source } });

@@ -3,7 +3,23 @@
  * VoteHub's API docs: `sample_size` as a string, lower-case `population`, and
  * `answers` of `{ choice, pct }`.
  */
+import { readFileSync } from 'node:fs';
 import type { RaceCandidate } from './race-match.js';
+
+interface Sample { polls: Record<string, unknown[]>; averages: Record<string, unknown> }
+let sample: Sample | undefined;
+/** Real records saved from VoteHub (fixtures/votehub-national.sample.json, which says when). */
+const votehubSample = () => (sample ??= JSON.parse(readFileSync(new URL('./fixtures/votehub-national.sample.json', import.meta.url), 'utf8')) as Sample);
+export const samplePolls = (pollType: string): unknown[] => votehubSample().polls[pollType];
+export const sampleAverage = (series: string): unknown => votehubSample().averages[series];
+
+/** A made-up poll with a subject and no race, in VoteHub's shape. */
+export function subjectPoll(id: string, pollType: string, subject: string, answers: Record<string, number>, overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    id, poll_type: pollType, subject, pollster: `Pollster ${id}`, sponsors: [], start_date: '2026-12-10', end_date: '2026-12-14', sample_size: 1000,
+    population: 'rv', internal: null, partisan: null, url: null, answers: Object.entries(answers).map(([choice, pct]) => ({ choice, pct })), ...overrides,
+  };
+}
 
 export function votehubPoll(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
@@ -50,14 +66,16 @@ export const CANDIDATES: RaceCandidate[] = [
 ];
 
 /**
- * A fetch that serves VoteHub's paged /polls?poll_type= from a table. As on the real service, a page
+ * A fetch that serves VoteHub's paged /polls?poll_type=, and /averages/{key}/values, from tables. As on the real service, a page
  * holds at most 500 polls and an unknown type is an empty list. A number answers with that HTTP status.
  */
-export function fakeVoteHubFetch(polls: Record<string, unknown[] | number>, onRequest?: (url: URL) => void): typeof fetch {
+export function fakeVoteHubFetch(polls: Record<string, unknown[] | number>, onRequest?: (url: URL) => void, averages: Record<string, unknown> = {}): typeof fetch {
   return (async (input: string | URL | Request) => {
     const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
     onRequest?.(url);
     const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+    const series = /\/averages\/([^/]+)\/values$/.exec(url.pathname)?.[1];
+    if (series && series in averages) return reply(200, averages[series]);
     if (!url.pathname.endsWith('/polls')) return reply(404, { detail: 'Not Found' });
     const limit = Number(url.searchParams.get('limit') ?? 50);
     if (limit > 500) return reply(422, { detail: [{ loc: ['query', 'limit'], msg: 'Input should be less than or equal to 500' }] });
