@@ -1,5 +1,6 @@
 import { config } from 'dotenv';
 import { z } from 'zod';
+import { settingProblems } from './env-problems.js';
 
 config();
 
@@ -220,7 +221,9 @@ const envSchema = z.object({
 const parsed = envSchema.safeParse(process.env);
 
 if (!parsed.success) {
-  console.error('❌ Invalid environment variables:', parsed.error.flatten().fieldErrors);
+  const refused = new Set(parsed.error.issues.map((issue) => String(issue.path[0])));
+  const problems = settingProblems(Object.keys(envSchema.shape), refused, (name) => Boolean(process.env[name]));
+  console.error(`❌ Invalid environment variables (backend/.env.example lists what each accepts):\n  ${problems.join('\n  ')}`);
   throw new Error('Invalid environment variables');
 }
 
