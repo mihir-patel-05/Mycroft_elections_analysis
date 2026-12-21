@@ -84,7 +84,8 @@ function Coverage() {
   const { markets } = useKalshiMarkets();
   const ready = board.marketCount !== null && board.senate && board.house;
   const statesWithRaces = counts.data ? stateMapItems.filter((item) => (counts.data[item.code] ?? 0) > 0).length : null;
-  const priced = [...markets.values()].filter((market) => market.pricePercent !== null);
+  // The 2026 races only: the followed markets have their own panel.
+  const priced = [...markets.values()].filter((market) => !market.followed && market.pricePercent !== null);
   const rows: Array<{ label: string; ratio: number | null; note?: string }> = [
     { label: "States with races", ratio: statesWithRaces === null ? null : statesWithRaces / stateMapItems.length, note: counts.isError ? "API down" : "Loading" },
     { label: "Races with a market", ratio: ready ? (board.senate!.withMarket + board.house!.withMarket) / (board.senate!.total + board.house!.total) : null, note: noPrice(Date.now(), board.status === "offline" ? "Kalshi feed offline" : "Waiting for Kalshi") },
