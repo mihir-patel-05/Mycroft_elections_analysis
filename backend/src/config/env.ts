@@ -60,8 +60,8 @@ const envSchema = z.object({
   POLLS_DATABASE_URL: z.string().trim().optional(),
   // The VoteHub poll sync (every 3 hours) and GET /api/polls. Needs POLLS_DATABASE_URL too.
   POLLS_ENABLED: z.enum(['true', 'false']).default('true'),
-  // GET /api/polls/national: presidential approval and the generic ballot, read from VoteHub and
-  // kept in memory for 3 hours. Needs no database.
+  // GET /api/polls/national: presidential approval, favorability and the generic ballot, from the polls
+  // database. With no polls database it reads VoteHub and keeps the answer in memory for 3 hours.
   NATIONAL_POLLS_ENABLED: z.enum(['true', 'false']).default('true'),
   // VoteHub's polling API: free, no key, CC BY 4.0 (credit VoteHub wherever polls are shown).
   VOTEHUB_API_BASE_URL: z.string().url().default('https://polling.votehub.com'),
