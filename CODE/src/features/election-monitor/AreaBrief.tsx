@@ -6,7 +6,7 @@ import { districtLabel } from "./constants";
 import { useCountyNames, useDemographics, type DemographicMetric } from "./demographics";
 import { isRedistricted } from "./map/redistricting";
 import { useSeatHolders } from "./oddsMap";
-import { decisiveRace, formatPts, raceResult, usePastYear, usePresidentSeries, type HouseYear } from "./pastResults";
+import { decisiveRace, formatPts, marginHistory, raceResult, usePastYear, usePresidentSeries, type HouseYear } from "./pastResults";
 
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 0 });
 const people = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
@@ -65,8 +65,8 @@ function VoteHistory({ state, county, district, statewideOnly }: {
 }) {
   const series = usePresidentSeries(pastResultsEnabled);
   const house = usePastYear<HouseYear>("house", district ? 2024 : null);
-  const margins = series.data ? (county ? series.data.counties[county] : series.data.states[state]) : undefined;
-  const recent = series.data && margins ? series.data.years.map((year, index) => [year, margins[index]] as const).filter(([, value]) => value !== null).slice(-3) : [];
+  const { years, margins } = series.data ? marginHistory(series.data, state, county) : { years: [], margins: undefined };
+  const recent = margins ? years.map((year, index) => [year, margins[index]] as const).filter(([, value]) => value !== null).slice(-3) : [];
   const houseResult = district && house.data ? raceResult(decisiveRace(house.data.districts[`${state}-${district}`])) : null;
   if (recent.length === 0 && !houseResult) return null;
   let houseText: string | null = null;

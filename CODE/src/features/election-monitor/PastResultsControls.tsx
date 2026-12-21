@@ -1,5 +1,5 @@
 import {
-  BIN_COLORS, MARGIN_BREAKS, PAST_OFFICES, pastOfficeLabels, SHIFT_BREAKS, STATUS_COLORS,
+  BIN_COLORS, datasetFor, MARGIN_BREAKS, PAST_OFFICES, pastOfficeLabels, SHIFT_BREAKS, STATUS_COLORS,
   type PastMetric, type PastOffice,
 } from "./pastResults";
 import type { PastResultsView } from "./usePastResultsView";
@@ -11,6 +11,12 @@ export interface PastPatch {
   pastFrom?: number | null;
 }
 
+/** Why a presidential year can't be shown by county. */
+export function noCountiesNote(view: Pick<PastResultsView, "meta" | "year">) {
+  const first = view.meta?.offices.president.countyYears?.[0];
+  return `Our source has ${view.year} by state only.${first ? ` County results start in ${first}.` : ""}`;
+}
+
 /** Office, year, and view pickers for Past results. Years come from the loaded files, so a missing year is never offered. */
 export function PastResultsControls({ view, office, countyLevel, onChange, onLevelChange }: {
   view: PastResultsView;
@@ -20,6 +26,8 @@ export function PastResultsControls({ view, office, countyLevel, onChange, onLev
   onLevelChange: (counties: boolean) => void;
 }) {
   const years = [...view.years].reverse();
+  const noCounties = office === "president" && view.year !== null && !view.hasCounties;
+  const byCounty = countyLevel && !noCounties;
   return (
     <div className="em-past-controls" role="group" aria-label="Past results options">
       <div className="em-seg" role="group" aria-label="Office">
@@ -48,9 +56,10 @@ export function PastResultsControls({ view, office, countyLevel, onChange, onLev
             </label>
           )}
           <div className="em-seg" role="group" aria-label="Map by">
-            <button type="button" aria-pressed={!countyLevel} onClick={() => onLevelChange(false)}>States</button>
-            <button type="button" aria-pressed={countyLevel} onClick={() => onLevelChange(true)}>Counties</button>
+            <button type="button" aria-pressed={!byCounty} onClick={() => onLevelChange(false)}>States</button>
+            <button type="button" aria-pressed={byCounty} disabled={noCounties} onClick={() => onLevelChange(true)}>Counties</button>
           </div>
+          {noCounties && <p className="em-past-fine">{noCountiesNote(view)}</p>}
         </>
       )}
     </div>
@@ -71,7 +80,9 @@ export function Swatch({ color, label }: { color: string; label?: string }) {
  * independents and third parties have their own colour.
  */
 export function PastResultsLegend({ view, office }: { view: PastResultsView; office: PastOffice }) {
-  const source = view.meta?.offices[office];
+  const source = view.meta && datasetFor(view.meta.offices[office], view.year);
+  // A shift across 2000 reads two datasets.
+  const fromSource = view.meta && view.from !== null ? datasetFor(view.meta.offices[office], view.from) : null;
   const greys: Array<[string, string]> = [
     ...(office === "senate" ? [[STATUS_COLORS.no_race, "No Senate race that year"] as [string, string]] : []),
     ...(office !== "president" ? [[STATUS_COLORS.unopposed, "Unopposed: no vote count reported"] as [string, string]] : []),
@@ -123,6 +134,11 @@ export function PastResultsLegend({ view, office }: { view: PastResultsView; off
       {source && (
         <p className="em-past-source">
           Source: <a href={source.doi} target="_blank" rel="noopener noreferrer">{source.attribution}</a>
+        </p>
+      )}
+      {fromSource && fromSource !== source && (
+        <p className="em-past-source">
+          {view.from}: <a href={fromSource.doi} target="_blank" rel="noopener noreferrer">{fromSource.attribution}</a>
         </p>
       )}
     </div>
