@@ -46,3 +46,5 @@ export const liveStreamsEnabled = import.meta.env.VITE_FEATURE_LIVE_STREAMS !== 
 export const costOfLivingEnabled = import.meta.env.VITE_FEATURE_COST_OF_LIVING !== "false";
 /** The early vote tracker at /early-vote (civicAPI, by state and county) and the map's Early vote tab. On unless set to "false"; needs EARLY_VOTE_ENABLED on the backend. */
 export const earlyVoteEnabled = import.meta.env.VITE_FEATURE_EARLY_VOTE !== "false";
+/** The 2028 view in Whitehall: the hub, the user's own map, the primaries, and the pages that wait for the forecast. On unless set to "false". See docs/plans/phase-2c-implementation.md. */
+export const view2028Enabled = import.meta.env.VITE_FEATURE_2028 !== "false";
