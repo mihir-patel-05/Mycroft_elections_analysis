@@ -3,6 +3,20 @@ import { z } from 'zod';
 
 config();
 
+/**
+ * The Kalshi events followed when KALSHI_TRACKED_EVENTS is not set (F-20, specs/019): the 2028 president by candidate,
+ * party, matchup, exact result and place, both nominations, the popular vote, both chambers, and the first four
+ * primaries of each party. Every ticker was open on Dec 21, 2026.
+ */
+const DEFAULT_TRACKED_EVENTS = [
+  'KXPRESPERSON-28', 'KXPRESPARTY-2028', 'KXPOPVOTE-28', 'KXPRESNOMD-28', 'KXPRESNOMR-28',
+  'KXPRESMATCHUP-28NOV07', 'KXPRESOUTCOME-28NOV07', 'CONTROLS-2028', 'CONTROLH-2028',
+  ...('AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC '
+    + 'SD TN TX UT VT VA WA WV WI WY').split(' ').map((state) => `KXPRESSTATE-${state}-28`),
+  ...['DC', 'ME01', 'ME02', 'NE01', 'NE02', 'NE03'].map((place) => `KXPRESDISTRICT-${place}-28`),
+  ...['IA', 'NH', 'NV', 'SC'].flatMap((state) => [`KXDPRESPRIMARY-28${state}`, `KXRPRESPRIMARY-28${state}`]),
+];
+
 const envSchema = z.object({
   DATABASE_URL: z.string(),
   // The mock election dashboard must boot before external credentials exist.
@@ -43,9 +57,7 @@ const envSchema = z.object({
   KALSHI_SNAPSHOTS_ENABLED: z.enum(['true', 'false']).default('true'),
   // Kalshi events the live feed follows beyond the 2026 races (F-20), comma-separated event tickers. Adding a
   // market is a change here, not in code. Empty follows none.
-  KALSHI_TRACKED_EVENTS: z.string().default(
-    'KXPRESPERSON-28,KXPRESPARTY-2028,KXPOPVOTE-28,KXPRESSTATE-TX-28,KXPRESNOMD-28,KXPRESNOMR-28,CONTROLS-2028,CONTROLH-2028',
-  ),
+  KALSHI_TRACKED_EVENTS: z.string().default(DEFAULT_TRACKED_EVENTS.join(',')),
   // Every price change from the live feed, in market_ticks (F-20).
   KALSHI_TICKS_ENABLED: z.enum(['true', 'false']).default('true'),
   // Daily signal archive (F-50): each day's Kalshi prices and poll averages per race in signal_archive, hourly from

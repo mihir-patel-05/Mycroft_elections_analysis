@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { KalshiMarket } from "@/features/election-monitor/useKalshiLive";
-import { followedRaces } from "./followed";
+import { followedGroups, followedRaces } from "./followed";
 
 const market = (race: string, scope: KalshiMarket["scope"], outcome: string, pricePercent: number | null, extra: Partial<KalshiMarket> = {}): KalshiMarket => ({
   ticker: `${race}-${outcome}`, eventTicker: race, eventTitle: `${race} winner?`, scope, race, stateCode: null, district: null,
@@ -35,5 +35,24 @@ describe("followedRaces", () => {
   it("keeps an unpriced race, with no time when nothing has been priced", () => {
     const [race] = followedRaces([market("US-POPVOTE-2028", "NATIONAL_POPULAR_VOTE", "Democratic Party", null, { updatedAt: new Date(0).toISOString() })]);
     expect([race.top.length, race.unpriced, race.updatedAt]).toEqual([0, 1, null]);
+  });
+});
+
+describe("followedGroups", () => {
+  it("keeps the national list short, folds primaries and places, and drops no market", () => {
+    const races = followedRaces([
+      market("US-PRES-MATCHUP-2028", "PRESIDENTIAL_MATCHUP", "A v. B", 7),
+      market("ME-02-PRES-2028", "DISTRICT_PRESIDENT", "Republican Party", 60),
+      market("PA-PRES-2028", "STATE_PRESIDENT", "Democratic Party", 51),
+      market("NH-PRES-PRIMARY-R-2028", "PRESIDENTIAL_PRIMARY", "C", 20),
+      market("NH-PRES-PRIMARY-D-2028", "PRESIDENTIAL_PRIMARY", "D", 20),
+      market("KXNEW-28", "OTHER", "E", 5),
+    ]);
+    expect(followedGroups(races).map((group) => [group.label, group.races.map((race) => race.race)])).toEqual([
+      ["National", ["US-PRES-MATCHUP-2028", "KXNEW-28"]],
+      ["Primaries and caucuses", ["NH-PRES-PRIMARY-D-2028", "NH-PRES-PRIMARY-R-2028"]],
+      ["President by state and district", ["PA-PRES-2028", "ME-02-PRES-2028"]],
+    ]);
+    expect(followedGroups([])).toEqual([]);
   });
 });
