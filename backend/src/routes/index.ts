@@ -62,7 +62,7 @@ router.use('/cost-of-living', costOfLivingRoutes);
 router.use('/early-vote', earlyVoteRoutes);
 
 // Static catalog of supported lobbies (for UI legends/filters)
-router.get('/lobbies', (req, res) => candidateController.getLobbyCatalog(req, res));
+router.get('/lobbies', cache('stable'), (req, res) => candidateController.getLobbyCatalog(req, res));
 
 // Liveness intentionally avoids database/provider calls. Railway and container
 // smoke tests can use this to determine whether the HTTP process is running.
