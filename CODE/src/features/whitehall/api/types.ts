@@ -284,3 +284,28 @@ export type ScorecardData = Available<{
   calibration: Array<{ signal: SignalId; bins: Array<{ from: number; to: number; races: number; meanPrice: number; wonShare: number }> }>;
   races: RaceScore[];
 }>;
+
+/* ---------------------------------- GET /api/v1/field/2028 ---------------------------------- */
+
+/** `polled`: in at least half of the recent national primary polls, and not on the admin's list. */
+export type FieldStatus = "nominee" | "declared" | "exploratory" | "withdrawn" | "polled";
+export interface FieldCandidate {
+  /** Stable and URL-safe, from the name: "jane-q-doe". Links to a filled-in map use it. */
+  key: string;
+  name: string;
+  party: Party;
+  status: FieldStatus;
+  /** The day the status took effect, YYYY-MM-DD. Null when not known, and always for `polled`. */
+  statusDate: string | null;
+  /** Two-letter code, or null when not given. */
+  homeState: string | null;
+  /** The announcement or filing. Null for `polled`. */
+  sourceUrl: string | null;
+}
+/** Everyone who can be picked, by last name then first. People the admin marked "declined" are left out. */
+export interface FieldData {
+  cycle: 2028;
+  candidates: FieldCandidate[];
+  /** How many national primary polls the `polled` group was read from; null when polls could not be read. */
+  polledFrom: { D: number | null; R: number | null };
+}
