@@ -189,6 +189,7 @@ process.on('unhandledRejection', (reason) => {
 process.on('SIGINT', async () => {
   console.log('\n🛑 Shutting down gracefully...');
   kalshiLiveFeed.stop();
+  await kalshiLiveFeed.flushTicks();
   await prisma.$disconnect();
   process.exit(0);
 });
@@ -196,6 +197,7 @@ process.on('SIGINT', async () => {
 process.on('SIGTERM', async () => {
   console.log('\n🛑 Shutting down gracefully...');
   kalshiLiveFeed.stop();
+  await kalshiLiveFeed.flushTicks();
   await prisma.$disconnect();
   process.exit(0);
 });
