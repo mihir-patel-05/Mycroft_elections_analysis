@@ -29,7 +29,7 @@ Not drawn: the polling integration itself (F-80, the owner's design), the fundam
 
 - **`fc.js` is a mock model.** It holds invented margins for the 50 states, DC and the two split districts, and runs 4,000 seeded simulations with national, regional and state error. The scenario studio really does filter those simulations, so its answers are consistent with the forecast screen. It is a stand-in for the Python model, not a design for it.
 - **The map is the Whitehall map** (`../whitehall/source/WhMap.dc.html`) with a Forecast layer passed in as its extra layer. Two small additions let that layer carry its own legend and tooltip; they are in `source/WhMap.forecast-layer.diff`.
-- **The 2026 screens are copies** of the files in `../whitehall/source/` and aren't repeated here.
+- **The 2026 screens are copies** of the files in `../whitehall/source/` and aren't repeated here. Their tabs carry the live app's names (The result, Replay, Compare, Places, Races, Scorecard). The live app's Map, Signals and Election night tabs were built after that prototype and have no canvas screen, so they aren't in this one; Specials and Data are designed but not built.
 
 ## Files
 

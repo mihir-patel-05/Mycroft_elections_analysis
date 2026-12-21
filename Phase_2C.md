@@ -11,8 +11,9 @@ Written Dec 21, 2026. Everything in this file is **proposed**. Nothing here is d
 | File | What it holds |
 |---|---|
 | `PLAN.md` section 0 | The decisions and the feature list. **If this file and PLAN.md disagree, PLAN.md wins** until it is updated |
-| `Phase_dev.md` | The build phases 0 to 6. Phase 2C isn't in it yet. In its terms, 2C starts when Phase 4 (the Python model layer) ends and runs beside Phase 5 |
+| `Phase_dev.md` | The build phases 0 to 6. Phase 2C isn't in it yet. In its terms, 2C starts when Phase 4 (the Python model layer, March to April 2027) ends and runs beside Phase 5 |
 | `docs/plans/polling-data.md` | The polls pipeline we already built |
+| `docs/plans/phase-1b-national-polls.md` | Phase 1B (proposed): national polls from VoteHub, including 2028 primary polls. The forecast's first polling input |
 | **This file** | The forecasting features, what they build on, and a proposed order |
 
 **One change of direction to confirm.** `PLAN.md` section 4.13 says to keep the forecast model (#149) "simple and transparent, as one scored signal among many", because forecasting is crowded and a new model has no track record until 2028. This file gives forecasting a much bigger place. It keeps the reasoning, though: our edge is not a cleverer model. It is that our forecast is **open, reproducible, and scored in public next to everyone else's**, on a scorecard we already planned. Section 3 turns that into rules.
@@ -35,38 +36,47 @@ Written Dec 21, 2026. Everything in this file is **proposed**. Nothing here is d
 
 ## 1. What we have so far
 
-Checked against the branch on Dec 21. The last code commit is the CI merge gate (Nov 30); the commits since are documents.
+Checked against `Mycroft_post_election_branch` on Dec 21, after Phase 2 was merged and deployed (`PLAN.md` section 0.3, `Phase_dev.md` section 7.5).
 
-### 1.1 Built and in the code
+### 1.1 Built and live: the analysis tool
+
+Phase 2 shipped a working Whitehall on Dec 20 (specs 001 to 010 in `specs/`). It is the live home page.
+
+| Tab or area | What it does | Spec or code |
+|---|---|---|
+| **The result** (home) | The 2026 House and Senate result, count status, certification, post-election mode | Spec 009, F-13 (spec 007) |
+| **Replay** | Election night 2026, scrubbed minute by minute, and how the count came in (F-10, F-16) | Spec 008 |
+| **Compare** and **Places** | Any two elections compared by county and district (F-11), and a profile for every place | Spec 005 |
+| **Map** | One map with every layer and geography, used on every screen (F-17) | Spec 004 |
+| **Races** | A page per race and the list of all 470 | Spec 010 |
+| **Scorecard** | Market prices and poll averages scored against the 2026 results (F-12) | Spec 006 |
+| **Signals**, **Election night** | The War Room's signal and night screens, moved into Whitehall's shell | Spec 003, `Phase_dev.md` section 4.4 |
+| **Past results** | President by state and county, Senate by state, House by district, **1976 to 2024** (#137) | Spec 001, `historical_results` |
+| **Read APIs** | Replay, compare, places, scorecard (#138) | Spec 002, `docs/plans/phase-2-contracts.md` |
+| **The 2026 record** | The locked Nov 3 record, confirmed in Mycroft's database | `docs/plans/lock-2026-record.md` |
+
+Built earlier and still running underneath:
 
 | Area | What exists | Where |
 |---|---|---|
-| **Live results** | The civicAPI ingest, result snapshots, race calls, the election-night screen, call and market alerts, the wall screen | `backend/src/routes/results-v1.routes.ts`, `CODE/src/features/war-room/night`, `results`, `wall` |
-| **The 2026 record** | The locked Nov 3 record, certification events and deadlines | Migration `lock_2026_record`, `docs/plans/lock-2026-record.md` |
-| **The map** | A MapLibre map with seven layers (Results, Market leader, Seat holder, Flip watch, Past results, Census, Tariff exposure) and three geographies | `CODE/src/features/war-room/map` |
-| **Polls** | VoteHub sync every 3 hours, race matching, a review queue, the versioned average `polls-avg-v1`, a national series | `backend/src/services/polls` |
-| **Market prices** | Kalshi catalog, live feed, hourly snapshots, settlements | `backend/src/services/kalshi` |
-| **Money** | FEC candidates, committees, receipts, spending, outside spending (Schedule E) | `fec-api.service.ts`, `outside-spending` |
+| **Polls** | VoteHub race polls synced every 3 hours, race matching, a review queue, the versioned average `polls-avg-v1`. Approval and the generic ballot are fetched live, not stored | `backend/src/services/polls` |
+| **Market prices** | Kalshi catalog, live feed, hourly snapshots, settlements. All 929 tracked markets have settled | `backend/src/services/kalshi` |
+| **Money** | FEC candidates, committees, receipts, spending, outside spending | `fec-api.service.ts`, `outside-spending` |
 | **Context data** | FRED economic indicators, ACS demographics, gas prices, tariff exposure, early vote, news | `fred`, `census`, `fuel`, `tariff`, `early-vote`, `news` |
-| **Simulators** | A vote-swing simulator for the presidential map (electoral votes, state and county edits) and for the midterms (Senate and House), with a forecast saved in the browser and shown on each race page as "Your forecast" | `CODE/src/features/simulator`, `war-room/forecast`, `simulation.service.ts` |
-| **Race pages** | A dossier per race: candidates, market, money, profile, terrain, race log | `CODE/src/features/war-room/dossier` |
-| **Operations** | Nightly verified backups, the CI merge gate, the researcher login | `ops`, `.github`, `e2e` |
+| **Simulators** | A vote-swing simulator for the presidential map (electoral votes, state and county edits) and for the midterms, with a forecast saved in the browser | `CODE/src/features/simulator` |
+| **Operations** | Nightly verified backups, the CI merge gate, `admin` deployed | `ops`, `.github`, `e2e` |
 
-### 1.2 Designed and scheduled, not built yet
-
-These are in `PLAN.md` section 0.4 and the Whitehall prototype (`docs/prototypes/whitehall/`). None is on the branch.
+### 1.2 Planned, not built yet
 
 | ID | Feature | Planned for |
 |---|---|---|
-| F-20, F-50 | Market price ticks and the daily signal archive | Overdue (week of Nov 30). Every day without them is lost |
-| F-04 | Monitoring, analytics and stale-data alerts | Dec |
-| F-13, F-17 | Certification updates; the Whitehall map | Dec |
-| #137, #138 | Past results (MIT Election Lab) in the database; the read APIs | Dec |
-| F-10, F-16 | Election-night replay; how the count came in | Dec |
-| F-11, F-12 | Swing explorer; signal scorecard | Dec to Jan 4 |
-| F-15, F-03, F-07, F-05 | CSV export, the `/data` page, dataset versions, trust pages | Early Jan |
-| F-09 | **The public release** | Jan 15, 2027 |
-| F-60, F-14 | Monte Carlo seats and tipping points (the first Python model); the special elections tracker | Jan to Feb 2027 |
+| F-20, F-50 | Market price ticks and the daily signal archive | Dec 29. Every day without them is lost |
+| F-04 | Monitoring, analytics and stale-data alerts | Jan 1 |
+| — | Phase 1: run cheaply, Google sign-in before Whitehall opens | Jan 4 to 15 |
+| — | **Phase 1B (proposed): national polls.** Store approval, favorability, the generic ballot and the 2028 primary polls; feed the archive; show approval on the home page | Jan 4 to 15 |
+| F-15, F-03, F-07, F-05 | CSV export, the `/data` page, dataset versions, trust pages | Mid-February |
+| F-09 | **The public release** | Feb 26, 2027 |
+| F-60, F-14 | Monte Carlo seats and tipping points (the first Python model); the special elections tracker | March to early April 2027 |
 
 ### 1.3 Already in the backlog and useful for forecasting
 
@@ -82,15 +92,16 @@ Most of a forecast's inputs are things we already collect or have scheduled. The
 
 | A forecast needs | We have | Gap |
 |---|---|---|
-| Polls | The VoteHub sync and `polls-avg-v1` | 2028 presidential and primary polls, and state polls matched to states not races. **The owner has a design for this; see F-80** |
-| Fundamentals: how each place usually votes | Past results once #137 lands; the swing explorer's two-election diffs | A partisan lean per state and district (F-81) |
-| The national environment | The national poll series; the special elections index (F-14) | One combined, versioned estimate (F-82) |
+| Polls | The VoteHub sync and `polls-avg-v1`. Phase 1B would store national and 2028 primary polls | 2028 general-election polls by state, matched to states not races. **The owner has a design for this; see F-80** |
+| Fundamentals: how each place usually votes | Past results from 1976 to 2024, already loaded; the compare screen's two-election diffs | A partisan lean per state and district (F-81) |
+| The national environment | Approval and favorability on the home page (Phase 1B); the special elections index (F-14) | One combined, versioned estimate (F-82) |
 | The economy | FRED indicators | A fixed, published way to use them (F-81) |
 | Correlated uncertainty | F-60's simulation engine (shared national swing, regional and demographic error) | Extending it from seats to electoral votes (F-83) |
 | Places that move together | ACS demographics by county and district | Similarity between states (F-83; shares work with #170) |
 | Something to compare against | Kalshi prices; ratings and other models in the F-50 archive | A page that puts them side by side (F-88) |
-| Proof it works | The scorecard (F-12) and the archive (F-50) | Backtests and a live record (F-89) |
+| Proof it works | The scorecard (F-12, live) and the archive (F-50) | Backtests and a live record (F-89) |
 | A way for users to try their own ideas | The two simulators and saved forecasts | Conditional scenarios and paths (F-85, F-86) |
+| Markets to compare with | Kalshi feed and settlements; every 2026 market has settled | 2028 markets to follow as they list, so F-20 has something to record |
 
 ---
 
@@ -119,9 +130,9 @@ IDs F-80 to F-98 are proposed and not yet in the Spec Kit inputs (`06-features.m
 
 | ID | Feature | What it does | Builds on | Effort |
 |---|---|---|---|---|
-| **F-80** | **Polls for 2028** | The polling side of the forecast: presidential state and national polls, primary polls, and how they enter the model. **Left to the owner's design.** This file only fixes what the model needs back from it: for each state or race and each day, an average, its spread, the number of polls, and a "no public polling" state | `backend/src/services/polls`, `polls-avg-v1` | Owner's design |
-| **F-81** | **Fundamentals baseline ("the lean")** | A partisan lean for every state and congressional district: how far it votes from the nation, from the last few elections weighted by recency, with incumbency and open seats. Plus a published national prior from a short list of indicators (presidential approval, the economy from FRED, time in office). This is the forecast when there are no polls, which is most of 2027 | #137 past results, F-11 swing diffs, FRED | M |
-| **F-82** | **National environment tracker** | One versioned daily estimate of the national mood, with its parts shown separately: the national poll series, the generic ballot, presidential approval, and the special elections overperformance index. A chart over time, with each part's own line | F-14, the national poll series | S to M |
+| **F-80** | **Polls for 2028** | The polling side of the forecast: presidential state and national polls, primary polls, and how they enter the model. **Left to the owner's design.** Phase 1B is its first step. This file only fixes what the model needs back from it: for each state or race and each day, an average, its spread, the number of polls, and a "no public polling" state | Phase 1B, `backend/src/services/polls`, `polls-avg-v1` | Owner's design |
+| **F-81** | **Fundamentals baseline ("the lean")** | A partisan lean for every state and congressional district: how far it votes from the nation, from the last few elections weighted by recency, with incumbency and open seats. Plus a published national prior from a short list of indicators (presidential approval, the economy from FRED, time in office). This is the forecast when there are no polls, which is most of 2027 | Past results 1976 to 2024 (spec 001), the compare API (spec 002), FRED | M |
+| **F-82** | **National environment tracker** | One versioned daily estimate of the national mood, with its parts shown separately: the national poll series, the generic ballot, presidential approval, and the special elections overperformance index. A chart over time, with each part's own line | Phase 1B's stored national polls, F-14 | S to M |
 | **F-83** | **2028 presidential forecast** | Thousands of simulated elections per run. For every state: win probability and a margin range. For the nation: the electoral vote distribution, the chance each party reaches 270, the tipping-point state, and the chance the popular vote and the Electoral College split. It handles Maine's and Nebraska's district votes. States move together through national, regional and demographic error | F-60's engine, F-80, F-81, F-82 | L |
 | **F-84** | **2028 Senate and House forecast** | The same engine for the Senate seats up in 2028 and all 435 House seats: per-race probabilities, seat distributions, chance of control. This is #149 and F-60 pointed at 2028. House districts follow the redistricting tracker, so a redrawn district gets a recomputed lean | F-60, F-81, #162 | M after F-83 |
 | **F-90** | **Forecast over time, and why it moved** | The forecast's history as a stepped line per state and race. For any two dates, a breakdown computed by the model of how much each input moved the number ("new polls +1.2, national environment −0.4, time passing +0.1"). An optional AI note may link the move to cited news; the numbers stay code | F-83, `model_runs`, #179 "as of" | M |
@@ -130,7 +141,7 @@ IDs F-80 to F-98 are proposed and not yet in the Spec Kit inputs (`06-features.m
 
 ### 4.2 Group B: make your own forecast
 
-These are where an analyst spends time, and they need no account. State lives in the URL, as Phase 2 already requires.
+These are where an analyst spends time. They need nothing stored about the user on our side beyond the Google sign-in planned for Phase 1: state lives in the URL, as Phase 2's screens already do, or in the browser.
 
 | ID | Feature | What it does | Builds on | Effort |
 |---|---|---|---|---|
@@ -138,14 +149,14 @@ These are where an analyst spends time, and they need no account. State lives in
 | **F-86** | **Paths to 270** | Every winning combination of the competitive states for each party, ranked by likelihood: which states are must-wins, the cheapest path, what losing one state does to the rest. The Senate version shows paths to a majority | F-83 | S to M |
 | **F-87** | **Model dials** | Run named variants of the model side by side: polls only, fundamentals only, polls plus fundamentals (the default), and one that includes market prices as an input. Each is a labelled variant, each is scored separately. It shows users how much each ingredient matters, and it keeps rule 3 honest | F-83 | S after F-83 |
 | **F-91** | **"Polls could be wrong" view** | Rerun the map assuming a polling miss the size and direction of a past year (2016, 2020, 2022, 2024, 2026), or a uniform miss the user sets. Shows which states flip. Needs historical polls and results; see section 8 for the source question | F-80, F-83, #137 | M |
-| **F-92** | **My forecast, scored** | Save a full map as a dated prediction in the browser. After each scored election (2027 specials and governors, then 2028) it is scored against the result and against the model and markets. The no-account version of the forecasting league (#180); the leaderboard waits for accounts in Phase 6 | The saved forecast in `savedForecast.ts`, F-12 | S to M |
+| **F-92** | **My forecast, scored** | Save a full map as a dated prediction in the browser. After each scored election (2027 specials and governors, then 2028) it is scored against the result and against the model and markets. The browser-only version of the forecasting league (#180). A leaderboard needs picks stored per user, so it waits for the suite's accounts | The saved forecast in `savedForecast.ts`, F-12 | S to M |
 
 ### 4.3 Group C: forecasts compared and scored
 
 | ID | Feature | What it does | Builds on | Effort |
 |---|---|---|---|---|
 | **F-88** | **Signal board** | For every 2028 state and race, one row with each signal in its own column: our forecast, the poll average, the market price, each public rating, and other public models where their terms allow. A filter for "where they disagree most". This is the Whitehall part of the divergence watch (#167) | F-50 archive, F-83, Kalshi and a second venue (#178) | M |
-| **F-89** | **Track record: backtests and live scoring** | Two parts. **Backtests:** the model run as it would have stood before 2018, 2020, 2022, 2024 and 2026, with Brier score and calibration per year, and the tuned-on and never-seen years marked. **Live record:** every 2027 special election and the November 2027 races forecast in advance, frozen, and scored on the scorecard. By 2028 the model has a public record instead of a promise | F-12, F-14, F-50, the Phase 4 `runs.py` bookkeeping | L |
+| **F-89** | **Track record: backtests and live scoring** | Two parts. **Backtests:** the model run as it would have stood before 2018, 2020, 2022, 2024 and 2026, with Brier score and calibration per year, and the tuned-on and never-seen years marked. The fundamentals alone can be tested much further back, because past results are loaded from 1976. **Live record:** every 2027 special election and the November 2027 races forecast in advance, frozen, and scored on the scorecard. By 2028 the model has a public record instead of a promise | F-12, F-14, F-50, the Phase 4 `runs.py` bookkeeping | L |
 | **F-93** | **Forecast downloads and embeds** | Every published run as CSV and Parquet on `/data`, with version and DOI like the other datasets. Each forecast chart embeddable with its source line and run time, and shareable as an image | F-03, F-07, #179, #198 | S |
 
 ### 4.4 Group D: the road to 2028
@@ -189,18 +200,20 @@ Not drawn: the polling integration (F-80), the method page for the lean (F-81), 
 
 ## 5. Proposed order
 
-The stages follow one idea: **publish early, freeze, and get scored before 2028**, so the model arrives at the presidential year with a record. No stage starts before the Jan 15 release and Phase 4's `models/` setup.
+The stages follow one idea: **publish early, freeze, and get scored before 2028**, so the model arrives at the presidential year with a record. No stage starts before the Feb 26 release and Phase 4's `models/` setup.
 
 | Stage | When (proposed) | Goal | Features |
 |---|---|---|---|
-| **2C.0** Capture | Now | Don't lose inputs we can't backfill | F-20 and F-50 (already overdue). Add our own future forecast, and 2028 markets and ratings as they appear, to the archive's list |
-| **2C.1** Foundations | March to May 2027, after F-60 | A fundamentals-only forecast and a place to put it | F-81, F-82, F-94, the first half of F-89 (backtests), F-93 |
-| **2C.2** First public forecast | June to August 2027 | The presidential forecast, public and frozen daily | F-80 (owner's design), F-83, F-90, F-86, F-88 |
-| **2C.3** Get scored | September to December 2027 | A live record on real elections; tools for users | F-89 live scoring on the November 2027 races, F-85, F-87, F-92, F-95 tracker, #174 |
+| **2C.0** Capture | Now to January | Don't lose inputs we can't backfill | F-20 and F-50 (due Dec 29) and Phase 1B. Add to the archive's list: 2028 markets as they open, ratings, and later our own forecast |
+| **2C.1** Foundations | Mid-April to June 2027, after F-60 | A fundamentals-only forecast and a place to put it | F-81, F-82, F-94, the first half of F-89 (backtests), F-93 |
+| **2C.2** First public forecast | July to September 2027 | The presidential forecast, public and frozen daily | F-80 (owner's design), F-83, F-90, F-86, F-88 |
+| **2C.3** Get scored | October to December 2027 | A live record on real elections; tools for users | F-89 live scoring on the November 2027 races, F-85, F-87, F-92, F-95 tracker, #174 |
 | **2C.4** The full cycle | January to August 2028 | Everything down the ballot, through the primaries | F-84 (after #162), F-91, F-96, F-95 delegate math |
 | **2C.5** Election night | By September 2028, with a full rehearsal | The night itself | #177, F-97, F-98, streamer mode (#184) |
 
 **If time runs short, cut from the bottom of this list:** F-97, the delegate forecast in F-95, F-96, F-91, F-87, F-92. **Never cut:** F-83, F-89 and rule 4 (freeze and archive). A forecast without a track record is the thing section 4.13 warned about.
+
+**This overlaps Phase 5.** `Phase_dev.md` puts Whitehall's backlog in mid-April to July 2027. Stage 2C.1 runs in the same months, so the two need one order between them. Three backlog items are on the forecast's path and would go first: #162 (redistricting), #148 and #161 (the 2028 map and race universe), and #177 ("what's still out").
 
 ```mermaid
 gantt
@@ -208,12 +221,13 @@ gantt
     dateFormat YYYY-MM-DD
     axisFormat %b %y
     section Before 2C
-    Release (Phase 3)              :done1, 2026-12-21, 2027-01-15
-    Python layer and F-60 (Phase 4) :p4, 2027-01-18, 2027-02-26
+    Phases 0, 1 and 1B                :p1, 2026-12-24, 2027-01-15
+    Release (Phase 3)                 :p3, 2027-02-08, 2027-02-26
+    Python layer and F-60 (Phase 4)   :p4, 2027-03-01, 2027-04-09
     section 2C
-    2C.1 Foundations               :c1, 2027-03-01, 2027-05-31
-    2C.2 First public forecast     :c2, 2027-06-01, 2027-08-31
-    2C.3 Get scored                :c3, 2027-09-01, 2027-12-31
+    2C.1 Foundations               :c1, 2027-04-12, 2027-06-30
+    2C.2 First public forecast     :c2, 2027-07-01, 2027-09-30
+    2C.3 Get scored                :c3, 2027-10-01, 2027-12-31
     2C.4 The full cycle            :c4, 2028-01-03, 2028-08-31
     2C.5 Election night            :c5, 2028-06-01, 2028-11-07
 ```
@@ -257,7 +271,7 @@ flowchart LR
 - **A black box.** No model whose output we can't explain input by input (F-90 depends on this).
 - **Hand adjustments.** No "expert tweak" to a state or a candidate. If the model is wrong, change the method, version it, and say so.
 - **Picks that look like votes.** No "who are you voting for" prompt anywhere near F-92.
-- **Anything that needs accounts** before Phase 6: leaderboards, saved workspaces on the server, alerts by email beyond the updates sign-up.
+- **Anything that stores data per user** before the suite's accounts (Phase 6): leaderboards, saved workspaces on the server, alerts by email beyond the updates sign-up. The Google sign-in planned for Phase 1 only opens the door; it stores no picks.
 - **Betting features.** No odds-to-payout tools, no trade suggestions. Market prices stay a signal to compare against.
 - **A forecast for other countries or other apps.** Whitehall only.
 
@@ -269,10 +283,12 @@ flowchart LR
 |---|---|---|
 | 1 | **Confirm the change of direction:** forecasting becomes a headline of Whitehall, not one scored signal among many. If yes, update `PLAN.md` sections 0.1 and 0.4 and add 2C to `Phase_dev.md` | Before any 2C spec |
 | 2 | **F-80:** the owner's polling design, and what it returns to the model (section 4.1) | Before F-83's spec |
-| 3 | **Historical polls for backtests and F-91.** VoteHub's history and licence need checking. The FiveThirtyEight archive is frozen at March 2025 but covers 2018 to 2024. Without historical polls, backtests can cover fundamentals only | Before F-89 |
+| 3 | **Historical polls for backtests and F-91.** VoteHub's polls and averages start in January 2025 (`phase-1b-national-polls.md`), so they don't cover 2018 to 2024. The FiveThirtyEight archive is frozen at March 2025 but covers those years; its terms need checking. Without historical polls, backtests can cover fundamentals only | Before F-89 |
 | 4 | **Which outside models and ratings appear on the signal board,** and under what terms. Already an open question for F-50 | Now, because the archive can't be backfilled |
 | 5 | **Accuracy by time horizon.** The scorecard by horizon (90, 30, 7 and 1 days out) was rejected on Nov 26. A forecast's backtest naturally reports how accuracy improves as the election nears. Decide whether that rejection stands for F-89 | Before F-89's spec |
-| 6 | **When the first forecast goes public.** This file proposes summer 2027, fundamentals-led. Earlier means a longer record but wider, less useful ranges | Spring 2027 |
+| 6 | **When the first forecast goes public.** This file proposes July 2027, fundamentals-led. Earlier means a longer record but wider, less useful ranges | Spring 2027 |
+| 9 | **One order for Phase 5 and stage 2C.1,** which share mid-April to June 2027 (section 5) | Before April 2027 |
+| 10 | **Who sees the forecast before it is public.** Whitehall is for one user until the release, and visitors will sign in with Google. Which forecast pages stay open without signing in is part of the same open question in `PLAN.md` section 0.2 | Before 2C.2 |
 | 7 | **Does the default model use market prices?** This file says no (rule 3); they appear only in a labelled variant (F-87) | Before F-83's spec |
 | 8 | **The name.** "Whitehall" for both analysis and forecast, or a named forecast inside it | Before 2C.2 |
 
@@ -286,6 +302,7 @@ flowchart LR
 | **The model is badly wrong in public** | Wide, honest ranges early; frozen runs; a visible method and changelog. Being scored is the product, including when we lose |
 | **Over-fitting the backtest.** Few presidential elections exist to tune on | Keep the model small; hold out years; mark tuned-on years on the page (rule 6) |
 | **Too few polls in 2027** | F-81 and F-82 carry the forecast until polls arrive; "too little data" is a state, not a guess |
+| **VoteHub is a beta that already moved once** (Dec 18) | Phase 1B's rules carry over: keep the raw records, show the newest poll's date, say when the source is unavailable. The forecast then runs on the polls it holds, marked as not updated |
 | **Mid-decade redistricting** changes House districts late | #162 before F-84; the House forecast shows which map each district uses |
-| **This pulls time from the Jan 15 release** | Nothing in 2C starts before the release and Phase 4. Only 2C.0 is now, and it is work already planned |
+| **This pulls time from the Feb 26 release** | Nothing in 2C starts before the release and Phase 4. Only 2C.0 is now, and it is work already planned |
 | **Scope creep past Whitehall** | Every 2C feature is a Whitehall screen. Anything needing accounts or the public API waits for Phase 6 |

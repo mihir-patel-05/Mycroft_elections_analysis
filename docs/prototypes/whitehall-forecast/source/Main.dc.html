@@ -167,7 +167,7 @@ class Component extends DCLogic {
     const q = st.q || '';
     const nav = (id) => this.setState({ screen: id, q: '' });
     const t28 = [['forecast', 'Forecast'], ['scen', 'Scenarios'], ['paths', 'Paths to 270'], ['signals', 'Signal board'], ['track', 'Track record'], ['hub', '2028 hub'], ['prim', 'Primaries'], ['night', 'Election night']];
-    const t26 = [['home', 'Overview'], ['replay', 'Night replay'], ['swing', 'Compare'], ['place', 'Places'], ['score', 'Scorecard'], ['race', 'Races'], ['specials', 'Specials'], ['data', 'Data']];
+    const t26 = [['home', 'The result'], ['replay', 'Replay'], ['swing', 'Compare'], ['place', 'Places'], ['race', 'Races'], ['score', 'Scorecard'], ['specials', 'Specials'], ['data', 'Data']];
     const is28 = t28.some((t) => t[0] === screen);
     const items = is28 ? t28 : t26;
     const index = [
