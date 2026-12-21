@@ -27,6 +27,8 @@ import {
   releaseSyncLease,
   SyncAlreadyRunningError,
 } from '../services/sync-lock.service.js';
+import { readMonitoringConfig } from '../services/monitoring/config.js';
+import { scheduleStaleDataCheck } from '../services/monitoring/stale-data.js';
 
 // Configuration for scheduled syncs
 const SYNC_CONFIG = {
@@ -300,6 +302,9 @@ export async function runScheduledSync(): Promise<void> {
  * Initialize and start the scheduler
  */
 export function initializeScheduler(): void {
+  // Stale-data and database-size alerts (specs/014-monitoring): every 30 minutes, and 5 minutes after boot.
+  scheduleStaleDataCheck(prisma, readMonitoringConfig().staleData);
+
   // Validate cron expression
   const cronExpression = '0 2 * * 0,2,4'; // Every Sunday, Tuesday, Thursday at 2:00 AM
 
