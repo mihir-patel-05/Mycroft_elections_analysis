@@ -2,10 +2,9 @@ import type { CSSProperties } from "react";
 import { districtLabel, numberFormat } from "./constants";
 import { useCountyNames } from "./demographics";
 import {
-  BIN_COLORS, datasetFor, decisiveRace, describeResult, describeShift, formatPts, marginHistory, partyLabel, pastOfficeLabels, personName, presidentResult, raceResult, shiftResult,
+  BIN_COLORS, datasetFor, decisiveRace, describeResult, describeShift, formatPts, marginHistory, noCountiesNote, partyLabel, pastOfficeLabels, personName, presidentResult, raceResult, shiftResult,
   usePresidentSeries, type HouseYear, type PresidentYear, type Race, type SenateYear,
 } from "./pastResults";
-import { noCountiesNote } from "./PastResultsControls";
 import type { PastResultsView } from "./usePastResultsView";
 
 const share = (votes: number, total: number) => (total > 0 ? `${((votes / total) * 100).toFixed(1)}%` : "–");
@@ -114,7 +113,7 @@ function PresidentPanel({ view, stateCode, stateName, county }: { view: PastResu
       <section className="em-card">
         <h3>{place} · President {year}</h3>
         {note && <p className="em-past-fine">{note}</p>}
-        {result.status !== "ok" || !votes ? <p className="em-past-fine">{!county ? "Not reported." : view.hasCounties ? "No county result reported for this place." : noCountiesNote(view)}</p> : (
+        {result.status !== "ok" || !votes ? <p className="em-past-fine">{!county ? "Not reported." : view.hasCounties ? "No county result reported for this place." : noCountiesNote(view.meta, view.year)}</p> : (
           <>
             <p className="em-past-headline">{describeResult(result, "president", year)[0]}</p>
             <table className="em-past-table">
@@ -131,7 +130,7 @@ function PresidentPanel({ view, stateCode, stateName, county }: { view: PastResu
           </>
         )}
       </section>
-      {view.metric === "shift" && view.from !== null && <ShiftCard view={view} stateCode={stateCode} county={county} place={place} />}
+      {view.metric === "shift" && view.from !== null && (!county || view.hasCounties) && <ShiftCard view={view} stateCode={stateCode} county={county} place={place} />}
       <section className="em-card">
         <MarginHistory
           title="Presidential margin by year"

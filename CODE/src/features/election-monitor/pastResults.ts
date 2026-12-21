@@ -50,6 +50,12 @@ export interface Race {
 /** The dataset one year's results come from: president has two, before and from 2000. */
 export const datasetFor = (office: PastOfficeMeta, year: number | null) => (year !== null && office.earlier?.years.includes(year) ? office.earlier : office);
 
+/** Why a presidential year can't be shown by county. */
+export function noCountiesNote(meta: PastMeta | undefined, year: number | null) {
+  const first = meta?.offices.president.countyYears?.[0];
+  return `Our source has ${year} by state only.${first ? ` County results start in ${first}.` : ""}`;
+}
+
 /** `[Democratic, Republican, everyone else]` votes. */
 export type VoteTriple = [number, number, number];
 export interface PresidentYear {

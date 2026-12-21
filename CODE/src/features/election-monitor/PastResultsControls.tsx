@@ -1,5 +1,5 @@
 import {
-  BIN_COLORS, datasetFor, MARGIN_BREAKS, PAST_OFFICES, pastOfficeLabels, SHIFT_BREAKS, STATUS_COLORS,
+  BIN_COLORS, datasetFor, MARGIN_BREAKS, noCountiesNote, PAST_OFFICES, pastOfficeLabels, SHIFT_BREAKS, STATUS_COLORS,
   type PastMetric, type PastOffice,
 } from "./pastResults";
 import type { PastResultsView } from "./usePastResultsView";
@@ -9,12 +9,6 @@ export interface PastPatch {
   pastYear?: number | null;
   pastMetric?: PastMetric;
   pastFrom?: number | null;
-}
-
-/** Why a presidential year can't be shown by county. */
-export function noCountiesNote(view: Pick<PastResultsView, "meta" | "year">) {
-  const first = view.meta?.offices.president.countyYears?.[0];
-  return `Our source has ${view.year} by state only.${first ? ` County results start in ${first}.` : ""}`;
 }
 
 /** Office, year, and view pickers for Past results. Years come from the loaded files, so a missing year is never offered. */
@@ -59,7 +53,7 @@ export function PastResultsControls({ view, office, countyLevel, onChange, onLev
             <button type="button" aria-pressed={!byCounty} onClick={() => onLevelChange(false)}>States</button>
             <button type="button" aria-pressed={byCounty} disabled={noCounties} onClick={() => onLevelChange(true)}>Counties</button>
           </div>
-          {noCounties && <p className="em-past-fine">{noCountiesNote(view)}</p>}
+          {noCounties && <p className="em-past-fine">{noCountiesNote(view.meta, view.year)}</p>}
         </>
       )}
     </div>

@@ -2,8 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { BASE_YEARS } from "@/features/simulator/useSimulatorParams";
-import { noCountiesNote } from "./PastResultsControls";
-import { datasetFor, marginHistory, personName, presidentResult, type PastMeta, type PresidentSeries, type PresidentYear } from "./pastResults";
+import { datasetFor, marginHistory, noCountiesNote, personName, presidentResult, type PastMeta, type PresidentSeries, type PresidentYear } from "./pastResults";
 
 const read = <T,>(name: string): T => JSON.parse(readFileSync(fileURLToPath(new URL(`../../../public/data/past-results/${name}.json`, import.meta.url)), "utf8"));
 const meta = read<PastMeta>("meta");
@@ -17,7 +16,7 @@ describe("presidential results before 2000", () => {
     expect(datasetFor(president, 1996).doi).toBe("https://doi.org/10.7910/DVN/42MVDX");
     expect(datasetFor(president, 2000).doi).toBe("https://doi.org/10.7910/DVN/VOQCHQ");
     for (const year of president.years) expect("counties" in read<PresidentYear>(`president-${year}`)).toBe(president.countyYears!.includes(year));
-    expect(noCountiesNote({ meta, year: 1996 })).toBe("Our source has 1996 by state only. County results start in 2000.");
+    expect(noCountiesNote(meta, 1996)).toBe("Our source has 1996 by state only. County results start in 2000.");
   });
 
   it("are never offered as a simulator baseline, which needs counties", () => {
