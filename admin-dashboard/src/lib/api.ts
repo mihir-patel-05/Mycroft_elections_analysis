@@ -335,3 +335,44 @@ export const certificationAPI = {
     send<{ saved: number }>(`/certification/races/${encodeURIComponent(contestId)}/final-round`, 'PUT', body),
   settlementDisagreements: () => adminAPI.request<{ settled: number; disagreements: Array<{ race: string; market: string; settledOutcome: string; winner: string }> }>('/certification/settlements/disagreements'),
 };
+
+
+/** Who is running for president (specs/016-presidential-field): /api/admin/presidential-field. */
+export type FieldParty = 'D' | 'R' | 'O';
+export type FieldStatus = 'DECLARED' | 'EXPLORATORY' | 'WITHDRAWN' | 'DECLINED' | 'NOMINEE';
+export interface FieldPersonBody {
+  name: string;
+  party: FieldParty;
+  status: FieldStatus;
+  /** YYYY-MM-DD, or null when not known. */
+  statusDate: string | null;
+  homeState: string | null;
+  sourceUrl: string;
+  fecCandidateId: string | null;
+  notes: string | null;
+}
+export interface FieldPerson extends FieldPersonBody {
+  id: string;
+  key: string;
+  createdBy: string;
+  updatedBy: string;
+  updatedAt: string;
+}
+export interface FieldSuggestion {
+  name: string;
+  fecName: string;
+  party: FieldParty;
+  partyName: string | null;
+  fecCandidateId: string;
+  firstFiled: string | null;
+  sourceUrl: string;
+}
+const FIELD_URL = '/presidential-field';
+export const presidentialFieldAPI = {
+  list: () => adminAPI.request<{ candidates: FieldPerson[] }>(`${FIELD_URL}?cycle=2028`),
+  add: (body: FieldPersonBody) => adminAPI.request<{ candidate: FieldPerson }>(FIELD_URL, { method: 'POST', body: JSON.stringify(body) }),
+  update: (id: string, body: Partial<FieldPersonBody>) =>
+    adminAPI.request<{ candidate: FieldPerson }>(`${FIELD_URL}/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  remove: (id: string) => adminAPI.request<{ removed: string }>(`${FIELD_URL}/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  suggestions: () => adminAPI.request<{ suggestions: FieldSuggestion[]; filed: number; truncated: boolean }>(`${FIELD_URL}/suggestions?cycle=2028`),
+};
