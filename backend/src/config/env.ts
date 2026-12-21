@@ -104,6 +104,18 @@ const envSchema = z.object({
   ITEMIZED_REFRESH_HOURS: z.string().default('72'),
   ADMIN_PASSWORD: z.string().optional(),
   RESEARCHER_JWT_SECRET: z.string().default('dev-researcher-secret-change-me'),
+  // Sign in with Google before Whitehall opens (specs/015-google-sign-in). Off until both are set: until then
+  // /api/auth/google, /logout and /me answer 503 and write nothing. The client ID is public; there is no secret.
+  ACCOUNTS_ENABLED: z.enum(['true', 'false']).default('false'),
+  GOOGLE_CLIENT_ID: z.string().trim().optional(),
+  // How long a sign-in lasts, from the moment of signing in.
+  USER_SESSION_TTL_DAYS: z.string().regex(/^[1-9]\d*$/).default('30'),
+  // `none` while web and api are on different sites (*.up.railway.app): a partitioned cookie. `lax` once they share a
+  // domain, with AUTH_COOKIE_DOMAIN set to it.
+  AUTH_COOKIE_SAME_SITE: z.enum(['none', 'lax']).default('none'),
+  AUTH_COOKIE_DOMAIN: z.string().trim().optional(),
+  // Google sign-in attempts per visitor IP per 15 minutes.
+  AUTH_RATE_LIMIT_MAX: z.string().regex(/^[1-9]\d*$/).default('20'),
   FRONTEND_URL: z.string().url().optional(),
   ADMIN_URL: z.string().url().optional(),
   // Injected by Railway as bare hosts; used as CORS fallbacks when FRONTEND_URL/ADMIN_URL are unset.
@@ -273,4 +285,9 @@ export const env = {
   WHITEHALL_API_ENABLED: parsed.data.WHITEHALL_API_ENABLED === 'true',
   EARLY_VOTE_REFRESH_SECONDS: parseInt(parsed.data.EARLY_VOTE_REFRESH_SECONDS, 10),
   EARLY_VOTE_MAX_RPS: parseFloat(parsed.data.EARLY_VOTE_MAX_RPS),
+  ACCOUNTS_ENABLED: parsed.data.ACCOUNTS_ENABLED === 'true',
+  GOOGLE_CLIENT_ID: parsed.data.GOOGLE_CLIENT_ID || undefined,
+  AUTH_COOKIE_DOMAIN: parsed.data.AUTH_COOKIE_DOMAIN || undefined,
+  USER_SESSION_TTL_DAYS: parseInt(parsed.data.USER_SESSION_TTL_DAYS, 10),
+  AUTH_RATE_LIMIT_MAX: parseInt(parsed.data.AUTH_RATE_LIMIT_MAX, 10),
 };

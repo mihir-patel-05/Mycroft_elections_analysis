@@ -1,5 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { signInRequired } from "@/features/accounts/flags";
+import { SignOutButton } from "@/features/accounts/SignOutButton";
 import type { LiveResultsState } from "@/features/war-room/results/useLiveResults";
 import { boardOf } from "@/features/war-room/results/useLiveResults";
 import { dateTimeEt } from "../format";
@@ -20,7 +22,7 @@ function ThemeButton() {
   );
 }
 
-/** Who this is, the find box, what time the record is from, how much of it is certified, and the theme. */
+/** Who this is, the find box, what time the record is from, how much of it is certified, the theme, and sign-out. */
 export function AppBar({ results }: { results: LiveResultsState }) {
   const board = boardOf(results);
   return (
@@ -34,6 +36,7 @@ export function AppBar({ results }: { results: LiveResultsState }) {
         <div><span className="k">Record as of</span><span className="num">{board ? dateTimeEt(board.updatedAt) : "–"}</span></div>
         <div><span className="k">Status</span><span className="chip dot">{certification(results)}</span></div>
         <ThemeButton />
+        {signInRequired ? <SignOutButton /> : null}
       </div>
     </header>
   );

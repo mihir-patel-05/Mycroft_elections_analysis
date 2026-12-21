@@ -5,6 +5,7 @@ import electionsRoutes from './elections.routes.js';
 import adminRoutes from './admin.routes.js';
 import deadlinesRoutes from './deadlines.routes.js';
 import researcherAuthRoutes from './researcher-auth.routes.js';
+import { createAuthRouter } from './auth.routes.js';
 import researchRoutes from './research.routes.js';
 import resultsV1Routes from './results-v1.routes.js';
 import historyV1Routes from './history-v1.routes.js';
@@ -40,6 +41,17 @@ router.use('/admin/war-room/flags', adminWarRoomFlagsRouter);
 router.use('/admin', adminRoutes);
 router.use('/deadlines', deadlinesRoutes);
 router.use('/auth/researcher', researcherAuthRoutes);
+// Google sign-in (specs/015-google-sign-in): /auth/google, /auth/me, /auth/logout. 503 until switched on.
+router.use('/auth', createAuthRouter({
+  db: prisma,
+  settings: {
+    enabled: env.ACCOUNTS_ENABLED,
+    googleClientId: env.GOOGLE_CLIENT_ID,
+    sessionTtlDays: env.USER_SESSION_TTL_DAYS,
+    cookie: { sameSite: env.AUTH_COOKIE_SAME_SITE, domain: env.AUTH_COOKIE_DOMAIN },
+    rateLimitMax: env.AUTH_RATE_LIMIT_MAX,
+  },
+}));
 router.use('/research', researchRoutes);
 // Before the results routes, which answer 404 to everything under /v1 while no results source is on.
 if (env.WHITEHALL_API_ENABLED) {
