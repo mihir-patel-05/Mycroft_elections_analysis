@@ -42,6 +42,9 @@ export function browserSentryOptions(settings: SentrySettings & { dsn: string })
       urlQueryParams: false,
       stackFrameVariables: false,
     },
+    // No console breadcrumbs (SDK 11 records them in its "Console" integration): a log line can quote a request URL,
+    // and a URL can hold an address (specs/014-monitoring FR-3). scrubBreadcrumb drops any that still arrive.
+    integrations: <I extends { name: string }>(defaults: I[]) => defaults.filter((integration) => integration.name !== "Console"),
     beforeSend: <E extends ScrubbableEvent>(event: E) => scrubEvent(event),
     beforeBreadcrumb: <B extends Record<string, unknown>>(breadcrumb: B) => scrubBreadcrumb(breadcrumb),
   };

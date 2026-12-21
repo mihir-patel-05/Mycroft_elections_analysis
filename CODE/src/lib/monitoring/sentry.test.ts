@@ -76,6 +76,21 @@ describe("web Sentry", () => {
   });
 });
 
+describe("console breadcrumbs (address leak through the API client's logs)", () => {
+  it("init leaves out the Console integration, which records console calls as breadcrumbs", () => {
+    const options = browserSentryOptions({ dsn, release: undefined, environment: "production" });
+    const kept = options.integrations([{ name: "Breadcrumbs" }, { name: "Console" }, { name: "GlobalHandlers" }, { name: "Dedupe" }]);
+    expect(kept.map((integration) => integration.name)).toEqual(["Breadcrumbs", "GlobalHandlers", "Dedupe"]);
+  });
+
+  it("the real SDK's defaults include Console, so the filter has something to remove", async () => {
+    const { getDefaultIntegrations } = await import("@sentry/react");
+    const names = getDefaultIntegrations({}).map((integration) => integration.name);
+    expect(names).toContain("Console");
+    expect(browserSentryOptions({ dsn, release: undefined, environment: "production" }).integrations(getDefaultIntegrations({})).map((integration) => integration.name)).not.toContain("Console");
+  });
+});
+
 describe("browser scrubbing", () => {
   it("drops query strings and fragments", () => {
     expect(stripQuery("/replay?t=2026-11-04T02:00Z&race=PA-07#map")).toBe("/replay");
