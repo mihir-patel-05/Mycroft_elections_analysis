@@ -41,6 +41,16 @@ const envSchema = z.object({
   KALSHI_REST_URL: z.string().url().default('https://external-api.kalshi.com/trade-api/v2'),
   // Hourly price history in market_snapshots, written while the live feed is connected.
   KALSHI_SNAPSHOTS_ENABLED: z.enum(['true', 'false']).default('true'),
+  // Kalshi events the live feed follows beyond the 2026 races (F-20), comma-separated event tickers. Adding a
+  // market is a change here, not in code. Empty follows none.
+  KALSHI_TRACKED_EVENTS: z.string().default(
+    'KXPRESPERSON-28,KXPRESPARTY-2028,KXPOPVOTE-28,KXPRESSTATE-TX-28,KXPRESNOMD-28,KXPRESNOMR-28,CONTROLS-2028,CONTROLH-2028',
+  ),
+  // Every price change from the live feed, in market_ticks (F-20).
+  KALSHI_TICKS_ENABLED: z.enum(['true', 'false']).default('true'),
+  // Daily signal archive (F-50): each day's Kalshi prices and poll averages per race in signal_archive, hourly from
+  // 12:05 to 11:05 PM New York time; each run adds only what the day is missing.
+  SIGNAL_ARCHIVE_ENABLED: z.enum(['true', 'false']).default('true'),
   // Daily read of how each stored 2026 race market settled (#136). Needs no Kalshi key.
   KALSHI_SETTLEMENTS_ENABLED: z.enum(['true', 'false']).default('true'),
   // Read APIs over market_snapshots: price history and biggest movers.
@@ -212,6 +222,11 @@ export const env = {
   IDEOLOGY_CONGRESS: parseInt(parsed.data.IDEOLOGY_CONGRESS, 10),
   KALSHI_LIVE_ENABLED: parsed.data.KALSHI_LIVE_ENABLED === 'true',
   KALSHI_SNAPSHOTS_ENABLED: parsed.data.KALSHI_SNAPSHOTS_ENABLED === 'true',
+  KALSHI_TRACKED_EVENTS: [...new Set(parsed.data.KALSHI_TRACKED_EVENTS.split(',')
+    .map((ticker) => ticker.trim().toUpperCase())
+    .filter(Boolean))],
+  KALSHI_TICKS_ENABLED: parsed.data.KALSHI_TICKS_ENABLED === 'true',
+  SIGNAL_ARCHIVE_ENABLED: parsed.data.SIGNAL_ARCHIVE_ENABLED === 'true',
   KALSHI_SETTLEMENTS_ENABLED: parsed.data.KALSHI_SETTLEMENTS_ENABLED === 'true',
   MARKET_HISTORY_ENABLED: parsed.data.MARKET_HISTORY_ENABLED === 'true',
   NEWS_ENABLED: parsed.data.NEWS_ENABLED === 'true',
