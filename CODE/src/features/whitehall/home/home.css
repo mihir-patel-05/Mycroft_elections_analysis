@@ -26,7 +26,28 @@
 .wh .hm-states p { margin: 2px 0 0; }
 .wh .hm-doors a { display: inline-block; padding: 4px 0; }
 .wh .hm-stale { margin-top: 8px; }
+/* National polls. The two answers are ink, solid and dashed: neither is a party's, so neither takes a party colour. */
+.wh .hm-national { gap: 16px; }
+.wh .hm-national p { margin: 0; }
+.wh .hm-national .cols-3 { grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 24px 20px; }
+.wh .hm-national .cols-3 > section { min-width: 0; }
+.wh .hm-trend { margin: 0; min-width: 0; }
+.wh .hm-trend figcaption { margin-bottom: 4px; }
+.wh .hm-trend figcaption b { color: var(--ink-2); }
+.wh .hm-trend-keys { display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.wh .hm-trend-key { white-space: nowrap; }
+.wh .hm-trend-key i { display: inline-block; width: 18px; border-top: 2px solid var(--ink); vertical-align: middle; }
+.wh .hm-trend-key.second i { border-top: 2px dashed var(--ink-3); }
+.wh .ch .hm-line { fill: none; stroke: var(--ink); stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.wh .ch .hm-line.second { stroke: var(--ink-3); stroke-dasharray: 5 4; }
+.wh .hm-trend-table > summary { cursor: pointer; display: inline-flex; align-items: center; min-height: 24px; font-size: 11.5px; font-weight: 600; color: var(--ink-2); text-decoration: underline; }
+.wh .hm-trend-table .tbl-box { max-height: 220px; overflow-y: auto; }
+.wh .tbl.hm-polls tbody th { position: static; height: auto; padding: 5px 12px 5px 10px; background: none; border-bottom: 1px solid var(--hair); font-size: 12.5px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--ink); white-space: normal; }
+.wh .tbl.hm-polls tbody tr:last-child th { border-bottom: 0; }
+.wh .tbl.hm-polls tbody th .small { display: block; }
+.wh .hm-closed { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
 @container (max-width: 640px) {
+  .wh .hm-trend-table > summary { min-height: 40px; }
   .wh .hm-open td:first-child a { min-height: 40px; }
   .wh .hm-doors a { padding: 11px 0; }
 }
