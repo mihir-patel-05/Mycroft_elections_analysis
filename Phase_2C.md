@@ -124,7 +124,7 @@ These apply the principles in `PLAN.md` section 1 to forecasts. They belong in t
 
 ## 4. The new features
 
-IDs F-80 to F-98 are proposed and not yet in the Spec Kit inputs (`06-features.md`). Each would get its own `/speckit-specify` run. Effort: S is days, M is one to two weeks, L is more.
+IDs F-80 to F-99 are proposed and not yet in the Spec Kit inputs (`06-features.md`). Each would get its own `/speckit-specify` run. Effort: S is days, M is one to two weeks, L is more.
 
 ### 4.1 Group A: the forecast itself
 

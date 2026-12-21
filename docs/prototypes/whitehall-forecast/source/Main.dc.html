@@ -42,15 +42,15 @@ body{margin:0}
         </ul>
       </sc-if>
       <sc-if value="{{noResults}}" hint-placeholder-val="{{false}}">
-        <ul class="results"><li style="padding: 6px 8px" class="small">Nothing matches in the prototype's sample set. Try "Pennsylvania", "paths" or "replay".</li></ul>
+        <ul class="results"><li style="padding: 6px 8px" class="small">Nothing matches in the prototype's sample set. Try "Pennsylvania", "map" or "replay".</li></ul>
       </sc-if>
     </div>
 
     <div class="ctx">
-      <label style="display: block"><span class="k">Cycle</span>
-        <select class="sel" value="{{cycle}}" onChange="{{onCycle}}" aria-label="Election cycle" style="min-height: 26px">
-          <option value="2028">2028 general · forecast</option>
-          <option value="2026">2026 general · record</option>
+      <label style="display: block"><span class="k">View</span>
+        <select class="sel" value="{{cycle}}" onChange="{{onCycle}}" aria-label="View" style="min-height: 26px">
+          <option value="2028">2028 forecast</option>
+          <option value="hist">Historical election analysis</option>
         </select>
       </label>
       <sc-if value="{{is28}}" hint-placeholder-val="{{true}}">
@@ -58,7 +58,8 @@ body{margin:0}
         <div><span class="k">Model</span><span class="chip num">whitehall-pres 0.4.2</span></div>
       </sc-if>
       <sc-if value="{{is26}}" hint-placeholder-val="{{false}}">
-        <div><span class="k">Record as of</span><span class="num" style="font-weight: 600">Nov 26, 2026 09:00 ET</span></div>
+        <div><span class="k">Elections</span><span class="num" style="font-weight: 600">1976 to 2026</span></div>
+        <div><span class="k">2026 record as of</span><span class="num" style="font-weight: 600">Nov 26, 2026 09:00 ET</span></div>
         <div><span class="k">Status</span><span class="chip dot">212 of 470 certified</span></div>
       </sc-if>
       <button type="button" class="btn sm" onClick="{{toggleTheme}}" aria-pressed="{{darkPressed}}">
@@ -82,6 +83,9 @@ body{margin:0}
     </sc-if>
     <sc-if value="{{isScen}}" hint-placeholder-val="{{false}}">
       <dc-import name="Scenarios" on-nav="{{nav}}" hint-size="100%,1800px"></dc-import>
+    </sc-if>
+    <sc-if value="{{isMyMap}}" hint-placeholder-val="{{false}}">
+      <dc-import name="MyMap" on-nav="{{nav}}" hint-size="100%,1800px"></dc-import>
     </sc-if>
     <sc-if value="{{isPaths}}" hint-placeholder-val="{{false}}">
       <dc-import name="Paths" on-nav="{{nav}}" hint-size="100%,1800px"></dc-import>
@@ -158,7 +162,7 @@ body{margin:0}
   </footer>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["forecast","scen","paths","signals","track","hub","prim","night","home","replay","swing","place","score","race","specials","data"],"default":"forecast"},"startTheme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1360,"height":3400}}'>
+<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["forecast","scen","mymap","paths","signals","track","hub","prim","night","home","replay","swing","place","score","race","specials","data"],"default":"forecast"},"startTheme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1360,"height":3400}}'>
 class Component extends DCLogic {
   renderVals() {
     const st = this.state || {};
@@ -166,18 +170,18 @@ class Component extends DCLogic {
     const theme = st.theme || this.props.startTheme || 'light';
     const q = st.q || '';
     const nav = (id) => this.setState({ screen: id, q: '' });
-    const t28 = [['forecast', 'Forecast'], ['scen', 'Scenarios'], ['paths', 'Paths to 270'], ['signals', 'Signal board'], ['track', 'Track record'], ['hub', '2028 hub'], ['prim', 'Primaries'], ['night', 'Election night']];
+    const t28 = [['forecast', 'Forecast'], ['scen', 'Scenarios'], ['mymap', 'Your map'], ['paths', 'Paths to 270'], ['signals', 'Signal board'], ['track', 'Track record'], ['hub', '2028 hub'], ['prim', 'Primaries'], ['night', 'Election night']];
     const t26 = [['home', 'The result'], ['replay', 'Replay'], ['swing', 'Compare'], ['place', 'Places'], ['race', 'Races'], ['score', 'Scorecard'], ['specials', 'Specials'], ['data', 'Data']];
     const is28 = t28.some((t) => t[0] === screen);
     const items = is28 ? t28 : t26;
     const index = [
       ['Pennsylvania · 2028 forecast', 'Forecast', 'forecast'], ['Electoral vote distribution', 'Forecast', 'forecast'], ['Why the forecast moved', 'Forecast', 'forecast'],
-      ['What if a party wins Pennsylvania', 'Scenarios', 'scen'], ['Polls miss like a past year', 'Scenarios', 'scen'], ['My forecast, saved and scored', 'Scenarios', 'scen'],
+      ['What if a party wins Pennsylvania', 'Scenarios', 'scen'], ['Polls miss like a past year', 'Scenarios', 'scen'], ['My forecast, saved and scored', 'Scenarios', 'scen'], ['Fill in the general election map', 'Your map', 'mymap'], ['Fill in each state\'s primary winner', 'Your map', 'mymap'],
       ['Paths to 270', 'Paths', 'paths'], ['Must-win states', 'Paths', 'paths'],
       ['Forecast against market prices and ratings', 'Signal board', 'signals'], ['Backtests, 2018 to 2026', 'Track record', 'track'], ['Calibration', 'Track record', 'track'],
       ['National environment tracker', '2028 hub', 'hub'], ['2028 calendar', '2028 hub', 'hub'], ['Senate seats up in 2028', '2028 hub', 'hub'],
       ['Delegate math', 'Primaries', 'prim'], ['When will we know', 'Election night', 'night'],
-      ['Election-night replay, Nov 3 to 12, 2026', '2026 record', 'replay'], ['Compare elections, 2018 to 2026', '2026 record', 'swing'], ['Signal scorecard, 2026', '2026 record', 'score'], ['Datasets: CSV and Parquet', '2026 record', 'data']
+      ['Election-night replay, Nov 3 to 12, 2026', 'Historical', 'replay'], ['Compare elections, 2018 to 2026', 'Historical', 'swing'], ['Signal scorecard, 2026', 'Historical', 'score'], ['Datasets: CSV and Parquet', 'Historical', 'data']
     ];
     const needle = q.trim().toLowerCase();
     const results = needle ? index.filter((r) => (r[0] + ' ' + r[1]).toLowerCase().indexOf(needle) >= 0).slice(0, 6).map((r) => ({ label: r[0], kind: r[1], go: () => nav(r[2]) })) : [];
@@ -187,11 +191,11 @@ class Component extends DCLogic {
       toggleTheme: () => this.setState({ theme: theme === 'dark' ? 'light' : 'dark' }),
       nav, q, onQ: (e) => this.setState({ q: e.target.value }),
       results, hasResults: results.length > 0, noResults: needle.length > 0 && results.length === 0,
-      cycle: is28 ? '2028' : '2026', is28, is26: !is28,
-      onCycle: (e) => nav(e.target.value === '2026' ? 'home' : 'forecast'),
+      cycle: is28 ? '2028' : 'hist', is28, is26: !is28,
+      onCycle: (e) => nav(e.target.value === 'hist' ? 'home' : 'forecast'),
       goHome: () => nav(is28 ? 'forecast' : 'home'), goRace: () => nav('race'), goData: () => nav('data'), goTrack: () => nav('track'),
       navItems: items.map((it) => ({ label: it[1], go: () => nav(it[0]), cur: screen === it[0] ? 'page' : 'false' })),
-      isForecast: is('forecast'), isScen: is('scen'), isPaths: is('paths'), isSignals: is('signals'), isTrack: is('track'), isHub: is('hub'), isPrim: is('prim'), isNight: is('night'),
+      isForecast: is('forecast'), isScen: is('scen'), isMyMap: is('mymap'), isPaths: is('paths'), isSignals: is('signals'), isTrack: is('track'), isHub: is('hub'), isPrim: is('prim'), isNight: is('night'),
       isHome: is('home'), isReplay: is('replay'), isSwing: is('swing'), isPlace: is('place'), isScore: is('score'), isRace: is('race'), isSpecials: is('specials'), isData: is('data')
     };
   }
