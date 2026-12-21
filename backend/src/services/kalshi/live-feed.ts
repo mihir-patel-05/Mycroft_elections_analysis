@@ -249,7 +249,7 @@ export class KalshiLiveFeed extends EventEmitter {
         if (this.catalogNotes.has(note)) return;
         this.catalogNotes.add(note);
         console.log(`📈 Kalshi: ${note}; skipped`);
-      });
+      }, env.KALSHI_TRACKED_EVENTS);
       const candidates = await this.raceCandidates().catch((error) => {
         console.warn('⚠️  Could not load candidates for Kalshi party matching:', error instanceof Error ? error.message : error);
         return new Map<string, RaceCandidateName[]>();
