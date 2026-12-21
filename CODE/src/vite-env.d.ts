@@ -16,6 +16,8 @@ interface ImportMetaEnv {
   readonly VITE_FEATURE_NATIONAL_POLLS?: string;
   readonly VITE_FEATURE_NEWS?: string;
   readonly VITE_FEATURE_WAR_ROOM?: string;
+  readonly VITE_FEATURE_ACCOUNTS?: string;
+  readonly VITE_GOOGLE_CLIENT_ID?: string;
   readonly VITE_API_URL?: string;
 }
 
