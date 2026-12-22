@@ -124,7 +124,7 @@ describe("the News tab", () => {
     expect(await said(news({ democratic: { total: 240, stories: [story("a")] }, overall: section(story("c")) }))).toBe("241 stories");
     expect(await said(news({ republican: section(story("b")) }))).toBe("1 story");
     expect(await said(news())).toBe("No articles found in the past 7 days.");
-    expect(await said(news({ collection: collection({ state: "never", lastCheckedAt: null }) }))).toBe("News hasn't been collected yet.".replace("'", "&#x27;"));
+    expect(await said(news({ collection: collection({ state: "never", lastCheckedAt: null }) }))).toBe("News hasn't been collected yet.".replace(/'/g, "&#x27;"));
     // The failure is an alert of its own.
     expect(await said(new Error("500"))).toBe("");
   });
