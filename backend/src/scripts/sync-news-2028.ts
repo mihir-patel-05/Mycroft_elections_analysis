@@ -12,7 +12,7 @@
 
 import { prisma } from '../config/database.js';
 import { env } from '../config/env.js';
-import { electionNewsProblem, electionNewsSettings, electionNewsStore, runElectionNews } from '../features/election-news/run.js';
+import { electionNewsProblem, electionNewsSettings, electionNewsStore, runElectionNews, withoutSecrets } from '../features/election-news/run.js';
 import { ensureElectionNewsSource, planElectionNews } from '../features/election-news/sync.js';
 import { SyncAlreadyRunningError } from '../services/sync-lock.service.js';
 
@@ -30,12 +30,11 @@ async function dryRun(): Promise<void> {
   console.log(plan.ok
     ? `  Would ask for up to ${perSearch} results per search, estimated $${plan.estimateUsd.toFixed(2)}, capped at $${plan.maxChargeUsd.toFixed(2)}`
     : `  Would skip: ${plan.reason}`);
-  const storeDescription = electionNewsStore().describe;
-  const storeType = storeDescription.startsWith('bucket ') ? 'bucket' : 'disk';
-  console.log(`  Answers storage: ${storeType}`);
-  console.log(`  Labels: code${env.NEWS_2028_AI_ENABLED ? `, then ${env.ANTHROPIC_API_KEY ? env.NEWS_2028_AI_MODEL : 'no AI, because ANTHROPIC_API_KEY is not set'}` : ''}`);
+  console.log(`  Answers are kept ${electionNewsStore().describe.startsWith('bucket ') ? 'in the results bucket' : 'on disk, which a deploy on Railway wipes'}`);
+  const ai = env.ANTHROPIC_API_KEY ? ', then the model in NEWS_2028_AI_MODEL' : ', then no AI, because ANTHROPIC_API_KEY is not set';
+  console.log(`  Labels: code${env.NEWS_2028_AI_ENABLED ? ai : ''}`);
   const problem = electionNewsProblem();
-  if (problem) console.log('  ⚠️  A real run would fail due to invalid or missing configuration (details redacted from logs)');
+  if (problem) console.log(`  ⚠️  A real run would fail: ${problem}`);
   if (!env.NEWS_2028_ENABLED) console.log('  ⚠️  A real run would do nothing: NEWS_2028_ENABLED is off');
 }
 
@@ -62,7 +61,7 @@ async function main(): Promise<void> {
       await prisma.$disconnect();
       process.exit(0);
     }
-    console.error('❌ 2028 news run failed.');
+    console.error('❌ 2028 news run failed:', withoutSecrets(error instanceof Error ? error.message : String(error)));
     await prisma.$disconnect();
     process.exit(1);
   }

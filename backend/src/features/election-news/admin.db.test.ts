@@ -171,6 +171,18 @@ describe('the admin side of the 2028 news, with a database', { skip: !testDataba
     assert.equal(await db.electionNewsLabel.count({ where: { articleId: id } }), 1, 'a refused change adds nothing');
   });
 
+  test('a wrong setting is named without its value, which may be a secret pasted in the wrong place', async () => {
+    const { env } = await import('../../config/env.js');
+    const { electionNewsProblem } = await import('./run.js');
+    const { APIFY_NEWS_ACTOR_ID, NEWS_2028_SYNC_CRON } = env;
+    Object.assign(env, { APIFY_NEWS_ACTOR_ID: 'example/actor', NEWS_2028_SYNC_CRON: 'pasted-by-mistake' });
+    try {
+      assert.equal(electionNewsProblem(), 'NEWS_2028_SYNC_CRON is not a valid cron expression');
+    } finally {
+      Object.assign(env, { APIFY_NEWS_ACTOR_ID, NEWS_2028_SYNC_CRON });
+    }
+  });
+
   test('the status adds up the spend, survives runs without details, and shows no token', async () => {
     await addRun({ createdAt: hoursAgo(2), recordsFetched: 90, metadata: { costUsd: 0.5, newArticles: 12, perSearch: 8, aiProblem: 'over budget' } });
     await addRun({ createdAt: hoursAgo(24 * 10), metadata: { costUsd: 0.25 } });

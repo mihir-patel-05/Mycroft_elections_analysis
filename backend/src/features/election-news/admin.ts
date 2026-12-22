@@ -9,7 +9,7 @@ import {
   type AdminArticle, type AdminListQuery, type AdminNewsList, type AdminNewsStatus, type NewsPerson, type RelabelInput, type RunMetadata,
 } from './contracts.js';
 import { partiesOf } from './match.js';
-import { electionNewsProblem } from './run.js';
+import { electionNewsProblem, withoutSecrets } from './run.js';
 
 export const ADMIN_PAGE_SIZE = 50;
 export const ADMIN_LABEL_VERSION = 'admin';
@@ -147,13 +147,6 @@ export async function relabelArticle(db: PrismaClient, id: string, input: Relabe
 }
 
 /* -------------------------------------------- status -------------------------------------------- */
-
-/** An error from Apify or Anthropic can repeat the request it was about, token included. */
-export function withoutSecrets(text: string): string {
-  const set = [env.APIFY_TOKEN, env.ANTHROPIC_API_KEY].filter((secret): secret is string => !!secret);
-  return set.reduce((rest, secret) => rest.replaceAll(secret, '[removed]'), text)
-    .replace(/apify_api_\w+|sk-ant-[\w-]+|(?<=token=)[^&\s"']+|(?<=bearer )[^\s"',]+/gi, '[removed]');
-}
 
 export async function newsStatus(db: PrismaClient, now = new Date(), sourceKey = NEWS_2028_SOURCE_KEY): Promise<AdminNewsStatus> {
   const source = await db.dataSource.findUnique({ where: { key: sourceKey }, select: { id: true } });

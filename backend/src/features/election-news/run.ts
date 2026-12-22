@@ -16,7 +16,7 @@ export const NEWS_2028_LEASE = 'news-2028';
 /** The tested actor's own input and price, used unless APIFY_NEWS_INPUT_JSON gives another input. */
 const testedActor = () => (env.APIFY_NEWS_INPUT_JSON?.trim() ? undefined : ACTORS.find(({ id }) => id === env.APIFY_NEWS_ACTOR_ID));
 
-/** Why a run cannot start with the current settings, or null when it can. */
+/** Why a run cannot start with the current settings, or null when it can. Names settings and never their values, since it is logged. */
 export function electionNewsProblem(): string | null {
   if (!env.APIFY_TOKEN) return 'APIFY_TOKEN is not set';
   if (!env.APIFY_NEWS_ACTOR_ID) return 'APIFY_NEWS_ACTOR_ID is not set (choose the scraper with npm run test:news-actors)';
@@ -25,8 +25,15 @@ export function electionNewsProblem(): string | null {
   } catch {
     return 'APIFY_NEWS_INPUT_JSON is not a valid JSON object';
   }
-  if (!cron.validate(env.NEWS_2028_SYNC_CRON)) return `NEWS_2028_SYNC_CRON "${env.NEWS_2028_SYNC_CRON}" is not a valid cron expression`;
+  if (!cron.validate(env.NEWS_2028_SYNC_CRON)) return 'NEWS_2028_SYNC_CRON is not a valid cron expression';
   return null;
+}
+
+/** An error from Apify or Anthropic can repeat the request it was about, token included. */
+export function withoutSecrets(text: string): string {
+  const set = [env.APIFY_TOKEN, env.ANTHROPIC_API_KEY].filter((secret): secret is string => !!secret);
+  return set.reduce((rest, secret) => rest.replaceAll(secret, '[removed]'), text)
+    .replace(/apify_api_\w+|sk-ant-[\w-]+|(?<=token=)[^&\s"']+|(?<=bearer )[^\s"',]+/gi, '[removed]');
 }
 
 async function readField(): Promise<FieldRead> {
