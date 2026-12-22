@@ -62,7 +62,7 @@ async function main(): Promise<void> {
       await prisma.$disconnect();
       process.exit(0);
     }
-    console.error('❌ 2028 news run failed:', error instanceof Error ? error.message : error);
+    console.error('❌ 2028 news run failed.');
     await prisma.$disconnect();
     process.exit(1);
   }
