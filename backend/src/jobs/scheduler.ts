@@ -531,9 +531,9 @@ export function initializeScheduler(): void {
       },
       { timezone: 'America/New_York' },
     );
-    console.log(`📰 News sync: in process, cron "${env.NEWS_SYNC_CRON}" ET\n`);
+    console.log('📰 News sync: in process (cron configured) ET\n');
   } else if (env.NEWS_ENABLED && env.NEWS_SCHEDULER_IN_PROCESS) {
-    console.log(`News sync scheduler disabled: ${newsProblem ?? `NEWS_SYNC_CRON "${env.NEWS_SYNC_CRON}" is not a valid cron expression`}`);
+    console.log(`News sync scheduler disabled: ${newsProblem ?? 'NEWS_SYNC_CRON is not a valid cron expression'}`);
   }
 
   // News about the 2028 race: once a day. Never at boot, since each run spends Apify credit and the app restarts often.
@@ -555,7 +555,7 @@ export function initializeScheduler(): void {
         },
         { timezone: 'America/New_York' },
       );
-      console.log(`📰 2028 news: cron "${env.NEWS_2028_SYNC_CRON}" ET\n`);
+      console.log('📰 2028 news: scheduler configured ET\n');
     }
   }
 }
