@@ -550,7 +550,7 @@ export function initializeScheduler(): void {
             console.log(`📰 2028 news run ${stats.status}: ${stats.newArticles} new of ${stats.usable} articles, $${stats.costUsd.toFixed(4)}${stats.reason ? ` (${stats.reason})` : ''}`);
           } catch (error) {
             if (error instanceof SyncAlreadyRunningError) console.log('📰 2028 news run skipped: another run holds the lease');
-            else console.error('❌ Scheduled 2028 news run failed:', error instanceof Error ? error.message : error);
+            else console.error('❌ Scheduled 2028 news run failed');
           }
         },
         { timezone: 'America/New_York' },
