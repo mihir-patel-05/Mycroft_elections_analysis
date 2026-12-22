@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FieldCandidate } from "../api/types";
 import { mapFromText, mapText } from "./address";
+import { brushesFor, nomineeName } from "./brushes";
 import { ADDED_LIMIT, addPerson, everyoneFor, heldBy, peopleFor, putBack, removePerson } from "./lists";
 import { nameProblem, samePerson, slugOf } from "./names";
 import { clearMode, EMPTY_MAP, type YourMap } from "./picks";
@@ -78,6 +79,22 @@ describe("a party's list", () => {
   });
   it("stays when the states are cleared", () => {
     expect(clearMode(add(EMPTY_MAP, "D", "Zed Young"), "dem").lists.D.added).toEqual(["Zed Young"]);
+  });
+});
+
+describe("painting with a changed list", () => {
+  it("offers added people and says they were added, on the nomination and the presidential map", () => {
+    const map = add(EMPTY_MAP, "D", "Zed Young");
+    expect(brushesFor("dem", map, FIELD).at(-1)).toMatchObject({ id: "zed-young", label: "Zed Young", note: "added to this map", tag: "ZY" });
+    expect(brushesFor("rep", map, FIELD).map((brush) => brush.id)).toEqual(["mock-ben-carter"]);
+    // Their name is in the link, so it shows even when our list did not load.
+    expect(nomineeName(null, { ...map, nominees: { D: "zed-young", R: null } }, "D")).toBe("Zed Young");
+  });
+  it("keeps everyone's look when someone is taken off", () => {
+    const look = (map: YourMap) => brushesFor("dem", map, FIELD).find((brush) => brush.id === "mock-cora-dale")?.style;
+    const map = removePerson(EMPTY_MAP, FIELD, "D", "mock-alma-abbott");
+    expect(brushesFor("dem", map, FIELD).map((brush) => brush.id)).toEqual(["mock-cora-dale"]);
+    expect(look(map)).toEqual(look(EMPTY_MAP));
   });
 });
 
