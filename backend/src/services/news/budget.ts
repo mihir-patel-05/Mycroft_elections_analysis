@@ -71,10 +71,11 @@ export function planRun(options: PlanOptions): RunPlan {
 export async function loadSpend(db: PrismaClient, sourceId: string, now: Date = new Date(), totalDays?: number): Promise<Spend> {
   const since = new Date(now.getTime() - 24 * 60 * 60 * 1000);
   const totalSince = totalDays === undefined ? new Date(0) : new Date(now.getTime() - totalDays * 24 * 60 * 60 * 1000);
+  // The column has no time zone and holds UTC. Without this, the database session's own zone would shift both windows.
   const [row] = await db.$queryRaw<Array<{ last24h: number | null; total: number | null }>>`
     SELECT
-      SUM(CASE WHEN "created_at" >= ${since} THEN ("metadata"->>'costUsd')::float8 END) AS "last24h",
-      SUM(CASE WHEN "created_at" >= ${totalSince} THEN ("metadata"->>'costUsd')::float8 END) AS "total"
+      SUM(CASE WHEN "created_at" >= ${since}::timestamptz AT TIME ZONE 'UTC' THEN ("metadata"->>'costUsd')::float8 END) AS "last24h",
+      SUM(CASE WHEN "created_at" >= ${totalSince}::timestamptz AT TIME ZONE 'UTC' THEN ("metadata"->>'costUsd')::float8 END) AS "total"
     FROM "ingestion_runs"
     WHERE "source_id" = ${sourceId} AND jsonb_typeof("metadata"->'costUsd') = 'number'
   `;
