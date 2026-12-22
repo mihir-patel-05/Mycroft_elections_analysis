@@ -23,22 +23,25 @@ costs and risks are in `docs/plans/news_feature_planning.md`.
   for the race as a whole. Every name uses one template, both parties the same words, and every search the same limit.
 - **R2** Caps on Apify's cost for the last 24 hours and the last 30 days. When money is short every search shrinks
   equally, or the run is skipped and says why. A failed run that may have been charged counts in full.
-- **R3** Missed days are caught up, 7 at most. Running twice adds no duplicate, and two runs never overlap.
+- **R3** Missed days are caught up, 7 at most, and so are the days of a search that ran out of time. Running twice adds
+  no duplicate, even when an article comes back at another link the same day, and two runs never overlap.
 - **R4** Apify's answer is stored before it is read. Every article links to its run and to that file.
 - **R5** People are matched by full name. A last name alone counts only when that person's own search found the
   article, and never for a name with a suffix such as "Jr.".
 - **R6** Each article is labelled "about the race", "may be related" or "not related" by versioned rules. The last is
   stored and never shown.
 - **R7** Labels are only added. The newest is used, and code or AI never adds one after an admin's.
-- **R8** `GET /api/v1/news/2028` answers three lists of stories (Democratic, Republican, and both or overall), newest
-  first, with filters for days, person, topic and "about 2028". Articles on one event within 48 hours are one story.
+- **R8** `GET /api/v1/news/2028` answers three lists of stories (Democratic, Republican, and other parties or the
+  race overall), newest first, with filters for days, person, topic and "about 2028". Articles on one event within 48
+  hours are one story, but articles about different people never are.
 - **R9** The page shows headline, outlet, time, label, topic and people. No article text, summary or image, and nothing
   that ranks candidates or outlets.
 - **R10** Not connected, never searched, nothing found, out of date and failed each have their own words. Until the server
   has news switched on and its Apify settings, the page says "Pending connection", with no error, filters or empty lists,
   and the hub and Primaries don't mention news.
 - **R11** "How this list is made" says what is searched, how many names per party, what sorts the articles, and that
-  more names on one side means more searches for it.
+  more names on one side means more searches for it. It counts the articles left out or hidden in the chosen days, and
+  says that staff can hide or correct one.
 - **R12** The AI label is optional and off. It returns fixed codes only, is logged in `agent_runs`, has its own daily
   cap, and leaves the code's label in place when it fails.
 - **R13** Admins see recent articles and runs, and can hide, show, or change the label, topic and people.
@@ -49,7 +52,9 @@ costs and risks are in `docs/plans/news_feature_planning.md`.
 ## Edge cases
 
 - **Polls can't be read:** the people from the last good run are searched too, so one side doesn't lose its names.
-- **An article names people from both parties:** it goes in the third list.
+- **An article names people from both parties, or of another party:** it goes in the third list.
+- **A headline may name someone, but it isn't clear who:** nobody is tagged, no party is guessed, and it goes in the third
+  list.
 - **Every row is unusable, or none come back:** the run fails, says why, and older articles stay up.
 - **Someone leaves the list:** they aren't searched again; their older articles stay.
 - **A person who isn't in any article:** the filter answers with empty lists, not an error.
