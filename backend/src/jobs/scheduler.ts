@@ -539,7 +539,7 @@ export function initializeScheduler(): void {
   // News about the 2028 race: once a day. Never at boot, since each run spends Apify credit and the app restarts often.
   if (env.NEWS_2028_ENABLED) {
     const problem = electionNewsProblem();
-    if (problem) console.log(`2028 news scheduler disabled: ${problem}`);
+    if (problem) console.log('2028 news scheduler disabled due to invalid configuration');
     else {
       cron.schedule(
         env.NEWS_2028_SYNC_CRON,
