@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ACTORS, reportMarkdown, reviewCsv, runCap, scoreActor, searchFor, testActors, type ActorEntry } from './actor-test.js';
 import { buildActorInput, NewsSearchError, type NewsSearchClient, type NewsSearchRequest } from './apify-client.js';
+import { planRun } from './budget.js';
 import { itemQuery } from './normalize.js';
 import { buildElectionSearches, type SearchPerson } from './queries-2028.js';
 
@@ -40,6 +41,27 @@ test('every actor is sent all the searches, its own limit field, and no unfilled
     assert.equal(Object.values(input).filter((value) => value === 7).length, 1, `${actor.id}: one limit per search`);
     assert.equal(Object.values(input).filter((value) => Array.isArray(value) && value.length === SEARCHES.length).length, 1, `${actor.id}: the searches`);
   }
+});
+
+test('missed days: each actor searches a window that covers them, under its own name for it', () => {
+  const input = (days: number | undefined, overrides: Record<string, unknown>) =>
+    buildActorInput({ queries: ['q'], maxItemsPerQuery: 1, maxItems: 1, maxChargeUsd: 1, days }, overrides);
+  const overrides = { timeframe: { $BY_DAYS: { 1: 'last_day', 7: 'last_week' } } };
+  assert.equal(input(undefined, overrides).timeframe, 'last_day');
+  assert.equal(input(1, overrides).timeframe, 'last_day');
+  assert.equal(input(2, overrides).timeframe, 'last_week');
+  assert.equal(input(30, overrides).timeframe, 'last_week', 'the longest one it has');
+  assert.equal(input(3, {}).timeframe, '3d');
+  assert.deepEqual(input(1, { region: { country: 'US' } }).region, { country: 'US' }, 'other objects are sent as they are');
+});
+
+test('caps: the 30-day one is named when it stops a run, and a run needs one result per search', () => {
+  const plan = (spend: { last24hUsd: number; totalUsd: number }) => planRun({
+    wantedItems: 312, pricePer1000Usd: 2.5, limits: { dailyUsd: 0.95, totalUsd: 30 }, spend, minItems: 26, totalName: '30-day',
+  });
+  assert.deepEqual([plan({ last24hUsd: 0, totalUsd: 0 }).maxItems, plan({ last24hUsd: 0, totalUsd: 0 }).maxChargeUsd], [312, 0.936]);
+  assert.equal(plan({ last24hUsd: 0.85, totalUsd: 1 }).maxItems, 33, 'enough for one each, so it runs');
+  assert.match(plan({ last24hUsd: 0, totalUsd: 29.99 }).reason!, /The 30-day news budget has \$0\.01 left, enough for 3 results \(minimum 26\)/);
 });
 
 test('the search a row came from is read from each actor\'s own field', () => {

@@ -20,6 +20,8 @@ export interface NewsSearchRequest {
   maxItems: number;
   /** Most this run may cost, in USD. */
   maxChargeUsd: number;
+  /** How many days back to search, for actors with their own time filter. One when not given. */
+  days?: number;
 }
 
 export interface NewsSearchResult {
@@ -51,6 +53,17 @@ export const PLAIN_QUERIES_PLACEHOLDER = '$PLAIN_QUERIES';
 /** The most results per search, for actors with their own name for it. A typed-in number would not shrink with the budget. */
 export const MAX_PER_QUERY_PLACEHOLDER = '$MAX_PER_QUERY';
 
+/** Key of an object like `{"$BY_DAYS": {"1": "last_day", "7": "last_week"}}`: actors name their time windows differently. */
+export const BY_DAYS_PLACEHOLDER = '$BY_DAYS';
+
+/** The first window that covers `days`, or the longest one. Undefined when `value` is not a $BY_DAYS object. */
+function windowFor(value: unknown, days: number): unknown {
+  if (typeof value !== 'object' || value === null || !(BY_DAYS_PLACEHOLDER in value)) return undefined;
+  const windows = Object.entries((value as Record<string, Record<string, unknown>>)[BY_DAYS_PLACEHOLDER] ?? {})
+    .map(([covers, name]) => [Number(covers), name] as const).sort(([a], [b]) => a - b);
+  return (windows.find(([covers]) => covers >= days) ?? windows.at(-1))?.[1];
+}
+
 /**
  * The actor input. The default fields match the common Google News actors
  * (`queries`, `timeframe`, `maxItems`, `language`, `country`, `decodeUrls`).
@@ -60,12 +73,13 @@ export const MAX_PER_QUERY_PLACEHOLDER = '$MAX_PER_QUERY';
  * "$PLAIN_QUERIES" is the same list without `when:1d`: some actors search the
  * operator as text and return few, old results, so they need their own time
  * filter instead (stevenkramp/google-news-scraper takes `"timeRange": "day"`).
- * "$MAX_PER_QUERY" is the limit per search, as a number.
+ * "$MAX_PER_QUERY" is the limit per search, as a number, and `{"$BY_DAYS": {...}}` is the time window for `days`.
  */
 export function buildActorInput(request: NewsSearchRequest, overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  const days = request.days ?? 1;
   const input: Record<string, unknown> = {
     queries: request.queries,
-    timeframe: '1d',
+    timeframe: `${days}d`,
     maxItems: request.maxItems,
     maxItemsPerQuery: request.maxItemsPerQuery,
     language: 'en',
@@ -77,7 +91,7 @@ export function buildActorInput(request: NewsSearchRequest, overrides: Record<st
     else if (value === QUERIES_PLACEHOLDER) input[key] = request.queries;
     else if (value === PLAIN_QUERIES_PLACEHOLDER) input[key] = request.queries.map(plainQuery);
     else if (value === MAX_PER_QUERY_PLACEHOLDER) input[key] = request.maxItemsPerQuery;
-    else input[key] = value;
+    else input[key] = windowFor(value, days) ?? value;
   }
   return input;
 }

@@ -22,15 +22,15 @@ export interface ActorEntry {
 export const ACTORS: ActorEntry[] = [
   { // 283 users
     id: 'automation-lab/google-news-scraper', pricePer1000Usd: 2.5, startUsd: 0.005,
-    input: { queries: '$PLAIN_QUERIES', timeframe: null, publishedWithin: '1d', maxItems: null, maxItemsPerQuery: null, maxArticles: '$MAX_PER_QUERY' },
+    input: { queries: '$PLAIN_QUERIES', timeframe: null, publishedWithin: { $BY_DAYS: { 1: '1d', 2: '2d', 3: '3d', 7: '7d' } }, maxItems: null, maxItemsPerQuery: null, maxArticles: '$MAX_PER_QUERY' },
   },
   { // 579 users
     id: 'data_xplorer/google-news-scraper-fast', pricePer1000Usd: 4, startUsd: 0,
-    input: { queries: null, keywords: '$PLAIN_QUERIES', timeframe: '1d', maxItems: null, maxItemsPerQuery: null, maxArticles: '$MAX_PER_QUERY', language: null, country: null, region_language: 'US:en' },
+    input: { queries: null, keywords: '$PLAIN_QUERIES', timeframe: { $BY_DAYS: { 1: '1d', 7: '7d' } }, maxItems: null, maxItemsPerQuery: null, maxArticles: '$MAX_PER_QUERY', language: null, country: null, region_language: 'US:en' },
   },
   { // 54 users. Decoding a link is a separate charge, included here.
     id: 'memo23/google-news-scraper', pricePer1000Usd: 1.9, startUsd: 0.002,
-    input: { queries: '$PLAIN_QUERIES', timeframe: 'last_day', maxItemsPerQuery: null, maxArticlesPerInput: '$MAX_PER_QUERY', decodeUrls: null, resolveUrls: true },
+    input: { queries: '$PLAIN_QUERIES', timeframe: { $BY_DAYS: { 1: 'last_day', 7: 'last_week' } }, maxItemsPerQuery: null, maxArticlesPerInput: '$MAX_PER_QUERY', decodeUrls: null, resolveUrls: true },
   },
   { // 1 user, but the cheapest that documents search operators
     id: 'nexuscortex/google-news-scraper', pricePer1000Usd: 1.5, startUsd: 0.00005,
