@@ -14,12 +14,12 @@ import type { NewsTopic } from '@prisma/client';
 import type { NormalizedArticle } from './normalize.js';
 import { headlineKey } from './normalize.js';
 
-export interface StoryCandidate {
+export interface StoryCandidate<Article extends NormalizedArticle = NormalizedArticle> {
   /** Stable within one run: c1, c2, ... in time order. */
   id: string;
-  lead: NormalizedArticle;
+  lead: Article;
   /** Every article in the group, lead first. */
-  articles: NormalizedArticle[];
+  articles: Article[];
   outletCount: number;
   latestAt: Date;
   queryHits: number;
@@ -37,41 +37,56 @@ export function contentWords(headline: string): Set<string> {
   return new Set(headlineKey(headline).split(' ').filter((word) => word.length > 2 && !STOPWORDS.has(word)));
 }
 
-export function similarity(a: Set<string>, b: Set<string>): number {
-  if (a.size === 0 || b.size === 0) return 0;
-  let shared = 0;
-  for (const word of a) if (b.has(word)) shared += 1;
-  return shared / (a.size + b.size - shared);
-}
-
-export function groupStories(articles: NormalizedArticle[]): StoryCandidate[] {
+/**
+ * `maxGapHours` is for lists that span weeks: a headline then only joins a story through an article at most that much
+ * older, so "New poll of the race" in March and in April are two stories.
+ */
+export function groupStories<Article extends NormalizedArticle>(articles: Article[], { maxGapHours = Infinity }: { maxGapHours?: number } = {}): Array<StoryCandidate<Article>> {
   const ordered = [...articles].sort((a, b) => a.publishedAt.getTime() - b.publishedAt.getTime() || a.url.localeCompare(b.url));
-  const groups: Array<{ articles: NormalizedArticle[]; words: Array<Set<string>> }> = [];
-  for (const article of ordered) {
+  const groups: Article[][] = [];
+  // Which earlier articles share a word with this one, so a month of headlines isn't compared pair by pair.
+  const withWord = new Map<string, number[]>();
+  const sizes: number[] = [];
+  const groupOf: number[] = [];
+  const shared = new Uint16Array(ordered.length);
+  let firstInGap = 0;
+  for (const [index, article] of ordered.entries()) {
     const words = contentWords(article.headline);
-    let best: (typeof groups)[number] | null = null;
+    const oldest = article.publishedAt.getTime() - maxGapHours * 3_600_000;
+    while (ordered[firstInGap].publishedAt.getTime() < oldest) firstInGap += 1;
+    const others: number[] = [];
+    for (const word of words) {
+      const list = withWord.get(word) ?? [];
+      for (let i = list.length - 1; i >= 0 && list[i] >= firstInGap; i -= 1) {
+        if (shared[list[i]] === 0) others.push(list[i]);
+        shared[list[i]] += 1;
+      }
+      list.push(index);
+      withWord.set(word, list);
+    }
+    let best = groups.length;
     let bestScore = 0;
-    for (const group of groups) {
-      const score = Math.max(...group.words.map((other) => similarity(words, other)));
-      if (score >= SIMILARITY && score > bestScore) {
-        best = group;
+    for (const other of others) {
+      const score = shared[other] / (words.size + sizes[other] - shared[other]);
+      shared[other] = 0;
+      // A tie goes to the older story.
+      if (score >= SIMILARITY && (score > bestScore || (score === bestScore && groupOf[other] < best))) {
+        best = groupOf[other];
         bestScore = score;
       }
     }
-    if (best) {
-      best.articles.push(article);
-      best.words.push(words);
-    } else {
-      groups.push({ articles: [article], words: [words] });
-    }
+    if (best === groups.length) groups.push([]);
+    groups[best].push(article);
+    sizes.push(words.size);
+    groupOf.push(best);
   }
   return groups.map((group, index) => ({
     id: `c${index + 1}`,
-    lead: group.articles[0],
-    articles: group.articles,
-    outletCount: new Set(group.articles.map((article) => article.outletDomain)).size,
-    latestAt: new Date(Math.max(...group.articles.map((article) => article.publishedAt.getTime()))),
-    queryHits: new Set(group.articles.flatMap((article) => article.queries)).size,
+    lead: group[0],
+    articles: group,
+    outletCount: new Set(group.map((article) => article.outletDomain)).size,
+    latestAt: group.at(-1)!.publishedAt,
+    queryHits: new Set(group.flatMap((article) => article.queries)).size,
   }));
 }
 
