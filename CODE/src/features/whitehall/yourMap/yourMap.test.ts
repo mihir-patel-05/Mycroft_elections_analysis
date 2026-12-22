@@ -29,7 +29,7 @@ const senate = (d: number, r: number) => Object.fromEntries(UNITS.senate.slice(0
 describe("the address", () => {
   const map: YourMap = {
     dem: { IA: "mock-alma-abbott", NH: "mock-cora-dale", DC: "mock-alma-abbott" }, rep: { SC: "mock-ben-carter" },
-    president: { CA: "D", TX: "R", ME: "D", "ME-2": "R", "NE-2": "T" }, senate: { OH: "R", GA: "D" }, nominees: { D: "mock-cora-dale", R: "mock-ben-carter" },
+    president: { CA: "D", TX: "R", ME: "D", "ME-2": "R", "NE-2": "T" }, senate: { OH: "R", GA: "D" }, nominees: { D: "mock-cora-dale", R: "mock-ben-carter" }, lists: EMPTY_MAP.lists,
   };
   it("comes back the same", () => {
     expect(readMap(new URLSearchParams(writeMap(new URLSearchParams(), map).toString()))).toEqual(map);
