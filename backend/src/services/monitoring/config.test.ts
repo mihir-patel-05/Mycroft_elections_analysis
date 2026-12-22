@@ -11,6 +11,8 @@ test('monitoring: with nothing set, Sentry is off and the stale-data checks use 
     ticksMaxHours: null,
     archiveDueHourEt: 12,
     dbSizeAlertBytes: 3584 * 1024 * 1024,
+    // So does the 2028 news check, for that news.
+    news2028MaxHours: null,
   });
   assert.deepEqual(config.problems, []);
 });
@@ -43,7 +45,15 @@ test('monitoring: the tick check runs only with the live feed on, and each thres
     DB_SIZE_ALERT_MB: '0',
     STALE_DATA_ALERTS_ENABLED: 'false',
   }).staleData;
-  assert.deepEqual(off, { enabled: false, ticksMaxHours: null, archiveDueHourEt: null, dbSizeAlertBytes: null });
+  assert.deepEqual(off, { enabled: false, ticksMaxHours: null, archiveDueHourEt: null, dbSizeAlertBytes: null, news2028MaxHours: null });
+});
+
+test('monitoring: the 2028 news check runs only with that news on, and can be turned off', () => {
+  const hours = (settings: NodeJS.ProcessEnv) => readMonitoringConfig(settings).staleData.news2028MaxHours;
+  assert.equal(hours({ NEWS_2028_ENABLED: 'true' }), 36);
+  assert.equal(hours({ NEWS_2028_ENABLED: 'true', NEWS_2028_MAX_HOURS: '48' }), 48);
+  assert.equal(hours({ NEWS_2028_ENABLED: 'true', NEWS_2028_MAX_HOURS: 'off' }), null);
+  assert.equal(hours({ NEWS_2028_ENABLED: 'false', NEWS_2028_MAX_HOURS: '48' }), null);
 });
 
 test('monitoring: a bad value turns off only its own check and is reported', () => {

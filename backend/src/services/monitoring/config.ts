@@ -37,6 +37,9 @@ const schema = z.object({
   ),
   // 70% of the 5 GiB volume (Phase_dev.md section 15).
   DB_SIZE_ALERT_MB: threshold(3584),
+  NEWS_2028_ENABLED: z.string().trim().optional(),
+  // The search runs once a day, so this is a day and a half (specs/021-2028-news R14).
+  NEWS_2028_MAX_HOURS: threshold(36),
 });
 
 export interface MonitoringConfig {
@@ -49,6 +52,8 @@ export interface MonitoringConfig {
     archiveDueHourEt: number | null;
     /** Database size that alerts, in bytes; null when off. */
     dbSizeAlertBytes: number | null;
+    /** Hours since the last good search for 2028 news before alerting; null when off or when that news is off. */
+    news2028MaxHours: number | null;
   };
   /** Settings that could not be read, so the caller can log them. Each falls back to its default or off. */
   problems: string[];
@@ -86,6 +91,7 @@ export function readMonitoringConfig(source: NodeJS.ProcessEnv = process.env): M
       ticksMaxHours: feedOn ? settings.STALE_TICKS_MAX_HOURS : null,
       archiveDueHourEt: settings.SIGNAL_ARCHIVE_DUE_HOUR_ET,
       dbSizeAlertBytes: settings.DB_SIZE_ALERT_MB === null ? null : settings.DB_SIZE_ALERT_MB * 1024 * 1024,
+      news2028MaxHours: settings.NEWS_2028_ENABLED === 'true' ? settings.NEWS_2028_MAX_HOURS : null,
     },
     problems,
   };
