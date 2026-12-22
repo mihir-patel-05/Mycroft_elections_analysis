@@ -9,9 +9,10 @@ import { addPerson, everyoneFor, heldBy, putBack, removePerson } from "./lists";
 import { NAME_LIMIT } from "./names";
 import type { YourMap } from "./picks";
 
+/** What removing someone also took with them. */
 const alsoUndone = (held: { states: number; nominee: boolean }) => [
   held.states ? `${held.states} ${held.states === 1 ? "state was" : "states were"} cleared.` : "",
-  held.nominee ? "Your presidential map's nominee is not decided again." : "",
+  held.nominee ? "They are no longer the nominee on your presidential map." : "",
 ].filter(Boolean).join(" ");
 
 /** Add people to one party's list and take them off. It changes this map only, never the list our editors keep. */
