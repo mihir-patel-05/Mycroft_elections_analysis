@@ -30,7 +30,9 @@ async function dryRun(): Promise<void> {
   console.log(plan.ok
     ? `  Would ask for up to ${perSearch} results per search, estimated $${plan.estimateUsd.toFixed(2)}, capped at $${plan.maxChargeUsd.toFixed(2)}`
     : `  Would skip: ${plan.reason}`);
-  console.log(`  Answers are kept in: ${electionNewsStore().describe}`);
+  const storeDescription = electionNewsStore().describe;
+  const storeType = storeDescription.startsWith('bucket ') ? 'bucket' : 'disk';
+  console.log(`  Answers storage: ${storeType}`);
   console.log(`  Labels: code${env.NEWS_2028_AI_ENABLED ? `, then ${env.ANTHROPIC_API_KEY ? env.NEWS_2028_AI_MODEL : 'no AI, because ANTHROPIC_API_KEY is not set'}` : ''}`);
   const problem = electionNewsProblem();
   if (problem) console.log(`  ⚠️  A real run would fail: ${problem}`);
