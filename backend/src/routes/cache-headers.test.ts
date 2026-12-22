@@ -126,6 +126,7 @@ test('each kind of data has the policy it should', () => {
     '/api/prediction-markets/history': 'standard',
     '/api/v1/elections': 'standard',
     '/api/v1/replay/:year': 'standard',
+    '/api/v1/news/:year': 'standard',
     '/api/demographics': 'stable',
     '/api/demographics/map': 'stable',
     '/api/cost-of-living/tariff-exposure': 'stable',

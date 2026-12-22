@@ -1,4 +1,5 @@
 /** News about the 2028 presidential race (specs/021-2028-news): what the job stores, and what the routes accept and answer. */
+import type { NewsTopic } from '@prisma/client';
 import { z } from 'zod';
 import { FIELD_CYCLE, PartySchema } from '../presidential-field/contracts.js';
 
@@ -13,6 +14,9 @@ export type NewsPerson = z.infer<typeof NewsPersonSchema>;
 export const TOPICS = ['campaign', 'polls', 'congress', 'white_house', 'courts', 'money', 'voting', 'results', 'policy', 'other'] as const;
 export const TopicSchema = z.enum(TOPICS);
 export type NewsTopicKey = z.infer<typeof TopicSchema>;
+/** The database's names are the same words in capitals. */
+export const toDbTopic = (topic: NewsTopicKey) => topic.toUpperCase() as NewsTopic;
+export const fromDbTopic = (topic: NewsTopic) => topic.toLowerCase() as NewsTopicKey;
 
 /* ------------------------------------------- the job ------------------------------------------- */
 
@@ -97,8 +101,11 @@ export const News2028DataSchema = z.object({
   /** About both parties, another party, or the race as a whole. */
   overall: SectionSchema,
   collection: z.object({
-    /** "never": no search has finished yet. "late": the last good one is over 36 hours old, or a newer one failed. */
-    state: z.enum(['never', 'current', 'late']),
+    /**
+     * "pending": no search has finished, and none can start until the server has its Apify settings. "never": none has
+     * finished yet. "late": the last good one is over 36 hours old, or a newer one failed.
+     */
+    state: z.enum(['pending', 'never', 'current', 'late']),
     /** When the last good search finished. */
     lastCheckedAt: z.string().datetime().nullable(),
     /** Name searches per party in the last good run. */
