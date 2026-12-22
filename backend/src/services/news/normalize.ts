@@ -104,8 +104,8 @@ const storable = (value: string) => value.replace(/\0|\p{Surrogate}/gu, '');
 
 function text(value: unknown): string | null {
   if (typeof value !== 'string') return null;
-  const clean = storable(value).replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'").replace(/\s+/g, ' ').trim();
+  const clean = storable(value).replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
   return clean || null;
 }
 
