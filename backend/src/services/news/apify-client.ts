@@ -48,6 +48,8 @@ export class NewsSearchError extends Error {
 export const QUERIES_PLACEHOLDER = '$QUERIES';
 /** The query list without the `when:1d` operator, for actors that take their own time filter. */
 export const PLAIN_QUERIES_PLACEHOLDER = '$PLAIN_QUERIES';
+/** The most results per search, for actors with their own name for it. A typed-in number would not shrink with the budget. */
+export const MAX_PER_QUERY_PLACEHOLDER = '$MAX_PER_QUERY';
 
 /**
  * The actor input. The default fields match the common Google News actors
@@ -58,6 +60,7 @@ export const PLAIN_QUERIES_PLACEHOLDER = '$PLAIN_QUERIES';
  * "$PLAIN_QUERIES" is the same list without `when:1d`: some actors search the
  * operator as text and return few, old results, so they need their own time
  * filter instead (stevenkramp/google-news-scraper takes `"timeRange": "day"`).
+ * "$MAX_PER_QUERY" is the limit per search, as a number.
  */
 export function buildActorInput(request: NewsSearchRequest, overrides: Record<string, unknown> = {}): Record<string, unknown> {
   const input: Record<string, unknown> = {
@@ -73,6 +76,7 @@ export function buildActorInput(request: NewsSearchRequest, overrides: Record<st
     if (value === null) delete input[key];
     else if (value === QUERIES_PLACEHOLDER) input[key] = request.queries;
     else if (value === PLAIN_QUERIES_PLACEHOLDER) input[key] = request.queries.map(plainQuery);
+    else if (value === MAX_PER_QUERY_PLACEHOLDER) input[key] = request.maxItemsPerQuery;
     else input[key] = value;
   }
   return input;

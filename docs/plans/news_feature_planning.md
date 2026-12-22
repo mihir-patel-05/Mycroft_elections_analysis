@@ -1,13 +1,13 @@
 # 2028 News tab: articles about the presidential race, found through Apify
 
-**Status:** proposed, nothing built · **Date:** Dec 22, 2026 · **Proposed ID:** F-101, `specs/021-2028-news/`
+**Status:** proposed; the scraper test (step 0) is written, nothing else is built · **Date:** Dec 22, 2026 · **Proposed ID:** F-101, `specs/021-2028-news/`
 
 ## 1. The short version
 
 - **What:** a **News** tab in the 2028 view, at `/2028/news`. It lists news articles that are, or may be, about the 2028 presidential race, with Democratic and Republican coverage side by side.
 - **How:** once a day, a job sends about 26 searches to a Google News scraper on Apify. Code cleans the results, matches them to people and parties, labels them, and stores the headline and link. Readers click through to the publisher.
 - **Most of the Apify work already exists.** The pre-election Top stories feature has a client, spend caps, cleaning and story grouping (`backend/src/services/news/`). This plan extends it.
-- **Cost:** about **$11 to $14 a month** on Apify at the listed prices, with a hard cap of $20, paid from existing Apify credit for now (section 7).
+- **Cost:** about **$18 to $23 a month** on Apify at the listed prices, with a hard cap of $30, paid from existing Apify credit for now (section 7).
 - **AI is optional.** The first version sorts articles with code. A second step can add an AI label for well under $1 a month.
 
 **Out of scope for now:** Senate and House races in 2028, article text, images, AI summaries, sentiment or "who is winning the news" scores, and any effect on the forecast.
@@ -18,9 +18,9 @@ Checked in the code and on the live API on Dec 22.
 
 | Piece | State | Use here |
 |---|---|---|
-| Apify client, with a cost cap on every run (`apify-client.ts`) | Built | Reuse, with one fix (section 4.2) |
+| Apify client, with a cost cap on every run (`apify-client.ts`) | Built | Reuse. One fix made (section 4.2) |
 | Spend caps (`budget.ts`): last 24 hours, and all time | Built | Reuse, and add a 30-day cap |
-| Cleaning and duplicate removal (`normalize.ts`, `domain-rules.ts`) | Built | Reuse, with one fix (section 4.3) |
+| Cleaning and duplicate removal (`normalize.ts`, `domain-rules.ts`) | Built | Reuse. One fix made (section 4.3) |
 | Story grouping (`stories.ts`) | Built | Reuse, limited to articles 48 hours apart |
 | Top stories: `news_stories`, `/api/news/top`, the `/news` screen | Built, but **switched off in production** (the API answers "News is turned off") | Leave alone. It covers all U.S. politics, keeps 12 stories and deletes the rest each run, and its searches are still about the midterms |
 | Who is running: `GET /api/v1/field/2028` | Live, with **18 people: 10 Democrats and 8 Republicans**. All come from polls; nobody has been added in `admin` yet | Decides whose name is searched |
@@ -111,30 +111,32 @@ They are built by code from the list of who is running, so they follow `admin` w
 
 ### 4.2 Choosing the Apify scraper
 
-Apify runs scrapers ("actors") written by outside developers. I read four listings on Dec 22. The figures are the sellers' own.
+Apify runs scrapers ("actors") written by outside developers. The first draft listed four that almost nobody uses. Apify's public API shows better ones. These four go into the test, read on Dec 22:
 
-| Actor | Price per 1,000 articles | Supports `OR` and exact phrases | Says which search found each row | Total users |
-|---|---|---|---|---|
-| `foxlabs/google-news-scraper` | $1.20 flat | Yes | Yes (`queryOrTopic`) | 2 |
-| `nexuscortex/google-news-scraper` | $1.20 to $1.50 by plan | Yes, and `when:` | Yes (`feedName`) | 2 |
-| `stevenkramp/google-news-scraper` | $1.05 to $1.50 by plan | Not stated | Yes (`query`) | 1 |
-| `forlex/google-news-scraper` | $0.90 to $1.50 by plan, plus platform usage | Not stated | Yes (`queryOrTopic`) | 1 |
+| Actor | Per 1,000 articles, with real links | Users, last 30 days | Runs that succeeded, last 30 days |
+|---|---|---|---|
+| `automation-lab/google-news-scraper` | $2.50 | 283 | 23,989 of 24,058 |
+| `data_xplorer/google-news-scraper-fast` | $4.00 | 579 | 59,362 of 59,458 |
+| `memo23/google-news-scraper` | $1.90 | 54 | 2,803 of 2,807 |
+| `nexuscortex/google-news-scraper` | $1.50 | 1 | 16 of 16 |
 
-**The main concern is how little these are used.** One could break or disappear at any time. So:
+Prices are for Apify's free tier, the dearest. Some add up to half a cent per run.
 
-1. **Test before choosing** (about $2 of credit). Run foxlabs, nexuscortex and one more widely used actor on the full search list. Then rerun the winner with a stricter template, `(2028 OR "presidential run" OR "presidential primary")`, and keep whichever finds more relevant articles.
-2. **To pass, an actor must:**
-   - return the publisher's real link and an exact time on at least 95% of rows
-   - obey `OR`, exact phrases, `when:` and the per-search limit
-   - say which search found each row
-3. **Keep the runner-up's settings written down.** The actor is a setting (`APIFY_NEWS_ACTOR_ID`), so switching needs no code.
+1. **Test before choosing:** `npm run test:news-actors` in `backend/`. It sends every actor the same 26 searches, 6 results each.
+   - Without `--run` it only prints the searches and costs.
+   - With `--run` it needs `APIFY_TOKEN` in `backend/.env` and stops at $2.
+   - It saves the raw rows, a report, and a spreadsheet of articles to mark by hand, in `backend/.local/news-actor-test/`.
+2. **To pass,** at least 95% of an actor's rows must have a real publisher link, a headline and a time, come from the past day, and say which search found them. No search may go over its limit.
+3. **Among those that pass, choose on** relevance (marked by hand), then how widely it is used, then price. Avoid nexuscortex unless the others fail: with one user, it could vanish.
+4. **Rerun the winner** with `--template=strict`, which searches for `(2028 OR "presidential run" OR "presidential primary")`, and keep whichever finds more relevant articles.
+5. **Write down the runner-up's settings.** The actor is a setting (`APIFY_NEWS_ACTOR_ID`), so switching needs no code.
 
-**One fix to the client.** Each actor names its per-search limit differently, and today that number is typed by hand into `APIFY_NEWS_INPUT_JSON`. When the budget shrinks a run, the typed number doesn't change, so early searches could use up the run and later ones get nothing. Add a `$MAX_PER_QUERY` placeholder that code fills in.
+**Fixed with the test:** each actor names its per-search limit differently, and that number used to be typed into `APIFY_NEWS_INPUT_JSON`, so it stayed the same when the budget shrank a run. Code now fills in `$MAX_PER_QUERY`.
 
 ### 4.3 Cleaning and matching
 
 - **Clean** with the existing code: real publisher links only, tracking codes removed, duplicates merged. Social media, press-release wires, and party and official sites are dropped. Add campaign sites ending in "forpresident" to that list.
-- **Fix:** `normalize.ts` reads the search only from `query` or `searchQuery`. Three of the four actors above use other names, so add `queryOrTopic` and `feedName`. Without them we lose track of which search found an article, which the matching below needs.
+- **Fixed with the test:** `normalize.ts` read the search only from `query` or `searchQuery`. It now knows the other names actors use. The matching below needs it.
 - **Match people** in the headline and summary:
   - A full name always counts.
   - A last name alone counts only if that person's own search found the article. "Kelly", "Harris" and "Booker" are common names.
@@ -188,23 +190,24 @@ One additive migration, with two tables:
 | `VITE_FEATURE_2028_NEWS` (on `web`) | `false` | The tab. Needs an `ARG` line in `CODE/Dockerfile` |
 | `NEWS_2028_SYNC_CRON` | `15 6 * * *` | Schedule |
 | `NEWS_2028_RESULTS_PER_QUERY` | `12` | Same for every search |
-| `NEWS_2028_DAILY_BUDGET_USD` / `NEWS_2028_MONTHLY_BUDGET_USD` | `0.65` / `20` | Spend caps |
+| `NEWS_2028_DAILY_BUDGET_USD` / `NEWS_2028_MONTHLY_BUDGET_USD` | `0.95` / `30` | Spend caps |
 | `NEWS_2028_AI_ENABLED` | `false` | Step two of labelling |
 | `APIFY_TOKEN`, `APIFY_NEWS_ACTOR_ID`, `APIFY_NEWS_INPUT_JSON`, `APIFY_PRICE_PER_1000_USD` | existing | Shared with Top stories |
 
 ## 7. Cost
 
-At $1.20 to $1.50 per 1,000 articles, over 30 days, if every search returns its limit:
+At $1.90 (memo23) to $2.50 (automation-lab) per 1,000 articles, over 30 days, if every search returns its limit:
 
 | Option | Results a day | Apify a month |
 |---|---|---|
-| **Small:** daily, 4 per search | 104 | $3.70 to $4.70; fits the free plan's $5 |
-| **Recommended:** daily, 12 per search | 312 | **$11.20 to $14.00** |
-| Twice a day, 12 per search | 624 | $22.50 to $28.10; needs a higher cap |
+| **Small:** daily, 4 per search | 104 | $5.90 to $7.80 |
+| **Recommended:** daily, 12 per search | 312 | **$17.80 to $23.40** |
+| Twice a day, 12 per search | 624 | $35.60 to $46.80; needs a higher cap |
 
-- **If the field grows to 30 people,** a run needs 38 searches. The daily cap then trims each to about 9 results instead of raising the bill.
-- **Existing credit pays for it.** The owner confirmed on Dec 22 that the Apify credit from October ($205 then) is still there. If all of it is left, it covers the recommended option for about 14 to 18 months. Write down the exact balance and any expiry date at step 0.
-- **When the credit runs out,** the recommended option costs more than the free plan includes. Apify's cheapest paid plan is $19 a month with $19 of usage, so either pay that or drop to the small option.
+- **These replace the first draft's $11 to $14,** which used the prices of scrapers with one or two users. data_xplorer, the most used, would cost about $37 a month. Many searches will find fewer than 12 articles a day, so the real bill should be lower; the test shows by how much.
+- **If the field grows to 30 people,** a run needs 38 searches. The daily cap then trims each to about 8 results instead of raising the bill.
+- **Existing credit pays for it.** The owner confirmed on Dec 22 that the Apify credit from October ($205 then) is still there. If all of it is left, it covers the recommended option for about 9 to 11 months. Write down the exact balance and any expiry date at step 0.
+- **When the credit runs out,** neither option fits the free plan's $5 a month. Apify's cheapest paid plan is $19 a month with $19 of usage.
 - **AI labels:** about 1 cent a day at Haiku 5.5's $0.10 and $0.50 per million tokens.
 - **Backstop:** also set a monthly limit in the Apify console, in case our own cap has a bug.
 
@@ -226,7 +229,7 @@ Each step is one PR into `Mycroft_post_election_branch`, after `/speckit-specify
 | # | Step | Done when |
 |---|---|---|
 | 0 | **Test the actors**, and note the Apify balance and expiry date | An actor passes 4.2, and its true price is known |
-| 1 | **Collect:** searches, the two fixes, the 30-day cap, tables, bucket copy, job, code labels | Three daily runs in a row succeed within budget, and a rerun adds no duplicates |
+| 1 | **Collect:** searches, the 30-day cap, tables, bucket copy, job, code labels | Three daily runs in a row succeed within budget, and a rerun adds no duplicates |
 | 2 | **Check the labels** on 200 articles | Error rates are written down for each party, and AI is decided yes or no |
 | 3 | **Show:** the API, the tab, every empty state, the status line, the "How this list is made" note | It works on a phone and by keyboard, and swapping the party names changes nothing else |
 | 4 | **Correct:** the admin list and the stale-data alert | A hidden article leaves the page within the cache time (minutes) |
@@ -247,7 +250,7 @@ New backend test files go in `test:results`. The new tab changes the fixed tab l
 
 | # | Question | My recommendation |
 |---|---|---|
-| 1 | ~~How much to spend?~~ **Settled Dec 22:** the October credit is still there, so start on the recommended option (daily, 12 per search) | Done |
+| 1 | ~~How much to spend?~~ **Settled Dec 22:** the October credit is still there, so start on the recommended option (daily, 12 per search). The price is now $18 to $23 a month, not the $11 to $14 first given | Done |
 | 2 | **Show "May be related" by default?** | Yes, labelled, with the switch to hide it |
 | 3 | **Show the search summary under each headline?** | No, for the reasons in section 3. Top stories does show it, so choose one rule before the public release |
 | 4 | **Where does this fall in the order?** | Collection (step 1) soon, the page after it. It needs a row in `PLAN.md` section 0.4 and the F-101 ID in `06-features.md` |
@@ -257,7 +260,7 @@ New backend test files go in `test:results`. The new tab changes the fixed tab l
 
 Read Dec 22, 2026. Prices change, so check them again at step 0.
 
-- Apify listings: [foxlabs](https://apify.com/foxlabs/google-news-scraper), [nexuscortex](https://apify.com/nexuscortex/google-news-scraper), [stevenkramp](https://apify.com/stevenkramp/google-news-scraper), [forlex](https://apify.com/forlex/google-news-scraper)
+- Apify actors, from Apify's public API (`api.apify.com/v2/acts/…`): [automation-lab](https://apify.com/automation-lab/google-news-scraper), [data_xplorer](https://apify.com/data_xplorer/google-news-scraper-fast), [memo23](https://apify.com/memo23/google-news-scraper), [nexuscortex](https://apify.com/nexuscortex/google-news-scraper)
 - [Apify pricing](https://apify.com/pricing)
 - [Claude Haiku 5.5 pricing](https://platform.claude.com/docs/en/models/haiku-5-5/overview)
 - Google v. SerpApi (news coverage, not the order itself): [Search Engine Journal](https://searchenginejournal.com/court-dismisses-googles-dmca-claims-against-serpapi/583033), [MediaPost](https://www.mediapost.com/publications/article/419346/judge-sides-against-google-in-scraping-battle-with.html)
