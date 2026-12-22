@@ -24,6 +24,7 @@ import { LiveCoverageAdmin } from '../components/LiveCoverageAdmin';
 import { WarRoomFlagsAdmin } from '../components/WarRoomFlagsAdmin';
 import { CertificationAdmin } from '../components/CertificationAdmin';
 import { PresidentialFieldAdmin } from '../components/PresidentialFieldAdmin';
+import { ElectionNewsAdmin } from '../components/ElectionNewsAdmin';
 
 interface DashboardProps {
   onLogout: () => void;
@@ -559,6 +560,7 @@ export default function Dashboard({ onLogout }: DashboardProps) {
         </div>
 
         <PresidentialFieldAdmin />
+        <ElectionNewsAdmin />
         <CertificationAdmin />
         <LiveCoverageAdmin />
         <WarRoomFlagsAdmin />

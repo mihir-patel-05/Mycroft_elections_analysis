@@ -376,3 +376,66 @@ export const presidentialFieldAPI = {
   remove: (id: string) => adminAPI.request<{ removed: string }>(`${FIELD_URL}/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   suggestions: () => adminAPI.request<{ suggestions: FieldSuggestion[]; filed: number; truncated: boolean }>(`${FIELD_URL}/suggestions?cycle=2028`),
 };
+
+
+/** News about the 2028 race (specs/021-2028-news): /api/admin/election-news. */
+export type NewsRelation = 'ABOUT' | 'MAYBE' | 'NOT_RELATED';
+export type NewsTopic = 'campaign' | 'polls' | 'congress' | 'white_house' | 'courts' | 'money' | 'voting' | 'results' | 'policy' | 'other';
+export type NewsShow = 'shown' | 'about' | 'maybe' | 'not_related' | 'hidden' | 'all';
+export interface NewsPerson { key: string; name: string; party: FieldParty }
+export interface NewsArticle {
+  id: string;
+  headline: string;
+  snippet: string | null;
+  outlet: string;
+  url: string;
+  publishedAt: string;
+  searches: string[];
+  label: {
+    relation: NewsRelation;
+    topic: NewsTopic;
+    isOpinion: boolean | null;
+    people: NewsPerson[];
+    parties: FieldParty[];
+    hidden: boolean;
+    source: 'CODE' | 'AI' | 'ADMIN';
+    setBy: string | null;
+    setAt: string;
+  };
+}
+export interface NewsList {
+  articles: NewsArticle[];
+  total: number;
+  page: number;
+  pageSize: number;
+  /** People an article can be marked as being about. */
+  people: NewsPerson[];
+}
+export interface NewsRun {
+  id: string;
+  status: string;
+  startedAt: string | null;
+  completedAt: string | null;
+  found: number;
+  newArticles: number | null;
+  perSearch: number | null;
+  costUsd: number | null;
+  reason: string | null;
+}
+export interface NewsStatus {
+  enabled: boolean;
+  problem: string | null;
+  aiEnabled: boolean;
+  spend: { last24hUsd: number; last30dUsd: number; dailyLimitUsd: number; monthlyLimitUsd: number };
+  runs: NewsRun[];
+}
+/** Only what changes. People are keys. */
+export interface NewsLabelChange { relation?: NewsRelation; topic?: NewsTopic; hidden?: boolean; people?: string[] }
+const NEWS_URL = '/election-news';
+export const electionNewsAPI = {
+  list: ({ show, days, q, page }: { show: NewsShow; days: string; q: string; page: number }) =>
+    adminAPI.request<NewsList>(`${NEWS_URL}?${new URLSearchParams({ show, days, q, page: String(page) })}`),
+  status: () => adminAPI.request<NewsStatus>(`${NEWS_URL}/status`),
+  relabel: (id: string, change: NewsLabelChange) =>
+    adminAPI.request<NewsArticle>(`${NEWS_URL}/${encodeURIComponent(id)}/labels`, { method: 'POST', body: JSON.stringify(change) }),
+};
