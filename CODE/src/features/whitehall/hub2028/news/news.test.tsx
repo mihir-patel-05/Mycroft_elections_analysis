@@ -116,7 +116,11 @@ describe("the News tab", () => {
     expect((await show(<News2028Screen />, news({ collection: collection({ labelledBy: "ai" }) }))).text).toContain("An AI model sorts the articles");
   });
   it("says what a filter found where a screen reader hears it", async () => {
-    const said = async (answer: News2028Data | Error) => (await show(<News2028Screen />, answer)).html.match(/role="status">(.*?)<\/div>/)![1].replace(/<[^>]+>/g, "");
+    const said = async (answer: News2028Data | Error) => {
+      const match = (await show(<News2028Screen />, answer)).html.match(/role="status">(.*?)<\/div>/);
+      if (!match) return "";
+      return new DOMParser().parseFromString(`<div>${match[1]}</div>`, "text/html").body.textContent ?? "";
+    };
     expect(await said(news({ democratic: { total: 240, stories: [story("a")] }, overall: section(story("c")) }))).toBe("241 stories");
     expect(await said(news({ republican: section(story("b")) }))).toBe("1 story");
     expect(await said(news())).toBe("No articles found in the past 7 days.");
