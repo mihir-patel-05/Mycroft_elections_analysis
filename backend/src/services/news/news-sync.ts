@@ -14,7 +14,7 @@
  */
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { pickTopStories, type PickerClient, type TopStory } from '../../agents/top-stories.js';
-import { NewsSearchError, type NewsSearchClient } from './apify-client.js';
+import { neverStarted, NewsSearchError, type NewsSearchClient } from './apify-client.js';
 import { loadSpend, planRun, type BudgetLimits, type RunPlan } from './budget.js';
 import { describeItemShape, describeRejected, normalizeItems } from './normalize.js';
 import { buildNewsQueries, NEWS_QUERY_VERSION, plainQuery } from './queries.js';
@@ -130,7 +130,8 @@ export async function syncNews(db: PrismaClient, options: NewsSyncOptions): Prom
     return { status: 'SKIPPED', ingestionRunId: run.id, reason: plan.reason, ...empty };
   }
 
-  let costUsd = 0;
+  // The cap until the cost is known: a run may be going, and charged, even when the reply to its start is lost.
+  let costUsd = plan.maxChargeUsd;
   try {
     log(`📰 Searching ${queries.length} queries, up to ${plan.maxItems} results (cap $${plan.maxChargeUsd.toFixed(2)})`);
     const maxItemsPerQuery = Math.max(1, Math.floor(plan.maxItems / queries.length));
@@ -208,8 +209,7 @@ export async function syncNews(db: PrismaClient, options: NewsSyncOptions): Prom
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    // A run that started on Apify may have been charged; count its cap so the budget stays safe.
-    if (costUsd === 0 && error instanceof NewsSearchError && error.runId) costUsd = plan.maxChargeUsd;
+    if (neverStarted(error)) costUsd = 0;
     await db.ingestionRun.update({
       where: { id: run.id },
       data: {

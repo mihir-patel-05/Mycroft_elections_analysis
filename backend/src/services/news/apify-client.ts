@@ -10,7 +10,7 @@
  * Every run caps its own cost with maxItems (pay per result) and
  * maxTotalChargeUsd (pay per event), so a bug here cannot spend past the budget.
  */
-import { ApifyClient } from 'apify-client';
+import { ApifyApiError, ApifyClient } from 'apify-client';
 import { plainQuery } from './queries.js';
 
 export interface NewsSearchRequest {
@@ -45,6 +45,9 @@ export class NewsSearchError extends Error {
     this.name = 'NewsSearchError';
   }
 }
+
+/** Apify refused the request to start (a wrong token, an unknown actor), so nothing ran. Any other failure may have been charged. */
+export const neverStarted = (error: unknown) => error instanceof ApifyApiError && error.httpMethod?.toLowerCase() === 'post' && error.statusCode >= 400 && error.statusCode < 500;
 
 /** Placeholder in APIFY_NEWS_INPUT_JSON that becomes the query list. */
 export const QUERIES_PLACEHOLDER = '$QUERIES';
@@ -112,23 +115,32 @@ export interface ApifyNewsClientOptions {
   inputOverrides?: Record<string, unknown>;
   /** How long to wait for the run before aborting it. */
   waitSecs?: number;
+  /** Tests use their own server. */
+  baseUrl?: string;
 }
 
 export class ApifyNewsClient implements NewsSearchClient {
   readonly actorId: string;
   private readonly client: ApifyClient;
+  /**
+   * Starts runs, and never asks twice: when the reply to a start is lost, the run may be going, and asking again would
+   * pay for a second one that no cap counts.
+   */
+  private readonly starter: ApifyClient;
   private readonly overrides: Record<string, unknown>;
   private readonly waitSecs: number;
 
   constructor(options: ApifyNewsClientOptions) {
     this.actorId = options.actorId;
-    this.client = new ApifyClient({ token: options.token });
+    const { token, baseUrl } = options;
+    this.client = new ApifyClient({ token, baseUrl });
+    this.starter = new ApifyClient({ token, baseUrl, maxRetries: 0 });
     this.overrides = options.inputOverrides ?? {};
     this.waitSecs = options.waitSecs ?? 600;
   }
 
   async search(request: NewsSearchRequest): Promise<NewsSearchResult> {
-    const started = await this.client.actor(this.actorId).start(buildActorInput(request, this.overrides), {
+    const started = await this.starter.actor(this.actorId).start(buildActorInput(request, this.overrides), {
       maxItems: request.maxItems,
       maxTotalChargeUsd: request.maxChargeUsd,
     });
