@@ -6,6 +6,7 @@ import type { Express } from 'express';
 import { groupStories } from '../../services/news/stories.js';
 import { article as found } from '../../services/news/test-fixtures.js';
 import { MAX_STORIES, News2028DataSchema, newsQuery, type News2028Data, type NewsPerson, type Relation, type RunMetadata } from './contracts.js';
+import { labelArticle } from './label.js';
 import { keptWindow, news2028Answer } from './read.js';
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
@@ -100,7 +101,7 @@ describe('the news answer, with a database', { skip: !testDatabaseUrl }, () => {
 
   const metadata = (rest: Partial<RunMetadata> = {}): RunMetadata => ({
     actorId: 'test/actor', searches: [], people: [JANE, JOHN], peopleFromLastRun: false, days: 1, perSearch: 12, wantedPerSearch: 12, costUsd: 0.1, costEstimated: false,
-    apifyRunId: null, rejected: {}, newArticles: 0, labels: { ABOUT: 0, MAYBE: 0, NOT_RELATED: 0 }, labelledBy: 'CODE', aiProblem: null, ...rest,
+    apifyRunId: null, incomplete: false, rejected: {}, newArticles: 0, labels: { ABOUT: 0, MAYBE: 0, NOT_RELATED: 0 }, labelledBy: 'CODE', aiProblem: null, ...rest,
   });
   const run = (status: IngestionRunStatus, hours: number, details: object = metadata(), errorSummary?: string) => db.ingestionRun.create({
     data: { sourceId, status, parserVersion: 'test', startedAt: hoursAgo(hours + 0.1), completedAt: hoursAgo(hours), metadata: details, errorSummary },
@@ -169,7 +170,7 @@ describe('the news answer, with a database', { skip: !testDatabaseUrl }, () => {
 
   test('one event is one story: the earliest leads, and it is about the race and the people of any article in it', async () => {
     const lead = await article('one', 'Example and rivals meet for first Iowa debate', 10, { people: [JANE], relation: 'MAYBE', topic: 'POLLS' });
-    await article('two', 'Example and rivals meet for first Iowa debate tonight', 9, { people: [ANN] });
+    await article('two', 'Example and rivals meet for first Iowa debate tonight', 9, { people: [JANE, ANN] });
     await article('one', 'Example, rivals meet for first Iowa debate', 8, { people: [JANE] });
     for (const [index, outlet] of ['three', 'four', 'five', 'six'].entries()) await article(outlet, 'Example and rivals meet for first Iowa debate', 7 - index, { people: [JANE] });
     // The same words, but its newest label hides it, or says it is not related.
@@ -182,10 +183,97 @@ describe('the news answer, with a database', { skip: !testDatabaseUrl }, () => {
     assert.deepEqual([story.id, story.outlet, story.relation, story.topic, story.isOpinion, story.outletCount], [lead, 'One', 'about', 'polls', null, 6]);
     assert.deepEqual(story.people, [JANE, ANN]);
     assert.deepEqual(story.alsoCoveredBy.map((other) => other.outlet), ['Two', 'Three', 'Four', 'Five']);
+    assert.equal(body.data.collection.leftOut, 2);
     for (const secret of ['hidden', 'unrelated', 'Hidden', 'Unrelated', 'Private summary', JOHN.key]) assert.ok(!JSON.stringify(body).includes(secret), secret);
 
     await db.electionNewsLabel.create({ data: { ...labelRow({ people: [JANE], isHidden: true }), articleId: lead } });
-    assert.equal((await answer()).data.democratic.stories[0].outlet, 'Two', 'a hidden lead gives way to the next article');
+    const after = (await answer()).data;
+    assert.deepEqual([after.democratic.stories[0].outlet, after.collection.leftOut], ['Two', 3], 'a hidden lead gives way to the next article');
+  });
+
+  test('the same words about someone else, or the other party, are another story, whichever party comes first', async () => {
+    const BO: NewsPerson = { key: 'bo-third', name: 'Bo Third', party: 'D' };
+    const NOBODY = (...parties: Array<'D' | 'R'>): Label => ({ people: [], parties });
+    /** Each story's outlets, by section, oldest first. */
+    const grouped = async (turn: boolean, rows: Array<[outlet: string, headline: string, label: Label]>) => {
+      const other = (party: 'D' | 'R' | 'O') => (!turn || party === 'O' ? party : party === 'D' ? 'R' : 'D');
+      for (const [index, [outlet, headline, { people = [], parties }]] of rows.entries()) {
+        await article(outlet, headline, 40 - index * 5, { people: people.map((person) => ({ ...person, party: other(person.party) })), parties: parties?.map(other) });
+      }
+      const { data } = await answer();
+      await db.electionNewsArticle.deleteMany({ where: { ingestionRunId: runId } });
+      const lists = [data.democratic, data.republican, data.overall].map((section) => section.stories.map((story) => [story.outlet, ...story.alsoCoveredBy.map((also) => also.outlet)].join('+')).reverse());
+      return turn ? [lists[1], lists[0], lists[2]] : lists;
+    };
+    const launch = (name: string) => `${name} launches 2028 presidential campaign`;
+    for (const turn of [false, true]) {
+      const check = async (rows: Parameters<typeof grouped>[1], expected: string[][]) => assert.deepEqual(await grouped(turn, rows), expected, `turned: ${turn}`);
+      await check([['one', launch('John Sample'), { people: [JOHN] }], ['two', launch('Jane Example'), { people: [JANE] }]], [['Two'], ['One'], []]);
+      await check([['one', launch('Jane Example'), { people: [JANE] }], ['one', launch('John Sample'), { people: [JOHN] }], ['one', launch('Ann Zeta'), { people: [ANN] }]], [['One', 'One'], ['One'], []]);
+      // An article that names nobody, or one that names both, does not join two people's stories.
+      await check([
+        ['one', launch('John Sample'), { people: [JOHN] }], ['two', launch('Candidate'), NOBODY()], ['three', launch('Jane Example'), { people: [JANE] }],
+        ['four', launch('Jane Example'), { people: [JANE] }], ['five', launch('John Sample'), { people: [JOHN] }],
+      ], [['Three+Four'], ['One+Two+Five'], []]);
+      await check([['one', launch('Jane Example'), { people: [JANE] }], ['two', launch('Jane Example, Ann Zeta'), { people: [JANE, ANN] }], ['three', launch('Ann Zeta'), { people: [ANN] }]], [['One+Two', 'Three'], [], []]);
+      // Nobody named: the party decides, also against an article that does name someone.
+      await check([
+        ['one', 'Democrats who could run for president in 2028', NOBODY('D')], ['two', 'Republicans who could run for president in 2028', NOBODY('R')],
+        ['three', 'People who could run for president in 2028', NOBODY()], ['four', 'John Sample could run for president in 2028', { people: [JOHN] }],
+      ], [['One+Three'], ['Two+Four'], []]);
+      // One event stays one story when some outlets name one more person, or only one of the two.
+      const debate = 'Rivals meet for first 2028 presidential debate';
+      await check([
+        ['one', debate, { people: [JANE, ANN] }], ['two', debate, { people: [JANE] }], ['three', debate, { people: [ANN] }], ['four', debate, { people: [ANN, BO] }], ['five', debate, NOBODY('D')],
+      ], [['One+Two+Three+Four+Five'], [], []]);
+    }
+  });
+
+  test('a headline that may name someone else is another story, though the label is not sure who', async () => {
+    const TED: NewsPerson = { key: 'ted-sample-jr', name: 'Ted Sample Jr.', party: 'R' };
+    await run('SUCCEEDED', 1, metadata({ people: [JANE, JOHN, TED, ANN] }));
+    /** Each story's outlets, oldest first. */
+    const grouped = async (...rows: Array<[outlet: string, headline: string, label?: Label]>) => {
+      for (const [index, [outlet, headline, label = {}]] of rows.entries()) await article(outlet, headline, 40 - index * 5, label);
+      const { data } = await answer();
+      await db.electionNewsArticle.deleteMany({ where: { ingestionRunId: runId } });
+      return [data.democratic, data.republican, data.overall].flatMap((section) => section.stories).sort((a, b) => Date.parse(a.publishedAt) - Date.parse(b.publishedAt))
+        .map((story) => [story.outlet, ...story.alsoCoveredBy.map((also) => also.outlet)].join('+'));
+    };
+    const example = 'Example Zigzags Toward 2028 Presidential Campaign';
+    const sample = 'Sample Zigzags Toward 2028 Presidential Campaign';
+    // A last name alone is not enough for the label when someone else's search found the article.
+    for (const headline of [example, sample]) assert.deepEqual(labelArticle({ headline, snippet: null, queries: ['2028 presidential election'] }, [JANE, JOHN]).people, []);
+    for (const [one, two, person] of [[example, sample, JANE], [sample, example, JOHN]] as const) {
+      assert.deepEqual(await grouped(['one', one, { people: [person] }], ['two', two]), ['One', 'Two']);
+      assert.deepEqual(await grouped(['one', one], ['two', two, { people: [person === JANE ? JOHN : JANE] }]), ['One', 'Two']);
+      assert.deepEqual(await grouped(['one', one], ['two', two], ['three', one], ['four', two.replace(' ', "'s Team ")]), ['One+Three', 'Two+Four']);
+      // Naming the same third person, whom the label is not sure of either, doesn't make it one story.
+      assert.deepEqual(await grouped(['one', `${one} Against Zeta`], ['two', `${two} Against Zeta`]), ['One', 'Two']);
+    }
+    // Unsure on one side only, about the same person.
+    assert.deepEqual(await grouped(['one', example, { people: [JANE] }], ['two', example]), ['One+Two']);
+    // A last name two people share is whoever the label says it is.
+    assert.deepEqual(await grouped(['one', `Ted ${sample}`, { people: [TED] }], ['two', `John ${sample}`, { people: [JOHN] }]), ['One', 'Two']);
+    // A word without a capital is no name.
+    assert.deepEqual(await grouped(['one', 'Jane Example gives a sample of her 2028 campaign plans', { people: [JANE] }], ['two', 'Democrat gives a sample of her 2028 campaign plans']), ['One+Two']);
+  });
+
+  test('an outlet\'s next article is lost in its first one only when they say the same', async () => {
+    const pairs: Array<[string, string, number]> = [
+      ['Example leads 2028 Democratic primary poll in Iowa', 'Example leads 2028 Democratic primary poll in Nevada', 2],
+      ['Gov. Testman launches 2028 presidential campaign', 'Gov. Fillmore launches 2028 presidential campaign', 2],
+      ['Example leads Zeta in 2028 poll', 'Zeta leads Example in 2028 poll', 2],
+      ['Example leads 2028 Democratic primary poll in Iowa', 'Example Leads the 2028 Democratic Primary Poll in Iowa', 1],
+    ];
+    for (const [first, second, total] of pairs) {
+      await article('one', first, 20, { people: [JANE, ANN] });
+      await article('one', second, 10, { people: [JANE, ANN] });
+      await article('two', first, 5, { people: [JANE, ANN] });
+      const { democratic } = (await answer()).data;
+      assert.deepEqual([democratic.total, democratic.stories.at(-1)!.outletCount], [total, 2], second);
+      await db.electionNewsArticle.deleteMany({ where: { ingestionRunId: runId } });
+    }
   });
 
   test('filters choose stories without changing them, and the list of people stays whole', async () => {
@@ -206,14 +294,14 @@ describe('the news answer, with a database', { skip: !testDatabaseUrl }, () => {
 
   test('when news was last checked: never, current, late, and after a failure', async () => {
     const collection = async () => (await answer()).data.collection;
-    assert.deepEqual(await collection(), { state: 'never', lastCheckedAt: null, nameSearches: null, perSearch: null, labelledBy: null });
+    assert.deepEqual(await collection(), { state: 'never', lastCheckedAt: null, nameSearches: null, perSearch: null, labelledBy: null, leftOut: 0 });
     await run('FAILED', 60, {}, 'secret-token at host');
     assert.equal((await collection()).state, 'never');
 
     const old = await run('SUCCEEDED', 37);
     assert.equal((await collection()).state, 'late');
     await db.ingestionRun.update({ where: { id: old.id }, data: { completedAt: hoursAgo(35), startedAt: hoursAgo(35.1), metadata: metadata({ people: [JANE, ANN, JOHN], labelledBy: 'AI' }) } });
-    assert.deepEqual(await collection(), { state: 'current', lastCheckedAt: hoursAgo(35).toISOString(), nameSearches: { D: 2, R: 1, O: 0 }, perSearch: 12, labelledBy: 'ai' });
+    assert.deepEqual(await collection(), { state: 'current', lastCheckedAt: hoursAgo(35).toISOString(), nameSearches: { D: 2, R: 1, O: 0 }, perSearch: 12, labelledBy: 'ai', leftOut: 0 });
     assert.deepEqual((await answer()).meta.limitations, [], 'the older failure no longer matters');
 
     await run('FAILED', 10, {}, 'secret-token at host');
@@ -225,12 +313,13 @@ describe('the news answer, with a database', { skip: !testDatabaseUrl }, () => {
     assert.deepEqual((await answer()).meta.limitations, ['The last search was skipped.']);
   });
 
-  test('a cut search, borrowed names and a run with odd details are said or survived', async () => {
-    await run('SUCCEEDED', 5, metadata({ perSearch: 4, peopleFromLastRun: true }));
+  test('a cut search, one out of time, borrowed names and a run with odd details are said or survived', async () => {
+    await run('SUCCEEDED', 5, metadata({ perSearch: 4, incomplete: true, peopleFromLastRun: true }));
     const { limitations } = (await answer()).meta;
-    assert.equal(limitations.length, 2);
+    assert.equal(limitations.length, 3);
     assert.match(limitations[0], /cut short to stay within its budget/);
-    assert.match(limitations[1], /Polls could not be read/);
+    assert.match(limitations[1], /ran out of time/);
+    assert.match(limitations[2], /Polls could not be read/);
 
     await run('SUCCEEDED', 1, { actorId: 7 });
     const logged = console.error;
@@ -238,7 +327,7 @@ describe('the news answer, with a database', { skip: !testDatabaseUrl }, () => {
     console.error = (...parts) => { errors.push(parts); };
     try {
       const { data } = await answer();
-      assert.deepEqual(data.collection, { state: 'current', lastCheckedAt: hoursAgo(1).toISOString(), nameSearches: null, perSearch: null, labelledBy: null });
+      assert.deepEqual(data.collection, { state: 'current', lastCheckedAt: hoursAgo(1).toISOString(), nameSearches: null, perSearch: null, labelledBy: null, leftOut: 0 });
       assert.equal(errors.length, 1);
     } finally {
       console.error = logged;

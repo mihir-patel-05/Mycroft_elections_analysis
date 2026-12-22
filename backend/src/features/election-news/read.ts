@@ -1,10 +1,10 @@
 /** The public answer for news about the 2028 race: the shown articles of the past days, as stories in three lists. */
 import type { NewsTopic, PrismaClient } from '@prisma/client';
-import { groupStories, type StoryCandidate } from '../../services/news/stories.js';
+import { contentWords, groupStories, type StoryCandidate } from '../../services/news/stories.js';
 import type { NormalizedArticle } from '../../services/news/normalize.js';
 import { envelope, type V1Envelope } from '../../utils/v1-http.js';
 import type { FieldParty } from '../presidential-field/contracts.js';
-import { compareByLastName } from '../presidential-field/names.js';
+import { compareByLastName, slugOf } from '../presidential-field/names.js';
 import {
   fromDbTopic, MAX_STORIES, NEWS_2028_SOURCE_KEY, NEWS_CYCLE, RunMetadataSchema,
   type News2028Data, type NewsPerson, type NewsQuery, type NewsStory, type RunMetadata,
@@ -19,11 +19,15 @@ const KEEP_WINDOW_MS = 60_000;
 
 type Section = 'democratic' | 'republican' | 'overall';
 type Labelled = NormalizedArticle & { relation: 'ABOUT' | 'MAYBE'; topic: NewsTopic; isOpinion: boolean | null; people: NewsPerson[]; parties: FieldParty[] };
+/** For grouping only: the keys of the people a headline mentions, and numbers that stand for its outlet and its words, quicker to compare than text. */
+type Groupable = Labelled & { mentions: ReadonlySet<string>; outletNumber: number; words: number };
 
 export interface NewsWindow {
   /** Newest first. */
   stories: Array<{ section: Section; story: NewsStory }>;
   people: NewsPerson[];
+  /** Articles of these days that a reader never sees. */
+  leftOut: number;
   /** The last good run. `metadata` is null when it can't be read. */
   good: { completedAt: Date; metadata: RunMetadata | null } | null;
   /** How the newest run ended, when it is newer than the last good one. */
@@ -32,15 +36,16 @@ export interface NewsWindow {
 
 /* ------------------------------------------- reading ------------------------------------------- */
 
-/** Articles a reader may see, oldest first: only the newest label of each counts. */
-const readArticles = (db: PrismaClient, since: Date, sourceKey: string) => db.$queryRaw<Array<Omit<Labelled, 'snippet' | 'queries'>>>`
+/** Oldest first. Only the newest label of each article counts, and `leftOut` ones are for counting, never for showing. */
+const readArticles = (db: PrismaClient, since: Date, sourceKey: string) => db.$queryRaw<Array<Omit<Labelled, 'snippet' | 'queries'> & { leftOut: boolean }>>`
   SELECT article."id", article."headline", article."outlet", article."outlet_domain" AS "outletDomain", article."url", article."published_at" AS "publishedAt",
-    label."relation"::text AS "relation", label."topic"::text AS "topic", label."is_opinion" AS "isOpinion", label."people", label."parties"::text[] AS "parties"
+    label."relation"::text AS "relation", label."topic"::text AS "topic", label."is_opinion" AS "isOpinion", label."people", label."parties"::text[] AS "parties",
+    (label."is_hidden" OR label."relation" = 'NOT_RELATED') AS "leftOut"
   FROM "election_news_articles" article
   JOIN "ingestion_runs" run ON run."id" = article."ingestion_run_id"
   JOIN "data_sources" source ON source."id" = run."source_id" AND source."key" = ${sourceKey}
   JOIN LATERAL (SELECT * FROM "election_news_labels" WHERE "article_id" = article."id" ORDER BY "id" DESC LIMIT 1) label ON TRUE
-  WHERE article."cycle" = ${NEWS_CYCLE} AND article."published_at" >= ${since}::timestamptz AT TIME ZONE 'UTC' AND NOT label."is_hidden" AND label."relation" <> 'NOT_RELATED'
+  WHERE article."cycle" = ${NEWS_CYCLE} AND article."published_at" >= ${since}::timestamptz AT TIME ZONE 'UTC'
   ORDER BY article."published_at", article."id"`;
 
 async function readRuns(db: PrismaClient, sourceKey: string): Promise<Pick<NewsWindow, 'good' | 'endedBadly'>> {
@@ -95,15 +100,64 @@ function placed({ lead, articles, outletCount }: StoryCandidate<Labelled>): News
   };
 }
 
+/** The words of a name or headline that have a capital, as `slugOf` writes them. */
+const capitalWords = (text: string) => (text.normalize('NFC').match(/(?<![\p{L}\p{N}'’])\p{Lu}[\p{L}\p{N}'’]*/gu) ?? []).map((word) => slugOf(word.replace(/['’]s$/i, '')));
+const lastWord = ({ name }: NewsPerson) => capitalWords(name).filter((word) => !/^(jr|sr|ii|iii|iv)$/.test(word)).at(-1);
+
+/**
+ * Adds everyone a headline may mention. The labels name nobody when a name is unclear, but two headlines that may be
+ * about different people must not become one story. A last name that a matched person has is taken to be theirs.
+ */
+function withMentions(articles: Labelled[], people: NewsPerson[]): Groupable[] {
+  const byName = new Map<string, NewsPerson[]>();
+  for (const person of people) {
+    const name = lastWord(person);
+    if (name) byName.set(name, [...(byName.get(name) ?? []), person]);
+  }
+  const numbers = new Map<string, number>();
+  const numberOf = (text: string) => numbers.get(text) ?? numbers.set(text, numbers.size).size - 1;
+  return articles.map((article) => {
+    const matched = new Set(article.people.map(lastWord));
+    const maybe = capitalWords(article.headline).flatMap((word) => (matched.has(word) ? [] : byName.get(word) ?? []));
+    return { ...article, mentions: new Set([...article.people, ...maybe].map(({ key }) => key)), outletNumber: numberOf(article.outletDomain), words: numberOf([...contentWords(article.headline)].join(' ')) };
+  });
+}
+
+/**
+ * Whether both mention someone whom at least one of them was matched with. With nobody matched in either, they must
+ * mention the same people: "Trump" in both headlines doesn't make two candidates' launches one event.
+ */
+function sharePerson(a: Groupable, b: Groupable): boolean {
+  if (a.people.length + b.people.length === 0) return a.mentions.size === b.mentions.size && [...a.mentions].every((key) => b.mentions.has(key));
+  return a.people.some(({ key }) => b.mentions.has(key)) || b.people.some(({ key }) => a.mentions.has(key));
+}
+
+/**
+ * Headlines about the race differ by little more than a name, so two candidates' launches would be one story. An article
+ * must share a person with the first one in the story that mentions anybody. When it or the story mentions nobody, the
+ * same goes for the parties. Comparing with the first, not with all, keeps a debate between two people one story, and
+ * stops an article about both from joining what is about one to what is about the other. An outlet's own articles are
+ * one story only when they say the same: just one of them is listed, so a different one would be lost.
+ */
+function canJoin(story: readonly Groupable[], article: Groupable): boolean {
+  const own = story.find(({ outletNumber }) => outletNumber === article.outletNumber);
+  if (own && own.words !== article.words) return false;
+  const named = article.mentions.size > 0 && story.find(({ mentions }) => mentions.size > 0);
+  if (named) return sharePerson(named, article);
+  const sided = article.parties.length > 0 && story.find(({ parties }) => parties.length > 0);
+  return !sided || article.parties.some((party) => sided.parties.includes(party));
+}
+
 /** Everything the page can show for a number of days, before any filter. */
 export async function readWindow(db: PrismaClient, days: number, now: Date, sourceKey: string): Promise<NewsWindow> {
   const [rows, runs] = await Promise.all([readArticles(db, new Date(now.getTime() - days * 24 * HOUR_MS), sourceKey), readRuns(db, sourceKey)]);
   // Grouping needs neither field, and a reader never sees them.
-  const articles = rows.map((row): Labelled => ({ ...row, snippet: null, queries: [] }));
-  const stories = groupStories(articles, { maxGapHours: STORY_GAP_HOURS }).map(placed)
-    .sort((a, b) => Date.parse(b.story.publishedAt) - Date.parse(a.story.publishedAt) || (a.story.id < b.story.id ? -1 : 1));
+  const articles = rows.filter((row) => !row.leftOut).map((row): Labelled => ({ ...row, snippet: null, queries: [] }));
   // The last search has the newest names and parties, so it comes last.
-  return { ...runs, stories, people: byLastName([...articles.flatMap((article) => article.people), ...(runs.good?.metadata?.people ?? [])]) };
+  const people = byLastName([...articles.flatMap((article) => article.people), ...(runs.good?.metadata?.people ?? [])]);
+  const stories = groupStories(withMentions(articles, people), { maxGapHours: STORY_GAP_HOURS, canJoin }).map(placed)
+    .sort((a, b) => Date.parse(b.story.publishedAt) - Date.parse(a.story.publishedAt) || (a.story.id < b.story.id ? -1 : 1));
+  return { ...runs, stories, people, leftOut: rows.length - articles.length };
 }
 
 const kept = new Map<string, { at: number; window: Promise<NewsWindow> }>();
@@ -125,7 +179,7 @@ export const keptWindow: typeof readWindow = (db, days, now, sourceKey) => {
 /* ------------------------------------------- answering ------------------------------------------- */
 
 const SECTION_STORIES: Record<Section, string> = {
-  democratic: 'Democratic stories', republican: 'Republican stories', overall: 'stories about both parties or the race overall',
+  democratic: 'Democratic stories', republican: 'Republican stories', overall: 'stories about other parties or the race overall',
 };
 
 function limitationsOf({ good, endedBadly }: NewsWindow, sections: Record<Section, { total: number }>): string[] {
@@ -134,6 +188,7 @@ function limitationsOf({ good, endedBadly }: NewsWindow, sections: Record<Sectio
   if (good?.metadata && good.metadata.perSearch < good.metadata.wantedPerSearch) {
     limitations.push('The last finished search was cut short to stay within its budget, so it may have missed some articles.');
   }
+  if (good?.metadata?.incomplete) limitations.push('The last finished search ran out of time, so it may have missed some articles.');
   if (good?.metadata?.peopleFromLastRun) limitations.push('Polls could not be read for the last finished search, so it used the names from the search before it.');
   for (const [section, words] of Object.entries(SECTION_STORIES)) {
     const { total } = sections[section as Section];
@@ -169,6 +224,7 @@ export async function news2028Answer(db: PrismaClient, query: NewsQuery, now = n
       nameSearches: searched ? { D: countOf('D'), R: countOf('R'), O: countOf('O') } : null,
       perSearch: good?.metadata?.perSearch ?? null,
       labelledBy: good?.metadata ? (good.metadata.labelledBy === 'AI' ? 'ai' : 'code') : null,
+      leftOut: window.leftOut,
     },
   };
   return envelope(data, {

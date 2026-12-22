@@ -36,14 +36,14 @@ const rows = (now = NOW) => [
   row('bakery', 'Local bakery wins a prize for its bread', { now }),
 ];
 
-function fakeSearch(answer: unknown[] | Error, costUsd: number | null = 0.05) {
+function fakeSearch(answer: unknown[] | Error, costUsd: number | null = 0.05, status = 'SUCCEEDED') {
   const requests: NewsSearchRequest[] = [];
   const client: NewsSearchClient = {
     actorId: 'test/google-news',
     async search(request) {
       requests.push(request);
       if (answer instanceof Error) throw answer;
-      return { items: answer, actorId: 'test/google-news', runId: `run-${Math.random()}`, status: 'SUCCEEDED', costUsd };
+      return { items: answer, actorId: 'test/google-news', runId: `run-${Math.random()}`, status, costUsd };
     },
   };
   return { client, requests };
@@ -193,6 +193,33 @@ describe('one run of 2028 news, with a database', { skip: !testDatabaseUrl }, ()
     const stats = await sync(search.client, { now: later(49.5) });
     assert.deepEqual([search.requests[0].days, stats.newArticles], [2, 1]);
     assert(search.requests[0].queries.every((query) => query.endsWith(' when:2d')));
+  });
+
+  test('a search that ran out of time keeps what it found, and its days are searched again until a run is complete', async () => {
+    const cut = await sync(fakeSearch(rows(), 0.05, 'TIMED-OUT').client);
+    assert.deepEqual([cut.status, cut.newArticles, (await metadataOf(cut.ingestionRunId)).incomplete], ['SUCCEEDED', 3, true]);
+    const daysAt = async (hours: number, status?: string) => {
+      const search = fakeSearch(rows(later(hours)), 0.05, status);
+      const { ingestionRunId } = await sync(search.client, { now: later(hours) });
+      assert.equal((await metadataOf(ingestionRunId)).incomplete, status === 'TIMED-OUT');
+      return search.requests[0].days;
+    };
+    assert.equal(await daysAt(24), 7, 'the first complete run');
+    assert.equal(await daysAt(48, 'TIMED-OUT'), 1);
+    assert.equal(await daysAt(72), 2);
+    assert.equal(await daysAt(96), 1);
+  });
+
+  test('an article that comes back at another link is not new, so a hidden one stays hidden; a later one with its headline is', async () => {
+    const live = (slug: string, hours: number, now = NOW) => row(slug, '2028 presidential race: live updates', { hours, now });
+    await sync(fakeSearch([live('live?icid=home', 3)]).client);
+    const [{ id }] = await articles();
+    await db.electionNewsLabel.create({ data: { articleId: id, relation: 'ABOUT', topic: 'CAMPAIGN', isHidden: true, source: 'ADMIN', version: 'admin', createdBy: ADMIN } });
+    const elsewhere = { ...live('live', 23, later(20)), publisherUrl: 'https://other-sync-test.example/live' };
+    const again = await sync(fakeSearch([{ ...live('live', 23, later(20)), title: '2028 Presidential Race: Live Updates' }, elsewhere]).client, { now: later(20) });
+    assert.deepEqual([again.status, again.usable, again.newArticles], ['SUCCEEDED', 2, 1], 'another outlet\'s is its own article');
+    assert.equal((await sync(fakeSearch([live('live-day-2', 3, later(24))]).client, { now: later(24) })).newArticles, 1, 'a daily page is new each day');
+    assert.deepEqual((await articles()).map(({ url }) => url.split('//')[1]), ['news-sync-test.example/live-day-2', 'news-sync-test.example/live?icid=home', 'other-sync-test.example/live']);
   });
 
   test('polls cannot be read: the last good run fills in the missing names, except people the list rules out', async () => {

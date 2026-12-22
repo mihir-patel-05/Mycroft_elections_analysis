@@ -9,12 +9,11 @@
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import type { Prisma, PrismaClient } from '@prisma/client';
-import { ApifyApiError } from 'apify-client';
 import { AI_LABELS_VERSION, labelWithAi, type AiLabel, type LabelClient } from '../../agents/election-news-labels.js';
 import { searchFor } from '../../services/news/actor-test.js';
-import { NewsSearchError, type NewsSearchClient, type NewsSearchResult } from '../../services/news/apify-client.js';
+import { neverStarted, NewsSearchError, type NewsSearchClient, type NewsSearchResult } from '../../services/news/apify-client.js';
 import { loadSpend, planRun, type BudgetLimits } from '../../services/news/budget.js';
-import { describeItemShape, describeRejected, normalizeItems, type NormalizedArticle } from '../../services/news/normalize.js';
+import { describeItemShape, describeRejected, headlineKey, normalizeItems, type NormalizedArticle } from '../../services/news/normalize.js';
 import { plainQuery } from '../../services/news/queries.js';
 import { buildElectionSearches, type SearchPerson } from '../../services/news/queries-2028.js';
 import type { ArtifactStore } from '../election-results/artifact-store.js';
@@ -34,6 +33,8 @@ const DAY_MS = 24 * HOUR_MS;
  */
 const SLACK_HOURS = 2;
 const MAX_WAIT_MS = 5 * 60 * 1000;
+/** An outlet's same headline within this long is the same article at another link. Under a day, because daily live updates are new each day. */
+const SAME_ARTICLE_MS = 20 * HOUR_MS;
 
 export interface FieldRead {
   /** The public list, people who withdrew included. */
@@ -98,10 +99,10 @@ export async function ensureElectionNewsSource(db: PrismaClient, sourceKey = NEW
   return db.dataSource.findUniqueOrThrow({ where: { key: sourceKey } });
 }
 
-/** Days to search: 7 the first time, then enough to reach back to the last good run, 7 at most. */
-export function daysToCover(lastGoodStart: Date | null, now: Date): number {
-  if (!lastGoodStart) return MAX_DAYS;
-  const hours = (now.getTime() - lastGoodStart.getTime()) / HOUR_MS;
+/** Days to search: 7 the first time, then enough to reach back to the last complete run, 7 at most. */
+export function daysToCover(lastCompleteStart: Date | null, now: Date): number {
+  if (!lastCompleteStart) return MAX_DAYS;
+  const hours = (now.getTime() - lastCompleteStart.getTime()) / HOUR_MS;
   return Math.min(MAX_DAYS, Math.max(1, Math.ceil((hours - SLACK_HOURS) / 24)));
 }
 
@@ -121,9 +122,10 @@ export async function waitForDailyCap(db: PrismaClient, sourceKey = NEWS_2028_SO
 /** Everything decided before any money is spent. The dry run prints it. */
 export async function planElectionNews(db: PrismaClient, sourceId: string, options: ElectionNewsPlanOptions, now: Date) {
   const { field, resultsPerQuery, pricePer1000Usd, budget } = options;
-  const [{ people: listed, pollsUnreadable }, last] = await Promise.all([
-    field(),
-    db.ingestionRun.findFirst({ where: { sourceId, status: 'SUCCEEDED' }, orderBy: { startedAt: 'desc' }, select: { startedAt: true, metadata: true } }),
+  const lastGood = (where: Prisma.IngestionRunWhereInput = {}) =>
+    db.ingestionRun.findFirst({ where: { sourceId, status: 'SUCCEEDED', ...where }, orderBy: { startedAt: 'desc' }, select: { startedAt: true, metadata: true } });
+  const [{ people: listed, pollsUnreadable }, last, lastComplete] = await Promise.all([
+    field(), lastGood(), lastGood({ metadata: { path: ['incomplete'], equals: false } }),
   ]);
   const lastRun = last && RunMetadataSchema.safeParse(last.metadata).data;
 
@@ -137,7 +139,7 @@ export async function planElectionNews(db: PrismaClient, sourceId: string, optio
       .map((person) => ({ ...person, status: 'polled' }));
   }
   const people = [...listed, ...fromLastRun];
-  const days = daysToCover(last?.startedAt ?? null, now);
+  const days = daysToCover(lastComplete?.startedAt ?? null, now);
   const searches = buildElectionSearches(people, { days });
   const spend = await loadSpend(db, sourceId, now, 30);
   const plan = planRun({ wantedItems: searches.length * resultsPerQuery, pricePer1000Usd, limits: budget, spend, minItems: searches.length, totalName: '30-day' });
@@ -153,9 +155,6 @@ export async function planElectionNews(db: PrismaClient, sourceId: string, optio
 const round = (usd: number) => Math.round(usd * 10_000) / 10_000;
 const newsPerson = ({ key, name, party }: SearchPerson): NewsPerson => ({ key, name, party });
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
-
-/** Apify refused the request to start (a wrong token, an unknown actor), so nothing ran. Any other failure may have been charged. */
-const neverStarted = (error: unknown) => error instanceof ApifyApiError && error.httpMethod?.toLowerCase() === 'post' && error.statusCode >= 400 && error.statusCode < 500;
 
 function countRelations(labels: Iterable<{ relation: Relation }>): RunMetadata['labels'] {
   const counts = { ABOUT: 0, MAYBE: 0, NOT_RELATED: 0 };
@@ -228,7 +227,7 @@ export async function syncElectionNews(db: PrismaClient, options: ElectionNewsSy
   // The run holds its whole cap until its cost is known, so a crash at any point leaves it counted.
   const metadata: RunMetadata = {
     actorId: search.actorId, searches: queries.map(plainQuery), people: searches.flatMap(({ person }) => (person ? [newsPerson(person)] : [])), peopleFromLastRun,
-    days, perSearch, wantedPerSearch: resultsPerQuery, costUsd: plan.maxChargeUsd, costEstimated: plan.ok, apifyRunId: null,
+    days, perSearch, wantedPerSearch: resultsPerQuery, costUsd: plan.maxChargeUsd, costEstimated: plan.ok, apifyRunId: null, incomplete: false,
     rejected: {}, newArticles: 0, labels: countRelations([]), labelledBy: 'CODE', aiProblem: null,
   };
   const run = await db.ingestionRun.create({
@@ -263,6 +262,7 @@ export async function syncElectionNews(db: PrismaClient, options: ElectionNewsSy
     metadata.costEstimated = result.costUsd === null || result.costUsd < listedUsd;
     metadata.costUsd = metadata.costEstimated ? listedUsd : result.costUsd!;
     metadata.apifyRunId = result.runId;
+    metadata.incomplete = result.status === 'TIMED-OUT';
     const artifact = await keepAnswer(db, store, { sourceId: source.id, ingestionRunId: run.id }, result, queries);
 
     const { articles, rejected } = normalizeItems(result.items, { now, windowHours: days * 24 + SLACK_HOURS });
@@ -283,17 +283,31 @@ export async function syncElectionNews(db: PrismaClient, options: ElectionNewsSy
     // Actors echo a search with their own label or quotes around it, so store the one we sent.
     const queriesOf = (article: NormalizedArticle) => [...new Set(article.queries.map((query) => plainQuery(searchFor(query, searches)?.query ?? query)))];
     const everyone = people.map(newsPerson);
+    const times = articles.map(({ publishedAt }) => publishedAt.getTime());
     fresh = await db.$transaction(async (tx) => {
+      // The id is the link's, so an article that comes back at another link would look new, even one an admin has hidden.
+      const keyOf = ({ outletDomain, headline }: { outletDomain: string; headline: string }) => `${outletDomain}|${headlineKey(headline)}`;
+      const stored = (await tx.electionNewsArticle.findMany({
+        where: {
+          cycle: NEWS_CYCLE, ingestionRun: { sourceId: source.id },
+          publishedAt: { gte: new Date(Math.min(...times) - SAME_ARTICLE_MS), lte: new Date(Math.max(...times) + SAME_ARTICLE_MS) },
+        },
+        select: { outletDomain: true, headline: true, publishedAt: true },
+      })).map((row) => ({ key: keyOf(row), at: row.publishedAt.getTime() }));
+      const unseen = articles.filter((article) => {
+        const key = keyOf(article);
+        return !stored.some((row) => row.key === key && Math.abs(row.at - article.publishedAt.getTime()) <= SAME_ARTICLE_MS);
+      });
       const added = await tx.electionNewsArticle.createManyAndReturn({
         skipDuplicates: true,
         select: { id: true },
-        data: articles.map((article) => ({
+        data: unseen.map((article) => ({
           id: article.id, cycle: NEWS_CYCLE, headline: article.headline, snippet: article.snippet, outlet: article.outlet, outletDomain: article.outletDomain,
           url: article.url, publishedAt: article.publishedAt, queries: queriesOf(article), ingestionRunId: run.id, rawArtifactId: artifact.id,
         })),
       });
       const addedIds = new Set(added.map(({ id }) => id));
-      const inserted = articles.filter(({ id }) => addedIds.has(id));
+      const inserted = unseen.filter(({ id }) => addedIds.has(id));
       for (const article of inserted) codeLabels.set(article.id, labelArticle({ headline: article.headline, snippet: article.snippet, queries: queriesOf(article) }, everyone));
       await tx.electionNewsLabel.createMany({
         data: [...codeLabels].map(([articleId, { relation, topic, isOpinion, people: named, parties }]) => ({

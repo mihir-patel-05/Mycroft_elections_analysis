@@ -37,6 +37,8 @@ export const RunMetadataSchema = z.object({
   costUsd: z.number(),
   costEstimated: z.boolean(),
   apifyRunId: z.string().nullable(),
+  /** True when Apify ran out of time, so some searches may not have run. The next run searches these days again. */
+  incomplete: z.boolean(),
   /** Why rows were not used, by reason (normalize.ts). */
   rejected: z.record(z.string(), z.number()),
   /** Articles not seen before. */
@@ -112,6 +114,8 @@ export const News2028DataSchema = z.object({
     nameSearches: z.object({ D: z.number().int(), R: z.number().int(), O: z.number().int() }).strict().nullable(),
     perSearch: z.number().int().nullable(),
     labelledBy: z.enum(['code', 'ai']).nullable(),
+    /** Articles from these days that are not listed, because they are not about the race or an admin hid them. */
+    leftOut: z.number().int().nonnegative(),
   }).strict(),
 }).strict();
 export type News2028Data = z.infer<typeof News2028DataSchema>;
