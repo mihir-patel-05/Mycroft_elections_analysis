@@ -38,9 +38,27 @@ const WORD_SURNAMES = set(`
   scott short speaker steel strong walker washington waters west white wood woods young`);
 
 /**
- * Words that can stand beside a last name in a headline written in title case, where everything has a capital. Any
- * other word with a capital is taken for the rest of someone's name, as in "Megyn Kelly", "Kelly Ayotte" or "Harris
- * County". So nothing here may be a given name (will, rose, drew, grant, may) or follow a name to make another ("poll").
+ * Last names that many people have as a first name, whatever their party. Only after one of these does a capital in a
+ * title-case headline suggest someone else: "Kelly Ayotte Signs Budget", but not "Newsom Vaults Ahead".
+ */
+const FIRST_NAMES = set(`
+  alexander allen anthony arthur ashley avery bennett blake brady brooks bruce bryan byron cameron carson carter casey
+  cassidy chase clark clay cole cooper craig curtis daniel dean douglas elliott emanuel francis franklin george gordon
+  graham haley harris harrison henry howard james jordan joseph keith kelly kennedy kent kim kirk kyle lee leo lewis
+  logan marshall martin mason mitchell morgan murphy nelson parker perry pierce preston quinn reagan reed reid
+  riley ross roy russell ryan shelby simon spencer stanley stuart taylor thomas todd tucker tyler wallace warren
+  wesley`);
+
+/** After any last name, these make a place: "Harris County", "Abbott High". "High-Speed" is not one. */
+const PLACES = set('county parish university elementary high street avenue hospital airport');
+
+/** Lowercase even in a title-case headline. */
+const SMALL = set('a amid an and as at but by for from in into is its nor of off on onto or over per than the to up upon via vs with');
+
+/**
+ * Words that can stand beside a last name without being part of a name. They matter before any last name, where
+ * everything in a title-case headline has a capital and "Megyn Kelly" is someone else, and after a FIRST_NAMES one. So
+ * nothing here may be a given name (will, rose, drew, grant, may) or follow a name to make another ("poll").
  */
 const ORDINARY = new Set([...TITLES, ...set(`
   a an the and or but nor to of in on at by with from as is are was were be been being has have had do does did can
@@ -59,8 +77,14 @@ const ORDINARY = new Set([...TITLES, ...set(`
   shows sees saw thinks knows needs looks looking finds leaves left returns draws raises raised surges surged rises
   falls fell gains picks picked chooses endorses endorsed attacks attacked criticizes criticized mocks mocked responds
   responded reacts addresses addressed campaigns campaigning campaigned reportedly officially quietly really actually
+  approval beats boosts declares dismisses edges exits favored files hires jumps kicks pledges praises press presses promises
+  proposes qualifies questions quits releases reveals rules signals stumps sued sues supports suspends taps targets
+  testifies testing touts unveils vetoes votes win
+  accused dodges dominates finally formally grilled heckled kickstarts launching rakes racks rallies shakes sharpens
+  shrugs skewers skips slips super swings tests vaults
+  ahead book memoir podcast backers voters donors adviser advisers aide ally strategist strategists
   former ex vice candidate candidates hopeful nominee incumbent leader general rival rivals potential possible likely
-  democrat democrats democratic republican republicans gop senate presidential pro anti
+  dem dems democrat democrats democratic republican republicans gop senate presidential pro anti
   campaign ticket team allies aides supporters bid candidacy administration speech interview
   monday tuesday wednesday thursday friday saturday sunday trump biden obama`)]);
 
@@ -73,6 +97,8 @@ interface Word {
   /** "J." or "J.D." */
   initials: boolean;
   possessive: boolean;
+  /** In a text where every word has a capital, so this one's says nothing. */
+  titled: boolean;
 }
 
 function wordsOf(text: string): Word[] {
@@ -83,7 +109,7 @@ function wordsOf(text: string): Word[] {
     const stem = raw.replace(/'(s|d|ll|ve|re)$/i, '');
     const word: Word = {
       key: stem.replace(/'/g, '').toLowerCase(), gap: clean.slice(end, index), capital: /^\p{Lu}/u.test(raw),
-      initials: stem.length === 1, possessive: stem !== raw,
+      initials: stem.length === 1, possessive: stem !== raw, titled: false,
     };
     end = index + raw.length;
     const before = words.at(-1);
@@ -91,6 +117,7 @@ function wordsOf(text: string): Word[] {
     if (word.initials && before?.initials && /^\.?\s?$/.test(word.gap)) Object.assign(before, { key: before.key + word.key, possessive: word.possessive });
     else words.push(word);
   }
+  if (words.every((word) => word.capital || word.gap === '-' || SMALL.has(word.key))) for (const word of words) word.titled = true;
   return words;
 }
 
@@ -150,6 +177,28 @@ function hasFullName(words: readonly Word[], name: Name): boolean {
   });
 }
 
+/** Names in the news that hold someone else's last name and that no rule below can tell apart: a pollster, and a man on trial. */
+const NOT_THEM = /\bHarvard(?:[\s-]*CAPS)?\s*[/-]\s*Harris\b|\bVance Boelter\b/gi;
+
+/** Read apart, so a name can't start in the headline and end in the summary. */
+const wordsIn = ({ headline, snippet }: ArticleText): Word[] => [headline, snippet ?? ''].flatMap((text) =>
+  wordsOf(text.replace(NOT_THEM, 'Someone')).map((word, index) => (index === 0 ? { ...word, gap: '\n\n|' } : word)));
+
+/**
+ * Whether the text has the last name of someone whose own search found it. With nobody matched, that may still be
+ * them: "Kelly Memorabilia Mocks Republicans" must not count as an article about Republicans.
+ */
+export function hasUnclearName(article: ArticleText): boolean {
+  const words = wordsIn(article);
+  return article.queries.some((query) => {
+    const [, quoted] = /^"([^"]+)"/.exec(query) ?? [];
+    if (!quoted) return false;
+    const name = parseName(quoted);
+    return !name.suffix && !WORD_SURNAMES.has(name.last)
+      && words.some((_word, at) => matchesAt(words, at, name.words.slice(-name.lastCount)) && words[at + name.lastCount - 1].capital);
+  });
+}
+
 /** Whether a search is this person's own. queries-2028.ts puts the full name in double quotes. */
 export function isSearchFor(query: string, person: Pick<NewsPerson, 'name'>): boolean {
   return [...query.replace(/[“”]/g, '"').matchAll(/"([^"]+)"/g)].some(([, quoted]) => slugOf(quoted) === slugOf(person.name));
@@ -159,6 +208,7 @@ export function isSearchFor(query: string, person: Pick<NewsPerson, 'name'>): bo
 function hasLastName(words: readonly Word[], name: Name, lastNames: ReadonlySet<string>, isQuestion: boolean): boolean {
   const last = name.words.slice(-name.lastCount);
   const middle = name.words.slice(1, -name.lastCount);
+  const isStrict = FIRST_NAMES.has(name.last) || WORD_SURNAMES.has(name.last);
   const isName = (word: Word, gapAfter: string) => word.capital && !lastNames.has(word.key)
     && !(ORDINARY.has(word.key) && !(word.initials && gapAfter.startsWith('.')));
   const uses = words.flatMap((_word, at) => {
@@ -171,11 +221,12 @@ function hasLastName(words: readonly Word[], name: Name, lastNames: ReadonlySet<
     ? uses.filter(({ start }) => TITLES.has(words[start - 1]?.key) && /^\.?\s+$/.test(words[start].gap))
     : uses;
   return counted.length > 0 && counted.every(({ start, end }) => {
-    const [before, after] = [words[start - 1], words[end + 1]];
+    const [before, after, next] = [words[start - 1], words[end + 1], words[end + 2]];
     // "Will Example Run?" asks about Example. "Will Example Joins Race" is about someone called Will.
     const asks = before?.key === 'will' && isQuestion;
     return !(touches(before, words[start]) && isName(before, words[start].gap) && !asks)
-      && !(touches(words[end], after) && isName(after, ''));
+      && !(touches(words[end], after) && after.key !== 'will' && isName(after, '')
+        && (isStrict || !after.titled || SUFFIXES.has(after.key) || (PLACES.has(after.key) && next?.gap !== '-')));
   });
 }
 
@@ -193,9 +244,7 @@ function hasNickname(words: readonly Word[], key: string, name: Name): boolean {
 
 /** Everyone on the list whom the headline or summary names, by last name. */
 export function matchPeople(article: ArticleText, people: readonly NewsPerson[]): NewsPerson[] {
-  const texts = [article.headline, article.snippet ?? ''];
-  // Read apart, so a name can't start in the headline and end in the summary.
-  const words = texts.flatMap((text) => wordsOf(text).map((word, index) => (index === 0 ? { ...word, gap: '\n\n|' } : word)));
+  const words = wordsIn(article);
   const isQuestion = article.headline.includes('?');
   const names = people.map((person) => ({ person, name: parseName(person.name) }));
   const lastNames = new Set(names.map(({ name }) => name.last));

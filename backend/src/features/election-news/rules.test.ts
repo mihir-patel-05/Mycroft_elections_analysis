@@ -41,17 +41,31 @@ test('a last name alone counts only in that person\'s own search, as a name', ()
   assert.deepEqual(who('Van Hollen and Ocasio-Cortez hold a rally', people, ['Chris Van Hollen', 'Alexandria Ocasio-Cortez']), ['Alexandria Ocasio-Cortez', 'Chris Van Hollen']);
   assert.deepEqual(who('Hollen Speaks as Cortez Waits', people, ['Chris Van Hollen', 'Alexandria Ocasio-Cortez']), []);
   // Headlines in title case put a capital on every word.
-  for (const headline of ['Could Kelly Run in 2028?', 'Will Kelly Run?', 'Sen. Kelly Weighs a Bid', 'Arizona’s Kelly Leads', 'KELLY SLAMS TRUMP', 'Kelly’s Iowa Trip', 'Kelly-Sample Debate Set']) {
+  for (const headline of ['Kelly Unveils Plan', 'Kelly Touts Arizona Win', 'Kelly Podcast Fuels Talk', 'Donors Press Kelly', 'Poll Puts Kelly Ahead', 'Dem Kelly weighs a bid', 'Could Kelly Run in 2028?', 'Will Kelly Run?', 'Sen. Kelly Weighs a Bid', 'Arizona’s Kelly Leads', 'KELLY SLAMS TRUMP', 'Kelly’s Iowa Trip', 'Kelly-Sample Debate Set',
+    'Can Kelly Win in 2028?', 'Kelly Kicks Off 2028 Campaign', 'Kelly Rules Out 2028 Run', 'Kelly Files for President', 'Kelly Favored in Primary',
+    'Kelly Will Decide on 2028 After Midterms', 'Kelly Racks Up Endorsements for 2028']) {
     assert(who(headline, people, ['Mark Kelly']).includes('Mark Kelly'), headline);
   }
 });
 
+test('in title case a capital after a last name says nothing, unless the last name is also a first name', () => {
+  const people = [person('Jane Example'), person('Mark Kelly'), person('Todd Young', 'R')];
+  const own = people.map((entry) => entry.name);
+  for (const headline of ['Example Vaults Ahead', 'Example Skewers the Front-runner', 'Example Rakes In Cash, Harvard CAPS/Harris Poll Finds', 'Example High-Speed Rail Plan Stalls']) assert.deepEqual(who(headline, people, own), ['Jane Example'], headline);
+  for (const headline of ['Ann Example Vaults Ahead', 'Example Jr. Vaults Ahead', 'Example County Counts Votes', 'Example High Wins Again', 'Example Placeholder wins again',
+    'Kelly Placeholder Vaults Ahead', 'Sen. Young Placeholder Votes No']) assert.deepEqual(who(headline, people, own), [], headline);
+});
+
 test('someone else with the same last name is not matched', () => {
-  const people = [person('Mark Kelly'), person('Kamala Harris'), person('Todd Young', 'R')];
+  const people = [person('Mark Kelly'), person('Kamala Harris'), person('Todd Young', 'R'), person('JD Vance', 'R')];
   const own = people.map((entry) => entry.name);
   for (const headline of ['Megyn Kelly on the race', 'Kelly Ayotte Signs Budget', 'Kelly criticizes DNC, and Megyn Kelly replies', 'R. Kelly loses appeal', 'Will Kelly Joins Race',
-    'Harris County counts votes', 'New Harris Poll out', 'Young voters turn on both parties', 'Rep. Young Kim votes no']) assert.deepEqual(who(headline, people, own), [], headline);
+    'Harris County counts votes', 'New Harris Poll out', 'Young voters turn on both parties', 'Rep. Young Kim votes no',
+    'Kelly Evers wins', 'Harris Jones wins', 'Kelly Reed wins', 'Voters sour on prices: Harvard CAPS/Harris poll', 'Harvard-Harris Poll Finds Shift',
+    'Vance Boelter Pleads Guilty in Lawmaker Shootings']) assert.deepEqual(who(headline, people, own), [], headline);
   assert.deepEqual(who('Sen. Young votes no', people, own), ['Todd Young']);
+  // The pollster's name doesn't hide the person's.
+  for (const headline of ['Harris leads the field, Harvard CAPS/Harris Poll finds', 'Harris/Walz ticket could return']) assert.deepEqual(who(headline, people, own), ['Kamala Harris'], headline);
   assert.deepEqual(who('Example leads', [person('Jane Example'), person('Tom Example', 'R')], ['Jane Example', 'Tom Example']), [], 'two on the list share it');
 });
 
@@ -69,6 +83,23 @@ test('parties: from the people, else from the one party named, by one rule for b
 });
 
 const FIELD = [person('Jane Example', 'D'), person('John Sample', 'R')];
+
+test('a last name too unclear to match still keeps the article out of the other party\'s list', () => {
+  const field = [person('Jane Kelly'), person('John Murphy', 'R')];
+  const parties = (headline: string, found = ['Jane Kelly', 'John Murphy']) => labelArticle({ headline, snippet: null, queries: found.map(search) }, field).parties;
+  assert.deepEqual([parties('Kelly Memorabilia Mocks Republicans'), parties('Murphy Memorabilia Mocks Democrats')], [[], []]);
+  assert.deepEqual(parties('Kelly Memorabilia Mocks Republicans', ['John Murphy']), ['R'], 'only when their own search found it');
+  assert.deepEqual(parties('Republicans wear kelly green'), ['R'], 'a name has a capital');
+  assert.deepEqual(parties('Young Republicans Meet', ['Todd Young']), ['R'], 'a last name that is also a word proves nothing');
+});
+
+test('two launches in stock title case are about two people, each in their own party', () => {
+  for (const rest of ['Kicks Off 2028 Presidential Campaign', 'Rules Out 2028 Run', 'Files for 2028 Presidential Run', 'Kicks Off 2028 Campaign, Rivals Pounce', 'Vaults Ahead in 2028']) {
+    const [one, other] = ['Example', 'Sample'].map((last) => labelArticle({ headline: `${last} ${rest}`, snippet: null, queries: FIELD.map(({ name }) => search(name)) }, FIELD));
+    assert.deepEqual([one, other].map(({ relation, people, parties }) => [relation, people.map(({ name }) => name), parties]), [['ABOUT', ['Jane Example'], ['D']], ['ABOUT', ['John Sample'], ['R']]], rest);
+  }
+});
+
 const relation = (headline: string, snippet: string | null = null) => labelArticle({ headline, snippet, queries: [] }, FIELD).relation;
 
 test('about the race: the year, or running for president in so many words', () => {
@@ -78,7 +109,18 @@ test('about the race: the year, or running for president in so many words', () =
     'Jane Example says she is not running for president', 'Former presidential candidate Jane Example weighs another presidential run', 'Jane Example will launch a presidential campaign in 2027',
     'Former Gov. John Sample presidential bid takes shape', 'After 2028 bid rumors, John Sample speaks', 'China hawk John Sample launches presidential bid',
     'Jane Example could skip a 2028 Senate race for a presidential run', 'Trump Says Republican Will Win Presidential Election',
+    'The 2028 election season has begun', '2028 primary season kicks off in Iowa', 'Jane Example, a 2028 contender, signs budget',
+    'New poll puts Jane Example ahead in 2028', 'Donors press Jane Example before 2028 decision', 'Aides hint John Sample is ahead in 2028', 'Rally draws John Sample before 2028 decision',
+    'John Sample leads Republicans in 2028', 'Jane Example would be strongest Democrat in 2028, survey says', 'Jane Example Unveils Plan to Beat Republicans in 2028', 'Governor endorses Jane Example for president',
+    'Most Democrats want a new face in 2028', 'RNC panel weighs which states go first in 2028', 'Nevada wants to be first in 2028', 'Who should Democrats pick in 2028?',
+    "Trump's Iran war could reshape the 2028 race", 'How Ukraine could shape the 2028 presidential race', 'Israel divides 2028 Democrats', 'China tariffs split 2028 hopefuls',
+    '2028 hopefuls campaign for governor candidates', '2028 Republican hopefuls campaign for Senate candidates', '2028 Democrats stump for House candidates',
+    'Jane Example could face 2028 primary challenge', 'Republican to challenge Jane Example in 2028', 'Former Senate candidate weighs 2028 bid', 'Mark Placeholder eyes 2028',
     'A radio host teases a presidential run', 'Unlisted governor eyes 2028', 'Why Democrats want a fighter in ’28', 'Republicans choose a city for their 2028 convention', 'Trump floats a third term in 2028',
+    'Jane Example enters race for president', 'Businesswoman Ann Placeholder enters race for president', 'John Sample drops out of race for the White House', 'Jane Example files for president',
+    'Sen. Placeholder eyes White House', 'John Sample eyes the presidency after midterms', 'Teachers union endorses Jane Example for president', 'Police union backs John Sample for president',
+    'Nurses union launches 2028 presidential endorsement process', 'Democrats fear a crowded field in 2028', 'Republicans fear a crowded field in 2028', 'DNC votes to shake up early state calendar',
+    'New Hampshire primary will stay first, secretary of state says', 'Jane Example launches 2028 campaign to unseat Vice President Placeholder',
   ]) assert.equal(relation(headline), 'ABOUT', headline);
   assert.equal(relation('2028 hopefuls speak at a university in China'), 'ABOUT');
   assert.equal(relation('A crowded weekend', 'Sen. Jane Example would not rule out a run in 2028.'), 'ABOUT');
@@ -90,14 +132,24 @@ test('not about the race: another event, office, year, country or post', () => {
     'U.S. to phase out rule by 2028', 'School names class of 2028', 'White House sets $2,028 credit', 'How the 2024 presidential primary changed Democrats', 'Trump’s presidential campaign finances, revisited',
     'Republicans who ran for president in 2016', 'Trump congratulates winner of Poland’s presidential election', 'Presidential election in Brazil heads to runoff', 'Taiwan 2028 presidential election: who is running',
     'Presidential candidate Duterte leads poll', 'The president’s campaign against drug boats', 'She is running for president of the teachers union, U.S. officials say', 'Senate confirms presidential nominee for Fed chair, Republicans say',
+    'Senator Ann Placeholder faces 2028 primary challenge', 'Bob Placeholder draws 2028 primary challenger', 'Georgia Republican to challenge Sen. Placeholder in 2028',
+    "North Carolina governor's race 2028: Placeholder draws challenger", 'Senate race in Arizona 2028: a crowded field', '2028 candidates for governor in North Carolina', '2028 Democratic candidates for Senate',
+    'Sara Duterte announces 2028 presidential bid', 'Trump praises Duterte ally in 2028 presidential race', 'Republicans lead push to end tax credit in 2028', 'Democrats lead push to end tax credit in 2028',
+    'Democratic tax breaks expire in 2028', 'White House says ships will be built in 2028', 'Carmaker eyes 2028 launch', 'Budget plan for 2028 wins votes',
     'New Hampshire primary for Senate draws a crowd', 'Presidential candidate hurt in crash', 'Moon landing delayed to 2028, White House says', 'Republican tax breaks expire in 2028', 'University presidential candidate withdraws, U.S. officials say',
+    'Mayor Placeholder launches 2028 campaign to unseat Sen. Whitlock', 'Democrat launches 2028 bid to unseat Rep. Placeholder', 'Republican launches 2028 bid to unseat Rep. Placeholder', 'Placeholder to run against Sen. Whitlock in 2028',
+    'Placeholder draws 2028 Republican opponent', 'Placeholder draws 2028 Democratic opponent', 'Democrat announces 2028 run for secretary of state', 'Republican announces 2028 run for county clerk',
+    'Democrats see 2028 pickup chance in Wisconsin Senate seat', 'Republicans see 2028 pickup chance in Wisconsin Senate seat', 'Voters to decide on 2028 ballot measure to repeal gas tax',
+    'White House eyes tariffs after court loss', 'Startup eyes White House contract', 'Union presidential election set for spring, U.S. officials say', 'Poland’s right backs Placeholder for president',
   ]) assert.equal(relation(headline), 'NOT_RELATED', headline);
 });
 
 test('may be related: names someone on the list in political news, without the race', () => {
   assert.equal(relation('Jane Example vetoes bill passed by lawmakers'), 'MAYBE');
   assert.equal(relation('Jane Example says a tax credit for voters ends by 2028'), 'MAYBE');
-  assert.equal(relation('Jane Example, the 2024 Democratic presidential nominee, writes a book'), 'MAYBE');
+  for (const party of ['Democratic', 'Dem', 'GOP']) assert.equal(relation(`Jane Example, the 2024 ${party} presidential nominee, writes a book`), 'MAYBE', party);
+  assert.equal(relation('Jane Example signs housing bill', 'The governor, whose term ends in January 2028, backed the change.'), 'MAYBE');
+  for (const headline of ["Jane Example won't seek third term as governor in 2028", 'John Sample appoints Placeholder to Senate; special election set for 2028', 'Jane Example opposes 2028 ballot measure, voters say']) assert.equal(relation(headline), 'MAYBE', headline);
   assert.equal(relation('Jane Example bakes a pie'), 'NOT_RELATED');
   assert.equal(relation('Lawmakers pass a bill'), 'NOT_RELATED');
 });
@@ -109,9 +161,11 @@ test('a story about running files under campaigns, unless its headline is about 
 });
 
 test('swapping the parties swaps the labels and changes nothing else', () => {
-  const swap = (text: string) => text.replace(/Democrat(ic)?|Republican/g, (word) => (word === 'Republican' ? 'Democratic' : 'Republican')).replace(/DNC|RNC/g, (word) => (word === 'DNC' ? 'RNC' : 'DNC')).replace(/Jane Example|John Sample/g, (name) => (name === 'Jane Example' ? 'John Sample' : 'Jane Example'));
-  for (const headline of ['Jane Example eyes 2028', 'Democratic voters want a new nominee in 2028', 'DNC plans its 2028 debate calendar', 'Former Democratic presidential candidate retires', 'Jane Example meets Democratic lawmakers', 'Democratic institutions and 2028']) {
-    const [one, other] = [headline, swap(headline)].map((text) => labelArticle({ headline: text, snippet: null, queries: [] }, FIELD));
+  const swap = (text: string) => text.replace(/Democrat(ic)?|Republican/g, (word) => (word === 'Republican' ? 'Democratic' : 'Republican')).replace(/\bDem\b|GOP/g, (word) => (word === 'GOP' ? 'Dem' : 'GOP')).replace(/DNC|RNC/g, (word) => (word === 'DNC' ? 'RNC' : 'DNC')).replace(/Jane|John/g, (name) => (name === 'Jane' ? 'John' : 'Jane')).replace(/Example|Sample/g, (name) => (name === 'Example' ? 'Sample' : 'Example'));
+  for (const headline of ['Jane Example eyes 2028', 'Democratic voters want a new nominee in 2028', 'DNC plans its 2028 debate calendar', 'Former Democratic presidential candidate retires', 'Jane Example meets Democratic lawmakers', 'Democratic institutions and 2028',
+    'Former Dem presidential candidate charged with fraud', 'Former Democrat presidential candidate retires', 'Who will be the next Dem nominee?', 'Jane Example could win the Dem nomination', 'Jane Example is the favorite for the Dem nomination',
+    'Iowa Dem caucus date set', 'New Hampshire Dem primary moves', 'Dem Example weighs 2028 bid']) {
+    const [one, other] = [headline, swap(headline)].map((text) => labelArticle({ headline: text, snippet: null, queries: FIELD.map(({ name }) => search(name)) }, FIELD));
     assert.deepEqual([other.relation, other.topic, other.parties], [one.relation, one.topic, one.parties.map((party) => (party === 'D' ? 'R' : 'D'))], headline);
   }
 });
