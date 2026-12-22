@@ -35,7 +35,7 @@ async function dryRun(): Promise<void> {
   console.log(`  Answers storage: ${storeType}`);
   console.log(`  Labels: code${env.NEWS_2028_AI_ENABLED ? `, then ${env.ANTHROPIC_API_KEY ? env.NEWS_2028_AI_MODEL : 'no AI, because ANTHROPIC_API_KEY is not set'}` : ''}`);
   const problem = electionNewsProblem();
-  if (problem) console.log(`  ⚠️  A real run would fail: ${problem}`);
+  if (problem) console.log('  ⚠️  A real run would fail due to invalid or missing configuration (details redacted from logs)');
   if (!env.NEWS_2028_ENABLED) console.log('  ⚠️  A real run would do nothing: NEWS_2028_ENABLED is off');
 }
 
