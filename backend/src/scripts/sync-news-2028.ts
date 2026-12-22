@@ -22,7 +22,7 @@ async function dryRun(): Promise<void> {
   const { searches, days, spend, plan, perSearch, pollsUnreadable, peopleFromLastRun } = await planElectionNews(prisma, source.id, settings, new Date());
   const { dailyUsd, totalUsd } = settings.budget;
   console.log('📰 2028 news dry run (no Apify or AI call)');
-  console.log(`  Actor: ${env.APIFY_NEWS_ACTOR_ID || '(not set)'}, $${settings.pricePer1000Usd.toFixed(2)} per 1,000 articles`);
+  console.log(`  Actor: ${env.APIFY_NEWS_ACTOR_ID ? '(configured)' : '(not set)'}, $${settings.pricePer1000Usd.toFixed(2)} per 1,000 articles`);
   console.log(`  ${searches.length} searches over the past ${days === 1 ? 'day' : `${days} days`}:`);
   for (const { query, party } of searches) console.log(`    ${party ?? '-'}  ${query}`);
   if (pollsUnreadable) console.log(`  ⚠️  Polls could not be read${peopleFromLastRun ? ', so the people of the last good run are included' : ''}`);
