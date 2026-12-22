@@ -16,6 +16,15 @@
 .wh .ym-brushes .btn[aria-pressed="true"] .small { color: var(--mark-ink); }
 .wh .ym-nominees { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .wh .ym-nominees .sel { width: 100%; }
+
+/* A party's list of candidates, as this map has it. */
+.wh .ym-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: end; }
+.wh .ym-add input { width: 100%; }
+.wh .ym-add input[aria-invalid="true"] { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.wh .ym-people { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; }
+.wh .ym-people li { display: flex; gap: 10px; justify-content: space-between; align-items: center; padding: 5px 0; border-top: 1px solid var(--hair); }
+.wh .ym-people li:first-child { border-top: 0; }
+.wh .ym-people .small { display: block; }
 .wh .ym-start { align-items: flex-start; }
 
 .wh .ym-sw { display: inline-block; flex: none; width: 16px; height: 13px; background: var(--fill); box-shadow: inset 0 0 0 1px var(--ink-3); }
@@ -60,6 +69,7 @@
   /* The brushes stay in reach while the states go by. */
   .wh .ym-tools { position: sticky; top: 0; z-index: 5; }
   .wh .ym-brushes.many { max-height: 156px; }
+  .wh .ym-add input, .wh .ym-add .btn, .wh .ym-people .btn { min-height: 40px; }
   .wh .ym-grid { grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); }
   .wh .ym-cell { min-height: 46px; }
   .wh .ym-modes { display: grid; grid-template-columns: 1fr 1fr; }

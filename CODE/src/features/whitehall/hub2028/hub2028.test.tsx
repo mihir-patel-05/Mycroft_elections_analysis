@@ -104,7 +104,7 @@ describe("the primaries screen", () => {
     expect(text).toContain("Data from VoteHub");
     expect(text).toContain("We do not average them.");
     expect(text).toContain("Not set yet");
-    expect(html).toContain('href="/2028/map"');
+    for (const path of ["/2028/map", "/2028/map?mode=dem", "/2028/map?mode=rep"]) expect(html).toContain(`href="${path}"`);
     expect(text).not.toMatch(/\b(leads|leading|ahead|favou?rite|likely to win)\b/i);
   });
   it("opens on the place in the link, and on national for one nobody has polled", async () => {
