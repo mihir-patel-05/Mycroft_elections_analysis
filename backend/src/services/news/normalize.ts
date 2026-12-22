@@ -60,7 +60,7 @@ export function itemQuery(item: Record<string, unknown>): string | null {
   const metadata = item.metadata && typeof item.metadata === 'object' ? item.metadata as Record<string, unknown> : {};
   const found = [...QUERY_FIELDS.map((field) => item[field]), metadata.keyword]
     .find((value): value is string => typeof value === 'string' && value.trim() !== '');
-  return found ?? null;
+  return found === undefined ? null : storable(found);
 }
 
 /** Lowercase host without `www.`, no tracking parameters, fragment, or AMP suffix. */
@@ -99,9 +99,12 @@ export function isGoogleNewsLink(url: string): boolean {
   }
 }
 
+/** Without NUL characters and halves of cut emoji. The database refuses both, and one of them would fail a whole run. */
+const storable = (value: string) => value.replace(/\0|\p{Surrogate}/gu, '');
+
 function text(value: unknown): string | null {
   if (typeof value !== 'string') return null;
-  const clean = value.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"')
+  const clean = storable(value).replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'").replace(/\s+/g, ' ').trim();
   return clean || null;
 }
@@ -248,7 +251,7 @@ export function normalizeItems(items: unknown[], options: NormalizeOptions = {})
     const headline = cleanHeadline(rawHeadline, outlet);
     const snippetText = text(first(item, SNIPPET_FIELDS));
     // Some actors repeat the headline as the description; that adds nothing.
-    const snippet = snippetText && headlineKey(snippetText) !== headlineKey(headline) ? snippetText.slice(0, SNIPPET_MAX) : null;
+    const snippet = snippetText && headlineKey(snippetText) !== headlineKey(headline) ? [...snippetText].slice(0, SNIPPET_MAX).join('') : null;
     const query = itemQuery(item);
 
     // The same story at the same link, or at another link on the same outlet.
