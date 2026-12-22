@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useNow } from "@/features/war-room/useNow";
 import { news2028Enabled } from "@/lib/featureFlags";
@@ -20,16 +21,25 @@ function Newest({ data, party, now }: { data: News2028Data; party: "D" | "R"; no
   );
 }
 
-/** Each party's newest stories, on the hub. Not there at all when the news is off or its source isn't connected yet. */
+/** Each party's newest stories, on the hub. */
 export function HubNewsPane() {
   const news = useNews2028();
+  const [again, setAgain] = useState(false);
+  return <HubNews news={news} again={again} retry={() => { setAgain(true); void news.refetch(); }} />;
+}
+
+/**
+ * Not there at all when the news is off or its source isn't connected yet, or before an answer says which. It stays
+ * when the reader asks `again`, so the button they pressed doesn't take the pane with it.
+ */
+export function HubNews({ news, again, retry }: { news: ReturnType<typeof useNews2028>; again: boolean; retry: () => void }) {
   const now = useNow(60_000);
-  if (!news2028Enabled || isPendingConnection(news)) return null;
+  if (!news2028Enabled || (news.isPending && !again) || isPendingConnection(news)) return null;
   const data = news.data?.data;
   const late = data ? lateWords(data.collection) : null;
   return (
     <Pane id="news" title="Newest articles" actions={<Link to={PATHS.news2028}>Open the news</Link>}>
-      {!data ? <ReadState loading={news.isPending} error={news.error} what="news" retry={() => void news.refetch()} />
+      {!data ? <ReadState loading={news.isPending} error={news.error} what="news" retry={retry} />
         : isEmpty(data) ? <NoData>{data.collection.state === "never" ? NOT_COLLECTED : `${nothingFound(data.filters, null)}${late ? ` ${late}` : ""}`}</NoData>
           : (
             <>

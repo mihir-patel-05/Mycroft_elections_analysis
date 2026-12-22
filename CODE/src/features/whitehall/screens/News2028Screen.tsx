@@ -2,7 +2,7 @@ import { useSearchParams } from "react-router-dom";
 import { useNow } from "@/features/war-room/useNow";
 import { useField } from "../api/client";
 import { HowMade } from "../hub2028/news/HowMade";
-import { DEFAULT_FILTERS, filtersFrom, isEmpty, isPendingConnection, lateWords, NOT_COLLECTED, nothingFound, useNews2028, withFilters, type NewsFilters } from "../hub2028/news/news";
+import { DEFAULT_FILTERS, filtersFrom, isEmpty, isPendingConnection, lateWords, NOT_COLLECTED, nothingFound, totalWords, useNews2028, withFilters, type NewsFilters } from "../hub2028/news/news";
 import { NewsFilterRow } from "../hub2028/news/NewsFilterRow";
 import { NewsSectionPane } from "../hub2028/news/NewsSectionPane";
 import { NoData, Pane, ReadState, ScreenHead } from "../ui/parts";
@@ -25,12 +25,15 @@ export default function News2028Screen() {
   const late = data ? lateWords(data.collection) : null;
   // The words follow the list on screen, which is the last filter's while a new one loads.
   const empty = (inSection: boolean) => (data ? nothingFound(data.filters, nameOf(data.filters.person), inSection) : "");
+  const nothing = data?.collection.state === "never" ? NOT_COLLECTED : empty(false);
+  // Said aloud after a filter change. When nothing was found the page already shows the words, so here they are only heard.
+  const status = news.isPlaceholderData ? "Updating…" : !data ? "" : isEmpty(data) ? <span className="wh-sr">{nothing}</span> : totalWords(data);
   const narrowed = filters.person !== null || filters.topic !== null || filters.aboutOnly || filters.days < DEFAULT_FILTERS.days;
   return (
     <>
       {head}
       {/* Not before the first answer, which may say there is nothing to filter yet. */}
-      {news.isPending ? null : <NewsFilterRow filters={filters} people={data?.people ?? []} personName={nameOf(filters.person)} busy={news.isPlaceholderData} change={change} />}
+      {news.isPending ? null : <NewsFilterRow filters={filters} people={data?.people ?? []} personName={nameOf(filters.person)} status={status} change={change} />}
       {!answer || !data ? <Pane title="Articles"><ReadState loading={news.isPending} error={news.error} what="news" retry={() => void news.refetch()} /></Pane> : (
         <div className="h28-news" aria-busy={news.isPlaceholderData}>
           {answer.meta.isMockData ? <p className="nodata h28-gap"><b>Test data.</b> These articles are made up.</p> : null}
@@ -40,7 +43,7 @@ export default function News2028Screen() {
           {isEmpty(data) ? (
             <Pane title="Articles">
               <NoData>
-                {data.collection.state === "never" ? NOT_COLLECTED : empty(false)}
+                {nothing}
                 {data.collection.state !== "never" && narrowed ? <> <button type="button" className="lnk" onClick={() => change(DEFAULT_FILTERS)}>Clear filters</button></> : null}
               </NoData>
             </Pane>
@@ -54,7 +57,7 @@ export default function News2028Screen() {
               <NewsSectionPane section={data.overall} party={null} empty={empty(true)} now={now} />
             </div>
           )}
-          <HowMade collection={data.collection} sources={answer.meta.sources} />
+          <HowMade collection={data.collection} days={data.filters.days} sources={answer.meta.sources} />
         </div>
       )}
     </>

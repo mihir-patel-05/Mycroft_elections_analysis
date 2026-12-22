@@ -45,6 +45,8 @@ export interface News2028Data {
     nameSearches: { D: number; R: number; O: number } | null;
     perSearch: number | null;
     labelledBy: "code" | "ai" | null;
+    /** Articles in the chosen days that aren't about the race or political news about someone on the list, or that staff hid. No other filter changes it. */
+    leftOut: number;
   };
 }
 
@@ -109,6 +111,8 @@ export function withFilters(params: URLSearchParams, filters: NewsFilters): URLS
 
 /* --------------------------------------------- words --------------------------------------------- */
 
+/** The third section's name. "How this list is made" uses it too. */
+export const OVERALL_NAME = "Other parties and the race overall";
 export const NOT_COLLECTED = "News hasn't been collected yet.";
 export const pastDays = (days: number) => (days === 1 ? "past 24 hours" : `past ${days} days`);
 
@@ -123,8 +127,8 @@ export function nothingFound(filters: News2028Data["filters"], personName: strin
   ].filter(Boolean).join(" ");
 }
 
-export const storyCount = ({ total, stories }: NewsSection) =>
-  (total > stories.length ? `The newest ${stories.length} of ${total} stories` : `${total} ${total === 1 ? "story" : "stories"}`);
+const storiesIn = (total: number) => `${total} ${total === 1 ? "story" : "stories"}`;
+export const storyCount = ({ total, stories }: NewsSection) => (total > stories.length ? `The newest ${stories.length} of ${total} stories` : storiesIn(total));
 
 /** Why newer articles may be missing, or null when the list is current. */
 export function lateWords({ state, lastCheckedAt }: News2028Data["collection"]): string | null {
@@ -136,4 +140,6 @@ const DAY_MS = 86_400_000;
 /** "3 hr ago", then the date once a day has passed. */
 export const publishedWords = (publishedAt: string, now: number) => (now - Date.parse(publishedAt) < DAY_MS ? timeAgo(publishedAt, now) : dateEt(publishedAt));
 
-export const isEmpty = (data: News2028Data) => data.democratic.total + data.republican.total + data.overall.total === 0;
+const totalOf = (data: News2028Data) => data.democratic.total + data.republican.total + data.overall.total;
+export const isEmpty = (data: News2028Data) => totalOf(data) === 0;
+export const totalWords = (data: News2028Data) => storiesIn(totalOf(data));

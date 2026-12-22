@@ -29,6 +29,9 @@
 .wh .h28-story .h28-labels { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin-top: 4px; }
 .wh .h28-also { margin-top: 4px; font-size: 11.5px; color: var(--ink-3); }
 .wh .h28-also summary { cursor: pointer; width: fit-content; }
+/* At least 24 px each, as they sit one under the other. */
+.wh .h28-also summary, .wh .h28-also a { padding: 4px 0; }
+.wh .h28-also a { display: inline-block; }
 .wh .h28-also ul { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 14px; }
 .wh .h28-how { list-style: disc; margin: 0; padding-left: 18px; }
 .wh .h28-how li { margin-bottom: 4px; }

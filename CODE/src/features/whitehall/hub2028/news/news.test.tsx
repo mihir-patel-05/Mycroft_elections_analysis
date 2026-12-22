@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -10,7 +11,8 @@ import News2028Screen from "../../screens/News2028Screen";
 import PrimariesScreen from "../../screens/PrimariesScreen";
 import { StatusBar2028 } from "../../shell/StatusBar";
 import { newsFeed } from "../feeds";
-import { filtersFrom, withFilters, type News2028Data, type NewsPerson, type NewsStory } from "./news";
+import { HubNews } from "./HubNewsPane";
+import { filtersFrom, useNews2028, withFilters, type News2028Data, type NewsPerson, type NewsStory } from "./news";
 import { NewsSectionPane } from "./NewsSectionPane";
 
 const flags = vi.hoisted(() => ({ news: true }));
@@ -29,7 +31,7 @@ const section = (...stories: NewsStory[]) => ({ total: stories.length, stories }
 const news = (more: Partial<News2028Data> = {}): News2028Data => ({
   cycle: 2028, filters: { days: 7, person: null, topic: null, aboutOnly: false }, people: [jane, john],
   democratic: section(), republican: section(), overall: section(),
-  collection: { state: "current", lastCheckedAt: "2027-03-01T11:15:00Z", nameSearches: { D: 2, R: 3, O: 0 }, perSearch: 12, labelledBy: "code" }, ...more,
+  collection: { state: "current", lastCheckedAt: "2027-03-01T11:15:00Z", nameSearches: { D: 2, R: 3, O: 0 }, perSearch: 12, labelledBy: "code", leftOut: 0 }, ...more,
 });
 const collection = (more: Partial<News2028Data["collection"]>) => ({ ...news().collection, ...more });
 const ALL = { days: "7", person: null, topic: null, about: null };
@@ -70,6 +72,18 @@ describe("the News tab", () => {
     expect(html).not.toContain("javascript:");
     expect(text.match(/Opinion/g)).toHaveLength(1);
   });
+  it("gives the outlets that also ran it targets of 24 px on a wide screen", () => {
+    const [wide] = readFileSync(new URL("../hub2028.css", import.meta.url), "utf8").split("@container");
+    // Padding above and below a 16 px line. A link needs inline-block for its padding to count.
+    expect(wide).toContain(".wh .h28-also summary, .wh .h28-also a { padding: 4px 0; }");
+    expect(wide).toContain(".wh .h28-also a { display: inline-block; }");
+  });
+  it("puts another party's news under a name that is true of it", async () => {
+    const { text } = await show(<News2028Screen />, news({ overall: section(story("o", { people: [{ key: "ira-instance", name: "Ira Instance", party: "O" }] })) }));
+    expect(text).toMatch(/Other parties and the race overall 1 story Headline o /);
+    expect(text).toContain('An article about another party, or about more than one party, goes under "Other parties and the race overall".');
+    expect(text).not.toContain("Both parties");
+  });
   it("never links a headline to an address that isn't a web page", async () => {
     const { html, text } = await show(<News2028Screen />, news({ overall: section(story("c", { url: "javascript:alert(1)" })) }));
     expect(text).toContain("Headline c");
@@ -95,7 +109,20 @@ describe("the News tab", () => {
     expect(text).toContain("Last checked Mar 1, 2027, 6:15 AM ET");
     expect(text).toContain("The last search was cut short.");
     expect(text).not.toContain("AI model");
+    expect(text).toContain("Articles that don't seem to be about the race, or political news about someone on the list, are left out.");
+    expect(text).toContain("Our staff can also hide an article or correct its label. Articles from the past 7 days left out or hidden: 0.");
+    const month = await show(<News2028Screen />, news({ filters: { ...news().filters, days: 30 }, collection: collection({ leftOut: 1204 }) }), { path: "/2028/news?days=30", params: { days: "30" } });
+    expect(month.text).toContain("Articles from the past 30 days left out or hidden: 1,204.");
     expect((await show(<News2028Screen />, news({ collection: collection({ labelledBy: "ai" }) }))).text).toContain("An AI model sorts the articles");
+  });
+  it("says what a filter found where a screen reader hears it", async () => {
+    const said = async (answer: News2028Data | Error) => (await show(<News2028Screen />, answer)).html.match(/role="status">(.*?)<\/div>/)![1].replace(/<[^>]+>/g, "");
+    expect(await said(news({ democratic: { total: 240, stories: [story("a")] }, overall: section(story("c")) }))).toBe("241 stories");
+    expect(await said(news({ republican: section(story("b")) }))).toBe("1 story");
+    expect(await said(news())).toBe("No articles found in the past 7 days.");
+    expect(await said(news({ collection: collection({ state: "never", lastCheckedAt: null }) }))).toBe("News hasn't been collected yet.".replace("'", "&#x27;"));
+    // The failure is an alert of its own.
+    expect(await said(new Error("500"))).toBe("");
   });
   it("keeps someone from the address chosen when no article names them", async () => {
     const at = (person: string) => show(<News2028Screen />, news({ filters: { days: 7, person, topic: null, aboutOnly: false } }), { path: `/2028/news?person=${person}`, params: { person } });
@@ -147,6 +174,15 @@ describe("the hub, the primaries and the status line", () => {
     expect(text.match(/Headline \w+/g)).toEqual(["Headline d1", "Headline d2", "Headline d3", "Headline r1", "Headline r2", "Headline r3"]);
     expect(html).toContain('href="/2028/news"');
     expect((await show(<Hub2028Screen />, new Error("500"))).text).toContain("Could not load news.");
+  });
+  it("doesn't mention news on the hub before an answer says its source is connected", async () => {
+    expect((await show(<Hub2028Screen />)).text).not.toMatch(/Newest articles|Open the news|Loading news/);
+  });
+  it("keeps the hub's pane up while the reader's \"Try again\" loads, unless the source turns out not to be connected", async () => {
+    const Again = () => <HubNews news={useNews2028()} again retry={() => {}} />;
+    expect((await show(<Again />)).text).toMatch(/Newest articles.*Loading news…/);
+    expect((await show(<Again />, new Error("500"))).text).toContain("Could not load news. Try again");
+    expect((await show(<Again />, new NotThere("/news/2028"))).html).toBe("");
   });
   it("links each person on Primaries to their news, by name", async () => {
     const { html } = await show(<PrimariesScreen />, news());

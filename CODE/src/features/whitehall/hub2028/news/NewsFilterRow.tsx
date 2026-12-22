@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { Party } from "../../api/types";
 import { PARTY_NAMES } from "../../format";
 import { DAY_CHOICES, pastDays, TOPIC_NAMES, type NewsDays, type NewsFilters, type NewsPerson, type NewsTopic } from "./news";
@@ -5,8 +6,8 @@ import { DAY_CHOICES, pastDays, TOPIC_NAMES, type NewsDays, type NewsFilters, ty
 const PARTIES: Party[] = ["D", "R", "O"];
 const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
 
-export function NewsFilterRow({ filters, people, personName, busy, change }: {
-  filters: NewsFilters; people: NewsPerson[]; personName: string | null; busy: boolean; change: (next: Partial<NewsFilters>) => void;
+export function NewsFilterRow({ filters, people, personName, status, change }: {
+  filters: NewsFilters; people: NewsPerson[]; personName: string | null; status: ReactNode; change: (next: Partial<NewsFilters>) => void;
 }) {
   // A link can name someone the list doesn't have. They still show as chosen, so the reader can choose again.
   const unlisted = filters.person !== null && !people.some((person) => person.key === filters.person);
@@ -28,7 +29,7 @@ export function NewsFilterRow({ filters, people, personName, busy, change }: {
         {Object.entries(TOPIC_NAMES).map(([topic, name]) => <option key={topic} value={topic}>{name}</option>)}
       </select>
       <label className="h28-check"><input type="checkbox" checked={filters.aboutOnly} onChange={(event) => change({ aboutOnly: event.target.checked })} />Only articles about 2028</label>
-      <span className="small" role="status">{busy ? "Updating…" : ""}</span>
+      <span className="small" role="status">{status}</span>
     </div>
   );
 }
