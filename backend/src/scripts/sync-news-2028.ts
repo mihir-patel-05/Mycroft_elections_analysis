@@ -28,7 +28,7 @@ async function dryRun(): Promise<void> {
   if (pollsUnreadable) console.log(`  ⚠️  Polls could not be read${peopleFromLastRun ? ', so the people of the last good run are included' : ''}`);
   console.log(`  Spend: $${spend.last24hUsd.toFixed(2)} of $${dailyUsd.toFixed(2)} in the last 24 hours, $${spend.totalUsd.toFixed(2)} of $${totalUsd.toFixed(2)} in the last 30 days`);
   console.log(plan.ok
-    ? `  Would ask for up to ${perSearch} results per search (setting: ${settings.resultsPerQuery}), estimated $${plan.estimateUsd.toFixed(2)}, capped at $${plan.maxChargeUsd.toFixed(2)}`
+    ? `  Would ask for up to ${perSearch} results per search, estimated $${plan.estimateUsd.toFixed(2)}, capped at $${plan.maxChargeUsd.toFixed(2)}`
     : `  Would skip: ${plan.reason}`);
   console.log(`  Answers are kept in: ${electionNewsStore().describe}`);
   console.log(`  Labels: code${env.NEWS_2028_AI_ENABLED ? `, then ${env.ANTHROPIC_API_KEY ? env.NEWS_2028_AI_MODEL : 'no AI, because ANTHROPIC_API_KEY is not set'}` : ''}`);
