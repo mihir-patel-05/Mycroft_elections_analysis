@@ -3,6 +3,7 @@ import { ComingSoon } from "../forecast/ComingSoon";
 import { Ballot } from "../hub2028/Ballot";
 import { CalendarPane } from "../hub2028/CalendarPane";
 import { FieldSummary } from "../hub2028/FieldSummary";
+import { HubNewsPane } from "../hub2028/news/HubNewsPane";
 import { SenateSeats } from "../hub2028/SenateSeats";
 import { PATHS } from "../paths";
 import { SENATE_SEATS_2028 } from "../seats2028";
@@ -19,6 +20,7 @@ export default function Hub2028Screen() {
       <div className="split">
         <div className="main">
           <FieldSummary />
+          <HubNewsPane />
           <Pane title="Forecast"><ComingSoon /></Pane>
           <SenateSeats seats={SENATE_SEATS_2028} />
         </div>

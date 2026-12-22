@@ -22,6 +22,7 @@ export const PATHS = {
   hub2028: "/2028",
   yourMap: "/2028/map",
   primaries: "/2028/primaries",
+  news2028: "/2028/news",
   forecast: "/2028/forecast",
   scenarios: "/2028/scenarios",
   pathsTo270: "/2028/paths",
@@ -39,6 +40,8 @@ const query = (params: Record<string, string | number | null | undefined>) => {
 
 export const racePath = (code: RaceCode) => `${PATHS.races}/${code}`;
 export const placePath = (id: PlaceId) => `${PATHS.places}/${id}`;
+/** The 2028 news, for one person on the presidential field's list. */
+export const personNewsPath = (person: string) => `${PATHS.news2028}${query({ person })}`;
 /** `at` is epoch seconds: a link to one moment of the night, and optionally to one race at that moment. */
 export const replayPath = (at?: number | null, race?: RaceCode | null) => `${PATHS.replay}${query({ at, race })}`;
 export const comparePath = (params: { from?: ElectionId; to?: ElectionId; geo?: Geography; state?: string | null; place?: PlaceId | null } = {}) =>

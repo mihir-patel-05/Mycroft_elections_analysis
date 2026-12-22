@@ -34,14 +34,17 @@ costs and risks are in `docs/plans/news_feature_planning.md`.
   first, with filters for days, person, topic and "about 2028". Articles on one event within 48 hours are one story.
 - **R9** The page shows headline, outlet, time, label, topic and people. No article text, summary or image, and nothing
   that ranks candidates or outlets.
-- **R10** Never searched, nothing found, out of date, switched off and failed each have their own words.
+- **R10** Not connected, never searched, nothing found, out of date and failed each have their own words. Until the server
+  has news switched on and its Apify settings, the page says "Pending connection", with no error, filters or empty lists,
+  and the hub and Primaries don't mention news.
 - **R11** "How this list is made" says what is searched, how many names per party, what sorts the articles, and that
   more names on one side means more searches for it.
 - **R12** The AI label is optional and off. It returns fixed codes only, is logged in `agent_runs`, has its own daily
   cap, and leaves the code's label in place when it fails.
 - **R13** Admins see recent articles and runs, and can hide, show, or change the label, topic and people.
 - **R14** The stale-data check alerts when the last good run is over 36 hours old.
-- **R15** `NEWS_2028_ENABLED` turns on the job and API, `VITE_FEATURE_2028_NEWS` the page. Both are off by default.
+- **R15** `NEWS_2028_ENABLED` turns on the job and API, and is off by default. The page is on with the 2028 view unless
+  `VITE_FEATURE_2028_NEWS` is "false".
 
 ## Edge cases
 

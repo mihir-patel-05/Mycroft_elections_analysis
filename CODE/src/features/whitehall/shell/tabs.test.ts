@@ -14,7 +14,7 @@ describe("the two views", () => {
   it("gives each view its own strip, in order", () => {
     expect(tabsOf("history")).toBe(TABS);
     expect(tabsOf("2028").map((tab) => tab.label)).toEqual([
-      "2028 hub", "Your map", "Primaries", "Forecast", "Scenarios", "Paths to 270", "Signal board", "Track record", "Election night",
+      "2028 hub", "Your map", "Primaries", "News", "Forecast", "Scenarios", "Paths to 270", "Signal board", "Track record", "Election night",
     ]);
   });
 
@@ -37,6 +37,27 @@ describe("the find box across views", () => {
     expect(found("primaries", "history")).toEqual(["2028 screen: /2028/primaries"]);
     expect(found("2028", "history")[0]).toBe("2028 screen: /2028");
     expect(found("2028 forecast", "history")).toEqual(["2028 screen: /2028/forecast"]);
+  });
+});
+
+describe("the 2028 News tab", () => {
+  const load = async (flags: Record<string, string>) => {
+    for (const [name, value] of Object.entries(flags)) vi.stubEnv(name, value);
+    vi.resetModules();
+    return { ...(await import("./tabs")), ...(await import("./routes")), ...(await import("./find")) };
+  };
+  const screens = (app: Awaited<ReturnType<typeof load>>) => app.find("news", app.allTabs("2028"), null).map((item) => item.to);
+  afterEach(() => { vi.unstubAllEnvs(); vi.resetModules(); });
+  it("sits between Primaries and Forecast, with one screen, and the find box finds it", async () => {
+    const app = await load({ VITE_FEATURE_2028_NEWS: "" });
+    expect(app.TABS_2028.map((tab) => tab.label).slice(2, 5)).toEqual(["Primaries", "News", "Forecast"]);
+    expect(app.WHITEHALL_ROUTES.filter((route) => matchPath(route.path, "/2028/news"))).toHaveLength(1);
+    expect(screens(app)).toContain("/2028/news");
+  });
+  it.each([{ VITE_FEATURE_2028_NEWS: "false" }, { VITE_FEATURE_2028: "false" }])("has no tab, screen or search result with %o", async (flags) => {
+    const app = await load(flags);
+    expect(app.WHITEHALL_ROUTES.some((route) => matchPath(route.path, "/2028/news"))).toBe(false);
+    expect(screens(app)).not.toContain("/2028/news");
   });
 });
 

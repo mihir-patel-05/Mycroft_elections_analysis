@@ -187,7 +187,7 @@ One additive migration, with two tables:
 | Setting | Default | Purpose |
 |---|---|---|
 | `NEWS_2028_ENABLED` | `false` | The job and the API |
-| `VITE_FEATURE_2028_NEWS` (on `web`) | `false` | The tab. Needs an `ARG` line in `CODE/Dockerfile` |
+| `VITE_FEATURE_2028_NEWS` (on `web`) | on | The tab. It says "Pending connection" until the settings above and below are in place |
 | `NEWS_2028_SYNC_CRON` | `15 6 * * *` | Schedule |
 | `NEWS_2028_RESULTS_PER_QUERY` | `12` | Same for every search |
 | `NEWS_2028_DAILY_BUDGET_USD` / `NEWS_2028_MONTHLY_BUDGET_USD` | `0.95` / `30` | Spend caps |

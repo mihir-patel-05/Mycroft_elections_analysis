@@ -1,4 +1,4 @@
-import { newsEnabled, simulatorEnabled, view2028Enabled } from "@/lib/featureFlags";
+import { news2028Enabled, newsEnabled, simulatorEnabled, view2028Enabled } from "@/lib/featureFlags";
 import { PATHS } from "../paths";
 
 export interface Tab {
@@ -37,6 +37,7 @@ export const TABS_2028: Tab[] = view2028Enabled ? [
   { label: "2028 hub", to: PATHS.hub2028, exact: true },
   { label: "Your map", to: PATHS.yourMap },
   { label: "Primaries", to: PATHS.primaries },
+  ...(news2028Enabled ? [{ label: "News", to: PATHS.news2028 }] : []),
   { label: "Forecast", to: PATHS.forecast },
   { label: "Scenarios", to: PATHS.scenarios },
   { label: "Paths to 270", to: PATHS.pathsTo270 },

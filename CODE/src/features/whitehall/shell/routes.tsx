@@ -1,6 +1,6 @@
 import { lazy, type ComponentType, type ReactElement } from "react";
 import { normaliseRaceCode, raceLabel, STATE_NAMES } from "@/features/war-room/raceCodes";
-import { view2028Enabled } from "@/lib/featureFlags";
+import { news2028Enabled, view2028Enabled } from "@/lib/featureFlags";
 import { PATHS } from "../paths";
 import { SOON_SCREENS } from "../hub2028/soon";
 import { EARLY_VOTE_PATH } from "./paths";
@@ -19,6 +19,7 @@ const RaceScreen = lazy(() => import("../screens/RaceScreen"));
 const Hub2028Screen = lazy(() => import("../screens/Hub2028Screen"));
 const YourMapScreen = lazy(() => import("../screens/YourMapScreen"));
 const PrimariesScreen = lazy(() => import("../screens/PrimariesScreen"));
+const News2028Screen = lazy(() => import("../screens/News2028Screen"));
 const ForecastSoonScreen = lazy(() => import("../screens/ForecastSoonScreen"));
 
 // From the War Room.
@@ -50,6 +51,7 @@ const ROUTES_2028: ScreenRoute[] = view2028Enabled ? [
   { path: PATHS.hub2028, title: "2028 hub", element: <Hub2028Screen /> },
   { path: PATHS.yourMap, title: "Your map", element: <YourMapScreen /> },
   { path: PATHS.primaries, title: "Primaries", element: <PrimariesScreen /> },
+  ...(news2028Enabled ? [{ path: PATHS.news2028, title: "News 2028", element: <News2028Screen /> }] : []),
   ...SOON_SCREENS.map((screen) => ({ path: screen.path, title: screen.title, element: <ForecastSoonScreen key={screen.path} screen={screen} /> })),
 ] : [];
 
