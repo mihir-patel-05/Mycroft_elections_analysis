@@ -4,11 +4,13 @@
  * - Ticks: the newest market_ticks row (F-20) is older than the threshold. An empty table counts from when api started.
  * - Archive: after the due hour (Eastern), there's no signal_archive row (F-50) for today's Eastern date.
  * - Size: the database is past the threshold (70% of the 5 GiB volume by default).
+ * - 2028 news: the last good search (F-101) finished longer ago than the threshold. With none, it counts from when api started.
  *
  * The tables are read with raw SQL and a missing one is skipped quietly, so this works before or after the branches that
  * create them. Nothing here writes to the database.
  */
 import cron from 'node-cron';
+import { NEWS_2028_SOURCE_KEY } from '../../features/election-news/contracts.js';
 import type { MonitoringConfig } from './config.js';
 import { reportAlert } from './sentry.js';
 
@@ -16,7 +18,7 @@ export interface RawQueryable {
   $queryRaw<T = unknown>(query: TemplateStringsArray, ...values: unknown[]): PromiseLike<T>;
 }
 
-export type CheckKey = 'ticks' | 'archive' | 'db-size';
+export type CheckKey = 'ticks' | 'archive' | 'db-size' | 'news-2028';
 
 export interface Problem {
   key: CheckKey;
@@ -131,6 +133,33 @@ export async function checkFreshness(db: RawQueryable, settings: Settings, now: 
     });
   }
 
+  if (settings.news2028MaxHours !== null) {
+    const maxHours = settings.news2028MaxHours;
+    await attempt('news-2028', async () => {
+      const [good] = await db.$queryRaw<Array<{ last: Date | null }>>`
+        SELECT max(run.completed_at) AS last FROM ingestion_runs run JOIN data_sources source ON source.id = run.source_id
+        WHERE source.key = ${NEWS_2028_SOURCE_KEY} AND run.status = 'SUCCEEDED'`;
+      const last = good?.last ? new Date(good.last) : null;
+      const hours = (now.getTime() - (last ?? startedAt).getTime()) / HOUR_MS;
+      if (hours <= maxHours) {
+        report.passed.push('news-2028');
+        return;
+      }
+      const [newest] = await db.$queryRaw<Array<{ status: string; reason: string | null }>>`
+        SELECT run.status::text AS status, run.error_summary AS reason FROM ingestion_runs run JOIN data_sources source ON source.id = run.source_id
+        WHERE source.key = ${NEWS_2028_SOURCE_KEY} ORDER BY run.started_at DESC LIMIT 1`;
+      const ended = newest?.status === 'FAILED' ? 'failed' : newest?.status === 'CANCELLED' ? 'was skipped' : null;
+      report.problems.push({
+        key: 'news-2028',
+        message: `${last
+          ? `Stale data: the last good search for 2028 news was ${hours.toFixed(1)} hours ago (threshold ${maxHours})`
+          : `Stale data: no search for 2028 news has succeeded ${hours.toFixed(1)} hours after api started (threshold ${maxHours})`}${
+          ended ? `. The newest one ${ended}: ${newest.reason?.slice(0, 300) ?? 'no reason was saved'}` : ''}`,
+        details: { lastGoodSearch: last?.toISOString() ?? null, hours: Number(hours.toFixed(2)), thresholdHours: maxHours, newestRun: newest?.status ?? null },
+      });
+    });
+  }
+
   return report;
 }
 
@@ -178,7 +207,7 @@ export class StaleDataMonitor {
 
 /** Every 30 minutes, and 5 minutes after boot. Called from the scheduler. */
 export function scheduleStaleDataCheck(db: RawQueryable, settings: Settings): void {
-  const anyCheck = settings.ticksMaxHours !== null || settings.archiveDueHourEt !== null || settings.dbSizeAlertBytes !== null;
+  const anyCheck = settings.ticksMaxHours !== null || settings.archiveDueHourEt !== null || settings.dbSizeAlertBytes !== null || settings.news2028MaxHours !== null;
   if (!settings.enabled || !anyCheck) {
     console.log('Stale-data check disabled: STALE_DATA_ALERTS_ENABLED is off or every threshold is off');
     return;
@@ -191,6 +220,7 @@ export function scheduleStaleDataCheck(db: RawQueryable, settings: Settings): vo
     settings.ticksMaxHours !== null ? `ticks within ${settings.ticksMaxHours} h` : 'ticks off (no live feed or turned off)',
     settings.archiveDueHourEt !== null ? `archive by ${settings.archiveDueHourEt}:00 ET` : 'archive off',
     settings.dbSizeAlertBytes !== null ? `database under ${megabytes(settings.dbSizeAlertBytes)} MB` : 'size off',
+    settings.news2028MaxHours !== null ? `2028 news within ${settings.news2028MaxHours} h` : '2028 news off',
   ];
   console.log(`🩺 Stale-data check: every 30 minutes and 5 minutes after boot (${parts.join(', ')})\n`);
 }

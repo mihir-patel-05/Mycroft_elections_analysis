@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
-import { buildActorInput, parseInputOverrides } from './apify-client.js';
+import { ApifyNewsClient, buildActorInput, parseInputOverrides } from './apify-client.js';
 import { MIN_ITEMS_PER_RUN, planRun, remainingUsd } from './budget.js';
 import { isExcludedDomain } from './domain-rules.js';
 import { canonicalizeUrl, cleanHeadline, describeItemShape, describeRejected, normalizeItems, parsePublishedAt } from './normalize.js';
 import { buildNewsQueries, plainQuery } from './queries.js';
 import { groupStories, guessTopic, looksPolitical, rankStories } from './stories.js';
+import { article } from './test-fixtures.js';
 
 const NOW = new Date('2026-10-28T16:00:00Z');
 const hoursAgo = (hours: number) => new Date(NOW.getTime() - hours * 3_600_000).toISOString();
@@ -38,6 +41,33 @@ test('actor input defaults can be renamed or removed by the overrides', () => {
   assert.equal('timeframe' in plain, false);
   assert.deepEqual(parseInputOverrides(undefined), {});
   assert.throws(() => parseInputOverrides('[1]'), /JSON object/);
+});
+
+test('a paid run is asked for once, even when the reply is lost; reading its answer is tried again', async () => {
+  const calls: string[] = [];
+  const server = createServer((request, response) => {
+    const path = request.url!.split('?')[0];
+    calls.push(`${request.method} ${path}`);
+    request.resume();
+    const send = (body: unknown) => response.setHeader('content-type', 'application/json').end(JSON.stringify(body));
+    // The first start, and the first look at the run that the second one started.
+    if (calls.length === 1 || calls.length === 3) request.socket.destroy();
+    else send(path.includes('/datasets/') ? [{ title: 'A story' }] : { data: { id: 'run1', status: 'SUCCEEDED', defaultDatasetId: 'set1', usageTotalUsd: 0.2 } });
+  });
+  await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve); });
+  try {
+    const client = new ApifyNewsClient({ token: 'made-up', actorId: 'test/actor', baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}` });
+    const request = { queries: ['a'], maxItemsPerQuery: 1, maxItems: 1, maxChargeUsd: 0.1 };
+    await assert.rejects(client.search(request));
+    assert.deepEqual(calls, ['POST /v2/actors/test~actor/runs']);
+
+    const { items, costUsd } = await client.search(request);
+    assert.deepEqual([items, costUsd], [[{ title: 'A story' }], 0.2]);
+    assert.deepEqual(calls.slice(1), ['POST /v2/actors/test~actor/runs', 'GET /v2/actor-runs/run1', 'GET /v2/actor-runs/run1', 'GET /v2/datasets/set1/items']);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
 });
 
 test('URLs are canonicalized: host, tracking parameters, fragments, and AMP', () => {
@@ -98,6 +128,17 @@ test('normalize keeps the past 24 hours, rejects by reason, and merges duplicate
   });
 });
 
+test('text the database would refuse is cleaned: NULs, and emoji cut in half by us or by the feed', () => {
+  const item = { title: 'Poll\u0000 of the \ud83d race 🗳️', url: 'https://paper.com/a', publishedAt: hoursAgo(1), description: `${'x'.repeat(299)}🗳 and more`, source: 'Pa\u0000per', query: 'a\u0000 \udc00b' };
+  const [{ headline, snippet, outlet, queries }] = normalizeItems([item], { now: NOW }).articles;
+  assert.deepEqual([headline, snippet, outlet, queries], ['Poll of the race 🗳️', `${'x'.repeat(299)}🗳`, 'Paper', ['a b']]);
+});
+
+test('HTML codes are read once: a code that was itself written as text stays text', () => {
+  const [{ headline }] = normalizeItems([{ title: 'Q&amp;A: what &amp;quot;electable&amp;quot; means &#39;28', url: 'https://paper.com/b', publishedAt: hoursAgo(1) }], { now: NOW }).articles;
+  assert.equal(headline, "Q&A: what &quot;electable&quot; means '28");
+});
+
 test('an outlet homepage is never used as the article link', () => {
   // Google News feed rows: an undecoded link, and the outlet's homepage in sourceUrl.
   const items = [
@@ -149,6 +190,23 @@ test('stories group the same event across outlets and rank by coverage and age',
   assert.equal(guessTopic('New poll shows tight Senate race'), 'POLLS');
   assert.equal(guessTopic('Candidates clash in final Senate debate'), 'CAMPAIGN', 'campaign words win over the chamber name');
   assert.equal(guessTopic('Something else entirely'), 'OTHER');
+});
+
+test('a story is asked once about each article, however many of its articles match', () => {
+  const same = Array.from({ length: 30 }, (_, index) => article(`outlet${index}`, 'Senate passes stopgap funding bill', 30 - index));
+  let asked = 0;
+  const stories = groupStories([...same, article('late', 'Senate passes stopgap funding bill', 0)], { canJoin: (_story, { outlet }) => { asked += 1; return outlet !== 'Late'; } });
+  assert.deepEqual([stories.map((story) => story.articles.length), asked], [[30, 1], 30]);
+});
+
+test('a court rules, but ruling out a run and a party\'s or a debate\'s rules are not about courts', () => {
+  for (const headline of ['9th Circuit rules against new map', 'Ruling on ballot access expected', 'Panel rules candidate can stay on ballot', 'Judge rules out delay in map case']) {
+    assert.equal(guessTopic(headline), 'COURTS', headline);
+  }
+  for (const headline of ['Jane Example rules out 2028 run', 'Jane Example rules herself out of 2028', 'John Sample not ruling out 2028 run', 'DNC rules panel meets', 'RNC rules panel meets']) {
+    assert.equal(guessTopic(headline), 'OTHER', headline);
+  }
+  assert.equal(guessTopic('Rivals agree on debate rules'), 'CAMPAIGN');
 });
 
 test('budget: shrink to what is left, skip below the minimum, and name the cap', () => {

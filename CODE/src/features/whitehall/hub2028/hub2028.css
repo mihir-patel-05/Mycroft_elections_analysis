@@ -15,7 +15,31 @@
 .wh .h28-cal .num { font-weight: 600; white-space: normal; }
 .wh .h28-note { display: block; margin-top: 2px; }
 .wh .h28-rules td:nth-child(-n+2) { white-space: nowrap; }
+/* The News tab. */
+.wh .h28-filters { margin-top: 14px; gap: 8px 12px; }
+.wh .h28-filters .sel { max-width: 100%; }
+.wh .h28-check { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; font-size: 12.5px; cursor: pointer; }
+.wh .h28-check input { width: 16px; height: 16px; margin: 0; accent-color: var(--ink); }
+.wh .h28-news { transition: opacity .15s; }
+.wh .h28-news[aria-busy="true"] { opacity: .55; }
+.wh .h28-news .cols { row-gap: 0; }
+.wh .h28-news .sec { min-width: 0; }
+.wh .h28-story { overflow-wrap: anywhere; }
+.wh .h28-story p { margin: 2px 0 0; }
+.wh .h28-story .h28-labels { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin-top: 4px; }
+.wh .h28-also { margin-top: 4px; font-size: 11.5px; color: var(--ink-3); }
+.wh .h28-also summary { cursor: pointer; width: fit-content; }
+/* At least 24 px each, as they sit one under the other. */
+.wh .h28-also summary, .wh .h28-also a { padding: 4px 0; }
+.wh .h28-also a { display: inline-block; }
+.wh .h28-also ul { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.wh .h28-how { list-style: disc; margin: 0; padding-left: 18px; }
+.wh .h28-how li { margin-bottom: 4px; }
+@media (prefers-reduced-motion: reduce) { .wh .h28-news { transition: none; } }
 @container (max-width: 640px) {
+  .wh .h28-check { min-height: 40px; }
+  .wh .h28-story > a, .wh .h28-also a, .wh .h28-also summary { padding: 8px 0; }
+  .wh .h28-story > a, .wh .h28-also a { display: inline-block; }
   .wh .h28-stats { grid-template-columns: 1fr 1fr; gap: 0 20px; }
   .wh .h28-rules td, .wh .h28-rules th { white-space: normal !important; }
   .wh .h28-people .small a, .wh .h28-answers .lnk, .wh .h28-poll a, .wh .h28-note a { display: inline-block; padding: 8px 0; }

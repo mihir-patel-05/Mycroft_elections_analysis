@@ -98,6 +98,19 @@ const envSchema = z.object({
   // Run the news sync inside the API process with node-cron (Testing, until the cron-news service exists).
   NEWS_SCHEDULER_IN_PROCESS: z.enum(['true', 'false']).default('false'),
   NEWS_SYNC_CRON: z.string().default('7 */2 * * *'),
+  // News about the 2028 presidential race (specs/021-2028-news): the daily search, GET /api/v1/news/2028 and the admin
+  // list. Uses the APIFY_* settings above, with its own spend caps.
+  NEWS_2028_ENABLED: z.enum(['true', 'false']).default('false'),
+  NEWS_2028_SYNC_CRON: z.string().trim().default('15 6 * * *'),
+  // The same for every search, whoever it is about.
+  NEWS_2028_RESULTS_PER_QUERY: z.string().regex(/^[1-9]\d*$/).default('12'),
+  // Apify spend caps: the last 24 hours, and the last 30 days.
+  NEWS_2028_DAILY_BUDGET_USD: z.string().regex(/^\d+(\.\d+)?$/).default('0.95'),
+  NEWS_2028_MONTHLY_BUDGET_USD: z.string().regex(/^\d+(\.\d+)?$/).default('30'),
+  // AI labels, on top of the code's own. Off until the code's labels are measured. Needs ANTHROPIC_API_KEY.
+  NEWS_2028_AI_ENABLED: z.enum(['true', 'false']).default('false'),
+  NEWS_2028_AI_MODEL: z.string().trim().default('claude-haiku-5-5'),
+  NEWS_2028_AI_DAILY_BUDGET_USD: z.string().regex(/^\d+(\.\d+)?$/).default('0.10'),
   PORT: z.string().default('3001'),
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   FEC_API_MAX_REQUESTS_PER_HOUR: z.string().default('1000'),
@@ -263,6 +276,12 @@ export const env = {
   NEWS_TOTAL_BUDGET_USD: parseFloat(parsed.data.NEWS_TOTAL_BUDGET_USD),
   NEWS_AGENTS_ENABLED: parsed.data.NEWS_AGENTS_ENABLED === 'true',
   NEWS_SCHEDULER_IN_PROCESS: parsed.data.NEWS_SCHEDULER_IN_PROCESS === 'true',
+  NEWS_2028_ENABLED: parsed.data.NEWS_2028_ENABLED === 'true',
+  NEWS_2028_RESULTS_PER_QUERY: Math.min(parseInt(parsed.data.NEWS_2028_RESULTS_PER_QUERY, 10), 100),
+  NEWS_2028_DAILY_BUDGET_USD: parseFloat(parsed.data.NEWS_2028_DAILY_BUDGET_USD),
+  NEWS_2028_MONTHLY_BUDGET_USD: parseFloat(parsed.data.NEWS_2028_MONTHLY_BUDGET_USD),
+  NEWS_2028_AI_ENABLED: parsed.data.NEWS_2028_AI_ENABLED === 'true',
+  NEWS_2028_AI_DAILY_BUDGET_USD: parseFloat(parsed.data.NEWS_2028_AI_DAILY_BUDGET_USD),
   NEWS_TOP_STORIES_LIMIT: Math.min(parseInt(parsed.data.NEWS_TOP_STORIES_LIMIT, 10), 25),
   ECON_INDICATORS_ENABLED: parsed.data.ECON_INDICATORS_ENABLED === 'true',
   FRED_RESTRICTED_SERIES_ENABLED: parsed.data.FRED_RESTRICTED_SERIES_ENABLED === 'true',

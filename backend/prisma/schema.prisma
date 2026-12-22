@@ -918,14 +918,15 @@ model IngestionRun {
   createdAt       DateTime           @default(now()) @map("created_at")
   updatedAt       DateTime           @updatedAt @map("updated_at")
 
-  source              DataSource           @relation(fields: [sourceId], references: [id], onDelete: Restrict)
-  artifacts           RawArtifact[]
-  errors              IngestionError[]
-  resultSnapshots     ResultSnapshot[]
-  certificationEvents CertificationEvent[]
-  areaDemographics    AreaDemographics[]
-  newsStories         NewsStory[]
-  historicalResults   HistoricalResult[]
+  source               DataSource            @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  artifacts            RawArtifact[]
+  errors               IngestionError[]
+  resultSnapshots      ResultSnapshot[]
+  certificationEvents  CertificationEvent[]
+  areaDemographics     AreaDemographics[]
+  newsStories          NewsStory[]
+  electionNewsArticles ElectionNewsArticle[]
+  historicalResults    HistoricalResult[]
 
   @@index([sourceId, startedAt])
   @@index([status, createdAt])
@@ -952,11 +953,12 @@ model RawArtifact {
   createdAt       DateTime          @default(now()) @map("created_at")
   updatedAt       DateTime          @updatedAt @map("updated_at")
 
-  source            DataSource         @relation(fields: [sourceId], references: [id], onDelete: Restrict)
-  ingestionRun      IngestionRun       @relation(fields: [ingestionRunId], references: [id], onDelete: Cascade)
-  snapshots         ResultSnapshot[]
-  errors            IngestionError[]
-  historicalResults HistoricalResult[]
+  source               DataSource            @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  ingestionRun         IngestionRun          @relation(fields: [ingestionRunId], references: [id], onDelete: Cascade)
+  snapshots            ResultSnapshot[]
+  errors               IngestionError[]
+  historicalResults    HistoricalResult[]
+  electionNewsArticles ElectionNewsArticle[]
 
   @@unique([sourceId, contentSha256])
   @@index([ingestionRunId])
@@ -1199,6 +1201,7 @@ enum AgentKind {
   ASK_THE_RACE
   ELECTION_NIGHT
   TOP_STORIES
+  ELECTION_NEWS_LABELS
 }
 
 // Hourly prediction-market price per provider market outcome. Prices are
@@ -1367,7 +1370,8 @@ model AgentRun {
   createdAt     DateTime           @default(now()) @map("created_at")
   updatedAt     DateTime           @updatedAt @map("updated_at")
 
-  newsStories NewsStory[]
+  newsStories        NewsStory[]
+  electionNewsLabels ElectionNewsLabel[]
 
   @@unique([agent, promptVersion, inputSha256])
   @@index([agent, createdAt])
@@ -1525,6 +1529,69 @@ model NewsStory {
   @@index([publishedAt])
   @@index([ingestionRunId])
   @@map("news_stories")
+}
+
+/// How an article relates to the presidential race it was searched for (specs/021-2028-news).
+enum ElectionNewsRelation {
+  ABOUT // The headline or summary is about the race
+  MAYBE // Names someone on the list in political news, without the race
+  NOT_RELATED // Kept so mistakes can be counted, never shown
+}
+
+enum ElectionNewsLabelSource {
+  CODE
+  AI
+  ADMIN
+}
+
+/// One article found by a presidential race's news searches. Never changed after it is written; what we think of it
+/// is in its labels.
+model ElectionNewsArticle {
+  id             String   @id // SHA-256 of the canonical link
+  cycle          Int
+  headline       String // The publisher's own headline
+  snippet        String?  @db.Text // Search summary, 300 characters at most. Used for sorting, never shown to readers
+  outlet         String
+  outletDomain   String   @map("outlet_domain")
+  url            String
+  publishedAt    DateTime @map("published_at")
+  firstSeenAt    DateTime @default(now()) @map("first_seen_at")
+  queries        String[] // The searches that found it, without their time window
+  ingestionRunId String   @map("ingestion_run_id")
+  rawArtifactId  String   @map("raw_artifact_id")
+
+  ingestionRun IngestionRun        @relation(fields: [ingestionRunId], references: [id], onDelete: Restrict)
+  rawArtifact  RawArtifact         @relation(fields: [rawArtifactId], references: [id], onDelete: Restrict)
+  labels       ElectionNewsLabel[]
+
+  @@index([cycle, publishedAt])
+  @@index([ingestionRunId])
+  @@index([rawArtifactId])
+  @@map("election_news_articles")
+}
+
+/// Append-only. The label with the highest id is the one in use; code and AI never add one after an admin's.
+model ElectionNewsLabel {
+  id         Int                     @id @default(autoincrement())
+  articleId  String                  @map("article_id")
+  relation   ElectionNewsRelation
+  topic      NewsTopic
+  isOpinion  Boolean?                @map("is_opinion") // Null when nobody has judged it
+  people     Json                    @default("[]") // [{ key, name, party }], from the presidential field
+  parties    HistoricalParty[] // The parties the article is about, from its people or, with none, its words
+  isHidden   Boolean                 @default(false) @map("is_hidden") // Only an admin hides an article
+  source     ElectionNewsLabelSource
+  version    String // Rule or prompt version; "admin" for an admin's
+  createdBy  String?                 @map("created_by") // The admin's username
+  agentRunId String?                 @map("agent_run_id")
+  createdAt  DateTime                @default(now()) @map("created_at")
+
+  article  ElectionNewsArticle @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  agentRun AgentRun?           @relation(fields: [agentRunId], references: [id], onDelete: SetNull)
+
+  @@index([articleId, id])
+  @@index([agentRunId])
+  @@map("election_news_labels")
 }
 
 // A state's legal deadline to certify federal results, entered by an admin with its source (#136). No feed

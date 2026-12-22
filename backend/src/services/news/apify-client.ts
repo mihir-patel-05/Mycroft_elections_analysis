@@ -10,7 +10,7 @@
  * Every run caps its own cost with maxItems (pay per result) and
  * maxTotalChargeUsd (pay per event), so a bug here cannot spend past the budget.
  */
-import { ApifyClient } from 'apify-client';
+import { ApifyApiError, ApifyClient } from 'apify-client';
 import { plainQuery } from './queries.js';
 
 export interface NewsSearchRequest {
@@ -20,6 +20,8 @@ export interface NewsSearchRequest {
   maxItems: number;
   /** Most this run may cost, in USD. */
   maxChargeUsd: number;
+  /** How many days back to search, for actors with their own time filter. One when not given. */
+  days?: number;
 }
 
 export interface NewsSearchResult {
@@ -44,10 +46,26 @@ export class NewsSearchError extends Error {
   }
 }
 
+/** Apify refused the request to start (a wrong token, an unknown actor), so nothing ran. Any other failure may have been charged. */
+export const neverStarted = (error: unknown) => error instanceof ApifyApiError && error.httpMethod?.toLowerCase() === 'post' && error.statusCode >= 400 && error.statusCode < 500;
+
 /** Placeholder in APIFY_NEWS_INPUT_JSON that becomes the query list. */
 export const QUERIES_PLACEHOLDER = '$QUERIES';
 /** The query list without the `when:1d` operator, for actors that take their own time filter. */
 export const PLAIN_QUERIES_PLACEHOLDER = '$PLAIN_QUERIES';
+/** The most results per search, for actors with their own name for it. A typed-in number would not shrink with the budget. */
+export const MAX_PER_QUERY_PLACEHOLDER = '$MAX_PER_QUERY';
+
+/** Key of an object like `{"$BY_DAYS": {"1": "last_day", "7": "last_week"}}`: actors name their time windows differently. */
+export const BY_DAYS_PLACEHOLDER = '$BY_DAYS';
+
+/** The first window that covers `days`, or the longest one. Undefined when `value` is not a $BY_DAYS object. */
+function windowFor(value: unknown, days: number): unknown {
+  if (typeof value !== 'object' || value === null || !(BY_DAYS_PLACEHOLDER in value)) return undefined;
+  const windows = Object.entries((value as Record<string, Record<string, unknown>>)[BY_DAYS_PLACEHOLDER] ?? {})
+    .map(([covers, name]) => [Number(covers), name] as const).sort(([a], [b]) => a - b);
+  return (windows.find(([covers]) => covers >= days) ?? windows.at(-1))?.[1];
+}
 
 /**
  * The actor input. The default fields match the common Google News actors
@@ -58,11 +76,13 @@ export const PLAIN_QUERIES_PLACEHOLDER = '$PLAIN_QUERIES';
  * "$PLAIN_QUERIES" is the same list without `when:1d`: some actors search the
  * operator as text and return few, old results, so they need their own time
  * filter instead (stevenkramp/google-news-scraper takes `"timeRange": "day"`).
+ * "$MAX_PER_QUERY" is the limit per search, as a number, and `{"$BY_DAYS": {...}}` is the time window for `days`.
  */
 export function buildActorInput(request: NewsSearchRequest, overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  const days = request.days ?? 1;
   const input: Record<string, unknown> = {
     queries: request.queries,
-    timeframe: '1d',
+    timeframe: `${days}d`,
     maxItems: request.maxItems,
     maxItemsPerQuery: request.maxItemsPerQuery,
     language: 'en',
@@ -73,7 +93,8 @@ export function buildActorInput(request: NewsSearchRequest, overrides: Record<st
     if (value === null) delete input[key];
     else if (value === QUERIES_PLACEHOLDER) input[key] = request.queries;
     else if (value === PLAIN_QUERIES_PLACEHOLDER) input[key] = request.queries.map(plainQuery);
-    else input[key] = value;
+    else if (value === MAX_PER_QUERY_PLACEHOLDER) input[key] = request.maxItemsPerQuery;
+    else input[key] = windowFor(value, days) ?? value;
   }
   return input;
 }
@@ -94,23 +115,32 @@ export interface ApifyNewsClientOptions {
   inputOverrides?: Record<string, unknown>;
   /** How long to wait for the run before aborting it. */
   waitSecs?: number;
+  /** Tests use their own server. */
+  baseUrl?: string;
 }
 
 export class ApifyNewsClient implements NewsSearchClient {
   readonly actorId: string;
   private readonly client: ApifyClient;
+  /**
+   * Starts runs, and never asks twice: when the reply to a start is lost, the run may be going, and asking again would
+   * pay for a second one that no cap counts.
+   */
+  private readonly starter: ApifyClient;
   private readonly overrides: Record<string, unknown>;
   private readonly waitSecs: number;
 
   constructor(options: ApifyNewsClientOptions) {
     this.actorId = options.actorId;
-    this.client = new ApifyClient({ token: options.token });
+    const { token, baseUrl } = options;
+    this.client = new ApifyClient({ token, baseUrl });
+    this.starter = new ApifyClient({ token, baseUrl, maxRetries: 0 });
     this.overrides = options.inputOverrides ?? {};
     this.waitSecs = options.waitSecs ?? 600;
   }
 
   async search(request: NewsSearchRequest): Promise<NewsSearchResult> {
-    const started = await this.client.actor(this.actorId).start(buildActorInput(request, this.overrides), {
+    const started = await this.starter.actor(this.actorId).start(buildActorInput(request, this.overrides), {
       maxItems: request.maxItems,
       maxTotalChargeUsd: request.maxChargeUsd,
     });

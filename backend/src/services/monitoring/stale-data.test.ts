@@ -7,6 +7,8 @@ interface FakeData {
   lastTick?: Date | null;
   archiveDays?: string[];
   sizeBytes?: number;
+  lastGoodNews?: Date | null;
+  newestNews?: { status: string; reason: string | null };
   fail?: RegExp;
 }
 
@@ -21,6 +23,8 @@ function fakeDb(data: FakeData) {
       if (sql.includes('to_regclass')) return [{ present: (data.tables ?? []).includes(values[0] as string) }] as T;
       if (sql.includes('max(ts)')) return [{ last: data.lastTick ?? null }] as T;
       if (sql.includes('signal_archive')) return [{ present: (data.archiveDays ?? []).includes(values[0] as string) }] as T;
+      if (sql.includes('max(run.completed_at)')) return [{ last: data.lastGoodNews ?? null }] as T;
+      if (sql.includes('run.error_summary')) return (data.newestNews ? [data.newestNews] : []) as T;
       if (sql.includes('pg_database_size')) return [{ bytes: BigInt(data.sizeBytes ?? 0) }] as T;
       throw new Error(`unexpected query ${sql}`);
     },
@@ -28,7 +32,8 @@ function fakeDb(data: FakeData) {
   return { db, queries };
 }
 
-const allOn = { enabled: true, ticksMaxHours: 6, archiveDueHourEt: 12, dbSizeAlertBytes: 3584 * 1024 * 1024 };
+// The 2028 news check has its own test: it needs that news turned on.
+const allOn = { enabled: true, ticksMaxHours: 6, archiveDueHourEt: 12, dbSizeAlertBytes: 3584 * 1024 * 1024, news2028MaxHours: null };
 // 1:00 PM Eastern (standard time) on Dec 21.
 const afternoon = new Date('2026-12-21T18:00:00Z');
 const morning = new Date('2026-12-21T14:00:00Z');
@@ -82,7 +87,7 @@ test("stale data: tables that don't exist yet are skipped, not reported", async 
 
 test('stale data: checks that are off make no query', async () => {
   const { db, queries } = fakeDb({});
-  await checkFreshness(db, { enabled: true, ticksMaxHours: null, archiveDueHourEt: null, dbSizeAlertBytes: null }, afternoon, bootedAt);
+  await checkFreshness(db, { enabled: true, ticksMaxHours: null, archiveDueHourEt: null, dbSizeAlertBytes: null, news2028MaxHours: null }, afternoon, bootedAt);
   assert.equal(queries.length, 0);
 });
 
@@ -91,6 +96,22 @@ test('stale data: a query that fails is reported as not run, and the other check
   const report = await checkFreshness(db, allOn, afternoon, bootedAt);
   assert.deepEqual(report.failed, [{ key: 'ticks', reason: 'connection refused' }]);
   assert.deepEqual(report.passed, ['archive', 'db-size']);
+});
+
+test('stale data: 2028 news alerts when the last good search is too old, and says why the newest one ended badly', async () => {
+  const settings = { enabled: true, ticksMaxHours: null, archiveDueHourEt: null, dbSizeAlertBytes: null, news2028MaxHours: 36 };
+  const check = (data: FakeData, startedAt = bootedAt) => checkFreshness(fakeDb(data).db, settings, afternoon, startedAt);
+  const failed = { status: 'FAILED', reason: 'Apify returned no results' };
+
+  assert.deepEqual((await check({ lastGoodNews: hours(35), newestNews: failed })).passed, ['news-2028'], 'one bad day is not an alert');
+  const old = await check({ lastGoodNews: hours(50), newestNews: failed });
+  assert.equal(old.problems[0].message, 'Stale data: the last good search for 2028 news was 50.0 hours ago (threshold 36). The newest one failed: Apify returned no results');
+  const skipped = await check({ lastGoodNews: hours(50), newestNews: { status: 'CANCELLED', reason: 'The 30-day news budget has $0.00 left' } });
+  assert.match(skipped.problems[0].message, /The newest one was skipped: The 30-day news budget/);
+  assert.match((await check({ lastGoodNews: hours(50), newestNews: { status: 'SUCCEEDED', reason: null } })).problems[0].message, /\(threshold 36\)$/);
+
+  assert.deepEqual((await check({})).passed, ['news-2028'], 'none yet, and api just started');
+  assert.equal((await check({}, hours(40))).problems[0].message, 'Stale data: no search for 2028 news has succeeded 40.0 hours after api started (threshold 36)');
 });
 
 test('stale data: the monitor alerts once, repeats every six hours, and says when it clears', async (t) => {

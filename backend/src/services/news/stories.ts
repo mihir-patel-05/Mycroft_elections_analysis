@@ -14,12 +14,12 @@ import type { NewsTopic } from '@prisma/client';
 import type { NormalizedArticle } from './normalize.js';
 import { headlineKey } from './normalize.js';
 
-export interface StoryCandidate {
+export interface StoryCandidate<Article extends NormalizedArticle = NormalizedArticle> {
   /** Stable within one run: c1, c2, ... in time order. */
   id: string;
-  lead: NormalizedArticle;
+  lead: Article;
   /** Every article in the group, lead first. */
-  articles: NormalizedArticle[];
+  articles: Article[];
   outletCount: number;
   latestAt: Date;
   queryHits: number;
@@ -37,41 +37,66 @@ export function contentWords(headline: string): Set<string> {
   return new Set(headlineKey(headline).split(' ').filter((word) => word.length > 2 && !STOPWORDS.has(word)));
 }
 
-export function similarity(a: Set<string>, b: Set<string>): number {
-  if (a.size === 0 || b.size === 0) return 0;
-  let shared = 0;
-  for (const word of a) if (b.has(word)) shared += 1;
-  return shared / (a.size + b.size - shared);
-}
-
-export function groupStories(articles: NormalizedArticle[]): StoryCandidate[] {
+/**
+ * `maxGapHours` is for lists that span weeks: a headline then only joins a story through an article at most that much
+ * older, so "New poll of the race" in March and in April are two stories. `canJoin` can refuse an article that reads like
+ * a story, given the story's articles so far, oldest first; the article then goes to its next best match. It is asked once
+ * for each story and article.
+ */
+export function groupStories<Article extends NormalizedArticle>(
+  articles: Article[],
+  { maxGapHours = Infinity, canJoin = () => true }: { maxGapHours?: number; canJoin?: (story: readonly Article[], article: Article) => boolean } = {},
+): Array<StoryCandidate<Article>> {
   const ordered = [...articles].sort((a, b) => a.publishedAt.getTime() - b.publishedAt.getTime() || a.url.localeCompare(b.url));
-  const groups: Array<{ articles: NormalizedArticle[]; words: Array<Set<string>> }> = [];
-  for (const article of ordered) {
+  const groups: Article[][] = [];
+  // How many words each earlier article shares with this one, counted from the word's side, so a month of headlines
+  // isn't compared pair by pair.
+  const withWord = new Map<string, number[]>();
+  const shared = new Uint16Array(ordered.length);
+  const sizes = new Uint16Array(ordered.length);
+  const groupOf = new Uint32Array(ordered.length);
+  /** By story, the last article that `canJoin` refused. */
+  const refused = new Uint32Array(ordered.length);
+  let firstInGap = 0;
+  for (const [index, article] of ordered.entries()) {
     const words = contentWords(article.headline);
-    let best: (typeof groups)[number] | null = null;
+    const oldest = article.publishedAt.getTime() - maxGapHours * 3_600_000;
+    while (ordered[firstInGap].publishedAt.getTime() < oldest) firstInGap += 1;
+    for (const word of words) {
+      const list = withWord.get(word) ?? [];
+      for (let i = list.length - 1; i >= 0 && list[i] >= firstInGap; i -= 1) shared[list[i]] += 1;
+      list.push(index);
+      withWord.set(word, list);
+    }
+    let best = groups.length;
     let bestScore = 0;
-    for (const group of groups) {
-      const score = Math.max(...group.words.map((other) => similarity(words, other)));
-      if (score >= SIMILARITY && score > bestScore) {
-        best = group;
-        bestScore = score;
+    for (let other = firstInGap; other < index; other += 1) {
+      const score = shared[other] / (words.size + sizes[other] - shared[other]);
+      // A headline of only stopwords is like no other.
+      if (!(score >= SIMILARITY) || score < bestScore) continue;
+      const group = groupOf[other];
+      // A tie goes to the older story.
+      if ((score === bestScore && group >= best) || refused[group] === index) continue;
+      if (group !== best && !canJoin(groups[group], article)) {
+        refused[group] = index;
+        continue;
       }
+      best = group;
+      bestScore = score;
     }
-    if (best) {
-      best.articles.push(article);
-      best.words.push(words);
-    } else {
-      groups.push({ articles: [article], words: [words] });
-    }
+    shared.fill(0, firstInGap, index);
+    if (best === groups.length) groups.push([]);
+    groups[best].push(article);
+    sizes[index] = words.size;
+    groupOf[index] = best;
   }
   return groups.map((group, index) => ({
     id: `c${index + 1}`,
-    lead: group.articles[0],
-    articles: group.articles,
-    outletCount: new Set(group.articles.map((article) => article.outletDomain)).size,
-    latestAt: new Date(Math.max(...group.articles.map((article) => article.publishedAt.getTime()))),
-    queryHits: new Set(group.articles.flatMap((article) => article.queries)).size,
+    lead: group[0],
+    articles: group,
+    outletCount: new Set(group.map((article) => article.outletDomain)).size,
+    latestAt: group.at(-1)!.publishedAt,
+    queryHits: new Set(group.flatMap((article) => article.queries)).size,
   }));
 }
 
@@ -97,10 +122,13 @@ export function looksPolitical(story: StoryCandidate): boolean {
   return story.articles.some((article) => POLITICS.test(`${article.headline} ${article.snippet ?? ''}`));
 }
 
+// The verb in "rules out a run" and the noun in "debate rules" are not a court's.
+const COURTS = /\b(court|judge|justices?|(ruling|(?<!\b(debate|primary|party|convention|dnc|rnc) )rules)(?! (\w+self )?out\b)|lawsuit|sued|indict\w*|charged|investigation|probe|ethics)\b/i;
+
 const TOPIC_RULES: Array<[NewsTopic, RegExp]> = [
   ['RESULTS', /\b(concedes?|projected winner|race (is )?called|election results|recount|runoff)\b/i],
   ['POLLS', /\b(polls?|polling|survey|leads? by|points? ahead)\b/i],
-  ['COURTS', /\b(court|judge|justices?|ruling|rules|lawsuit|sued|indict\w*|charged|investigation|probe|ethics)\b/i],
+  ['COURTS', COURTS],
   ['VOTING', /\b(early voting|mail[- ]in|absentee|voter (id|rolls?|registration)|polling places?|ballot (access|counting)|turnout)\b/i],
   ['MONEY', /\b(fundrais\w*|raised|donors?|super pac|spending|ad buy|millions?)\b/i],
   ['CAMPAIGN', /\b(campaign\w*|debates?|rall(y|ies)|endorse\w*|ads?|candidates?|race)\b/i],

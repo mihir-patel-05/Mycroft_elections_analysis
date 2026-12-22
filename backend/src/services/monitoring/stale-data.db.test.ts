@@ -19,7 +19,7 @@ function inSchema(url: string): string {
 test('stale data on Postgres: missing tables are skipped, then real rows decide', { skip: !testDatabaseUrl }, async () => {
   const admin = new PrismaClient({ datasources: { db: { url: testDatabaseUrl } } });
   const db = new PrismaClient({ datasources: { db: { url: inSchema(testDatabaseUrl!) } } });
-  const settings = { enabled: true, ticksMaxHours: 6, archiveDueHourEt: 12, dbSizeAlertBytes: 1024 * 1024 * 1024 * 1024 };
+  const settings = { enabled: true, ticksMaxHours: 6, archiveDueHourEt: 12, dbSizeAlertBytes: 1024 * 1024 * 1024 * 1024, news2028MaxHours: null };
   // 1:00 PM Eastern on Dec 21.
   const now = new Date('2026-12-21T18:00:00Z');
   try {
@@ -49,6 +49,19 @@ test('stale data on Postgres: missing tables are skipped, then real rows decide'
     assert.deepEqual(fresh.passed, ['ticks', 'archive']);
     assert.deepEqual(fresh.problems.map((problem) => problem.key), ['db-size']);
     assert.ok(Number(fresh.problems[0].details.sizeMb) >= 1);
+
+    // 2028 news: only its own source counts, and only a run that succeeded. LIKE copies the real columns and types.
+    await admin.$executeRawUnsafe(`CREATE TABLE ${SCHEMA}.data_sources (LIKE public.data_sources INCLUDING DEFAULTS)`);
+    await admin.$executeRawUnsafe(`CREATE TABLE ${SCHEMA}.ingestion_runs (LIKE public.ingestion_runs INCLUDING DEFAULTS)`);
+    await admin.$executeRawUnsafe(`INSERT INTO ${SCHEMA}.data_sources (id, key, name, type, attribution_text, updated_at)
+      VALUES ('s1', 'apify-google-news-2028', 'x', 'OTHER', 'x', now()), ('s2', 'apify-google-news', 'x', 'OTHER', 'x', now())`);
+    await admin.$executeRawUnsafe(`INSERT INTO ${SCHEMA}.ingestion_runs (id, source_id, status, parser_version, started_at, completed_at, error_summary, updated_at) VALUES
+      ('r1', 's1', 'SUCCEEDED', 'x', '2026-12-19T18:00:00', '2026-12-19T18:05:00', NULL, now()),
+      ('r2', 's1', 'FAILED', 'x', '2026-12-20T18:00:00', '2026-12-20T18:05:00', 'Apify returned no results', now()),
+      ('r3', 's2', 'SUCCEEDED', 'x', '2026-12-21T17:00:00', '2026-12-21T17:05:00', NULL, now())`);
+    const news = await checkFreshness(db, { enabled: true, ticksMaxHours: null, archiveDueHourEt: null, dbSizeAlertBytes: null, news2028MaxHours: 36 }, now, now);
+    assert.deepEqual(news.failed, []);
+    assert.equal(news.problems[0].message, 'Stale data: the last good search for 2028 news was 47.9 hours ago (threshold 36). The newest one failed: Apify returned no results');
   } finally {
     await admin.$executeRawUnsafe(`DROP SCHEMA IF EXISTS ${SCHEMA} CASCADE`).catch(() => {});
     await db.$disconnect();

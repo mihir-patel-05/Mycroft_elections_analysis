@@ -52,7 +52,16 @@ const HEADLINE_FIELDS = ['title', 'headline'];
 const SNIPPET_FIELDS = ['description', 'snippet', 'summary', 'excerpt'];
 const TIME_FIELDS = ['publishedAt', 'published_at', 'published', 'pubDate', 'publishDate', 'datePublished', 'date', 'time'];
 const OUTLET_FIELDS = ['source', 'publisher', 'sourceName', 'outlet', 'site'];
+const QUERY_FIELDS = ['query', 'searchQuery', 'queryOrTopic', 'feedName', 'keyword', 'sourceInput'];
 const TRACKING_PARAMS = /^(utm_.*|fbclid|gclid|dclid|mc_cid|mc_eid|cmpid|ocid|taid|smid|ref|referrer|outputtype|amp)$/i;
+
+/** The search that returned a row, as the actor reports it. Actors name the field differently; one nests it in `metadata`. */
+export function itemQuery(item: Record<string, unknown>): string | null {
+  const metadata = item.metadata && typeof item.metadata === 'object' ? item.metadata as Record<string, unknown> : {};
+  const found = [...QUERY_FIELDS.map((field) => item[field]), metadata.keyword]
+    .find((value): value is string => typeof value === 'string' && value.trim() !== '');
+  return found === undefined ? null : storable(found);
+}
 
 /** Lowercase host without `www.`, no tracking parameters, fragment, or AMP suffix. */
 export function canonicalizeUrl(raw: string): string | null {
@@ -90,10 +99,13 @@ export function isGoogleNewsLink(url: string): boolean {
   }
 }
 
+/** Without NUL characters and halves of cut emoji. The database refuses both, and one of them would fail a whole run. */
+const storable = (value: string) => value.replace(/\0|\p{Surrogate}/gu, '');
+
 function text(value: unknown): string | null {
   if (typeof value !== 'string') return null;
-  const clean = value.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'").replace(/\s+/g, ' ').trim();
+  const clean = storable(value).replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
   return clean || null;
 }
 
@@ -239,8 +251,8 @@ export function normalizeItems(items: unknown[], options: NormalizeOptions = {})
     const headline = cleanHeadline(rawHeadline, outlet);
     const snippetText = text(first(item, SNIPPET_FIELDS));
     // Some actors repeat the headline as the description; that adds nothing.
-    const snippet = snippetText && headlineKey(snippetText) !== headlineKey(headline) ? snippetText.slice(0, SNIPPET_MAX) : null;
-    const query = typeof item.query === 'string' ? item.query : typeof item.searchQuery === 'string' ? item.searchQuery : null;
+    const snippet = snippetText && headlineKey(snippetText) !== headlineKey(headline) ? [...snippetText].slice(0, SNIPPET_MAX).join('') : null;
+    const query = itemQuery(item);
 
     // The same story at the same link, or at another link on the same outlet.
     const outletKey = `${domain}|${headlineKey(headline)}`;
