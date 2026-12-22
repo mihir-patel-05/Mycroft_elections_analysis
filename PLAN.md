@@ -87,6 +87,7 @@ The feature IDs match the Spec Kit inputs (`06-features.md`). Each feature becom
 | 16 | F-60 | Monte Carlo seats and tipping points (the first Python model) | #150 | P2 | March to early April 2027 |
 | 17 | — | Whitehall backlog: share links #198, "what's still out" #177, redistricting tracker #162, "as of" #179, the 2028 map #148 and #161, then #158, #172, #184, #147, #170, #169 and #171, #174 | — | P2–P3 | Mid-April 2027 on |
 | 18 | F-80 to F-99 | **Phase 2C, the 2028 forecast:** polls for 2028 (F-80), the lean and the national environment (F-81, F-82), the presidential, Senate and House forecasts (F-83, F-84), scenarios, paths and model variants (F-85 to F-87), a map users fill in themselves for each party's nomination and for the general election (F-99), the signal board and track record (F-88, F-89), the road to 2028 (F-94 to F-96) and election night (F-97, F-98). Listed in `Phase_2C.md` section 4. It pulls #162, #148, #161 and #177 ahead in row 17 | #149, #160, #172, #167, #180 | P2 | Mid-April 2027 to September 2028, in stages *(proposed)*; first public forecast July 2027 |
+| 19 | F-101 | **2028 News tab:** articles about the presidential race, found through Apify (`specs/021-2028-news/`) | No issue yet | P2 | Built Dec 22, switched off. Collection starts once the owner adds the Apify token and chooses a scraper |
 
 **Added Nov 26** (F-17, F-16 and F-07; their order, priority and dates above are proposed):
 

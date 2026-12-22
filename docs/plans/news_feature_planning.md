@@ -1,6 +1,13 @@
 # 2028 News tab: articles about the presidential race, found through Apify
 
-**Status:** proposed; the scraper test (step 0) is written, nothing else is built · **Date:** Dec 22, 2026 · **Proposed ID:** F-101, `specs/021-2028-news/`
+**Status:** steps 1 and 3 to 5 are built and switched off. The tab says "Pending connection" until Apify is set up. Steps 0 and 2 need the Apify token · **Date:** Dec 22, 2026 · **ID:** F-101, `specs/021-2028-news/`
+
+**To turn it on,** in this order:
+
+1. Add `APIFY_TOKEN` to `backend/.env`, run `npm run test:news-actors`, and choose a scraper.
+2. On Railway's `api`: `APIFY_TOKEN`, `APIFY_NEWS_ACTOR_ID`, and the `RESULTS_ARTIFACT_BUCKET` settings if they aren't there yet, since the raw answers are lost on each deploy without them.
+3. `npm run sync:news-2028 -- --dry-run` shows what a run would search, its cost and anything still missing.
+4. `NEWS_2028_ENABLED=true` on `api`. This starts the daily spending. The first search runs at the next 6:15 AM ET, or by hand with `npm run sync:news-2028`.
 
 ## 1. The short version
 
@@ -253,7 +260,7 @@ New backend test files go in `test:results`. The new tab changes the fixed tab l
 | 1 | ~~How much to spend?~~ **Settled Dec 22:** the October credit is still there, so start on the recommended option (daily, 12 per search). The price is now $18 to $23 a month, not the $11 to $14 first given | Done |
 | 2 | **Show "May be related" by default?** | Yes, labelled, with the switch to hide it |
 | 3 | **Show the search summary under each headline?** | No, for the reasons in section 3. Top stories does show it, so choose one rule before the public release |
-| 4 | **Where does this fall in the order?** | Collection (step 1) soon, the page after it. It needs a row in `PLAN.md` section 0.4 and the F-101 ID in `06-features.md` |
+| 4 | **Where does this fall in the order?** | Collection (step 1) soon, the page after it. It has a row in `PLAN.md` section 0.4 and still needs the F-101 ID in `06-features.md` |
 | 5 | **What happens to the old Top stories feed?** | Leave it off. If you want it back, its midterm searches need replacing first |
 
 ## Sources

@@ -18,11 +18,14 @@ In `PATHS` (`CODE/src/features/whitehall/paths.ts`). `VITE_FEATURE_2028` set to 
 | 2028 hub | `/2028` | Built |
 | Your map | `/2028/map` | Built |
 | Primaries | `/2028/primaries` | Built |
+| News | `/2028/news` | Built. "Pending connection" until Apify is set up (`specs/021-2028-news/`) |
 | Forecast, Scenarios, Paths to 270, Signal board, Track record, Election night 2028 | `/2028/forecast`, `/scenarios`, `/paths`, `/signals`, `/track-record`, `/night` | "Released soon" page |
 
 ## Reads and writes
 
 **`GET /api/v1/field/2028`** answers `FieldData` (`CODE/src/features/whitehall/api/types.ts`), in the `{ data, meta }` envelope, cached as `short`. Admin statuses map to lower case; `DECLINED` people are left out, and also hide the same person in polls.
+
+**`GET /api/v1/news/2028`** and **`/api/admin/election-news`**: see `backend/src/features/election-news/contracts.ts`.
 
 **`/api/admin/presidential-field`**, behind the admin login:
 
