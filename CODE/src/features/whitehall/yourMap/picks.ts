@@ -20,8 +20,11 @@ export interface YourMap {
   senate: Record<string, Side>;
   /** Candidate keys; null is "not decided". */
   nominees: Record<Side, string | null>;
+  /** Changes to each party's list of candidates: names added, in the order they were, and the keys of people taken off. */
+  lists: Record<Side, ListChanges>;
 }
-export const EMPTY_MAP: YourMap = { dem: {}, rep: {}, president: {}, senate: {}, nominees: { D: null, R: null } };
+export interface ListChanges { added: string[]; removed: string[] }
+export const EMPTY_MAP: YourMap = { dem: {}, rep: {}, president: {}, senate: {}, nominees: { D: null, R: null }, lists: { D: { added: [], removed: [] }, R: { added: [], removed: [] } } };
 
 const byName = (a: string, b: string) => unitName(a).localeCompare(unitName(b));
 /** "Ohio", "Maine's 2nd district". */
@@ -54,4 +57,5 @@ export function paint(map: YourMap, mode: Mode, unit: string, brush: string | nu
   const { [unit]: before, ...rest } = map[mode] as Picks;
   return { ...map, [mode]: brush === null || brush === before ? rest : { ...rest, [unit]: brush } };
 }
+/** Clears the picks of one mode. The lists of candidates stay as the viewer made them. */
 export const clearMode = (map: YourMap, mode: Mode): YourMap => ({ ...map, [mode]: {} });

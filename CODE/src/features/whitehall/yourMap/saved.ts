@@ -71,7 +71,8 @@ export function savedSummary(text: string) {
     size(map.dem) ? `${size(map.dem)} Democratic nomination ${size(map.dem) === 1 ? "state" : "states"}` : "",
     size(map.rep) ? `${size(map.rep)} Republican nomination ${size(map.rep) === 1 ? "state" : "states"}` : "",
   ].filter(Boolean);
-  return parts.join(" · ") || "Nominees only";
+  if (parts.length) return parts.join(" · ");
+  return map.nominees.D || map.nominees.R ? "Nominees only" : "Changes to the candidate lists only";
 }
 
 /** The list, kept in step with other tabs. */

@@ -10,10 +10,12 @@ import type { MapLayerId } from "../map/types";
 import { NoData, Pane, PartyMark, ReadState, ScreenHead, SourceLine } from "../ui/parts";
 import { mapFromText, mapText } from "../yourMap/address";
 import { BrushPanel } from "../yourMap/BrushPanel";
-import { brushesFor, candidatesOf, nomineeName } from "../yourMap/brushes";
+import { brushesFor, nomineeName } from "../yourMap/brushes";
 import { ElectoralPane, NominationPane, SenatePane } from "../yourMap/Counts";
 import { picksFrom2024 } from "../yourMap/count";
 import { KeepPanel } from "../yourMap/KeepPanel";
+import { ListPanel } from "../yourMap/ListPanel";
+import { peopleFor } from "../yourMap/lists";
 import { NomineePickers } from "../yourMap/NomineePickers";
 import { clearMode, isNomination, isUnit, type Mode, paint, PARTY_OF, unitName } from "../yourMap/picks";
 import { SeatTable } from "../yourMap/SeatTable";
@@ -78,7 +80,8 @@ export default function YourMapScreen() {
 
   const nominees = { D: nomineeName(field, map, "D"), R: nomineeName(field, map, "R") };
   const painting = brushes.find((item) => item.id === brush)?.label ?? "Eraser";
-  const nobody = isNomination(mode) && field !== null && candidatesOf(field, PARTY_OF[mode]).length === 0;
+  const nobody = isNomination(mode) && field !== null && peopleFor(map, field, PARTY_OF[mode]).length === 0;
+  const cut = isNomination(mode) && map.lists[PARTY_OF[mode]].removed.length > 0;
   const empty = Object.keys(map[mode]).length === 0;
 
   return (
@@ -108,13 +111,20 @@ export default function YourMapScreen() {
             </Pane>
           </div>
         ) : null}
+        {isNomination(mode) ? (
+          <div className="ym-setup">
+            <ListPanel key={mode} map={map} field={field} side={PARTY_OF[mode]} change={change}
+              onAdded={(key) => setChosen((all) => ({ ...all, [mode]: key }))} onChanged={() => { setLast(null); setSaid(""); }} />
+          </div>
+        ) : null}
         <div className="ym-tools">
           <Pane title="Paint with" actions={<>
             <button type="button" className="btn sm" disabled={!undoes} title={undoes ? `Undo: ${undoes}` : undefined} onClick={() => { undo(); setLast(null); setSaid(`Undone: ${undoes}`); }}>Undo</button>
             <button type="button" className="btn sm" disabled={empty} onClick={() => { change("clearing the map", (now) => clearMode(now, mode)); setLast(null); setSaid("Map cleared"); }}>Clear</button>
           </>}>
             {isNomination(mode) ? <ReadState loading={read.isPending} error={read.error} what="the list of candidates" retry={() => void read.refetch()} /> : null}
-            {nobody ? <NoData>Nobody is on our list for the {PARTY_NAMES[PARTY_OF[mode]]} nomination yet. People are added when they declare, or when a national poll asks about them.</NoData> : null}
+            {nobody && cut ? <NoData>You have taken everyone off this list. Put someone back, or add a name.</NoData> : null}
+            {nobody && !cut ? <NoData>Nobody is on our list for the {PARTY_NAMES[PARTY_OF[mode]]} nomination yet. People are added when they declare, or when a national poll asks about them. You can add a name to your own map now.</NoData> : null}
             {isNomination(mode) && brushes.length === 0 ? null : <BrushPanel brushes={brushes} brush={brush} onBrush={(next) => setChosen((all) => ({ ...all, [mode]: next }))} />}
           </Pane>
         </div>

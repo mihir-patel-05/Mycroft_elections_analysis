@@ -24,6 +24,9 @@ export default function PrimariesScreen() {
               <FieldParty candidates={answer.data.candidates} party="R" />
               {answer.data.candidates.some((person) => person.party === "O") ? <FieldParty candidates={answer.data.candidates} party="O" /> : null}
             </div>
+            <p className="small h28-gap">
+              Someone missing, or someone you'd leave out? Change the <Link to={`${PATHS.yourMap}?mode=dem`}>Democratic list</Link> or the <Link to={`${PATHS.yourMap}?mode=rep`}>Republican list</Link> on your own map.
+            </p>
             <FieldSource data={answer.data} meta={answer.meta} />
           </>
         ) : <ReadState loading={field.isPending} error={field.error} what="the field" retry={() => void field.refetch()} />}

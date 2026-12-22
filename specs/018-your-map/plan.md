@@ -5,9 +5,10 @@
 In `CODE/src/features/whitehall/yourMap/`, with the screen in `screens/YourMapScreen.tsx`:
 
 - **`picks.ts`** the map's shape, the places each mode asks about, and one brush stroke.
-- **`address.ts`** reads and writes the address: `pres=D_CAME.R_TXME2`, `dem=jane-q-doe_IANH`, `sen`, `rep`, `dnom`, `rnom`, `mode`.
+- **`address.ts`** reads and writes the address: `pres=D_CAME.R_TXME2`, `dem=jane-q-doe_IANH`, `sen`, `rep`, `dnom`, `rnom`, `mode`, and the list changes `dadd`, `radd`, `dcut`, `rcut`.
 - **`count.ts`** electoral votes, Senate seats, states won, and the sentences. Electoral votes, district votes and the
   2024 result come from the simulator (`electoralVotes.ts`, `model.ts`).
+- **`lists.ts`** adds people to a party's list and takes them off; **`names.ts`** makes keys and tells spellings apart as the backend's `presidential-field/names.ts` does. **`ListPanel.tsx`** is the pane.
 - **`brushes.ts`** a name, fill and letters for each pick. **`yourMapLayer.ts`** turns picks into a layer for the shared map.
 - **`saved.ts`** saved maps, after the simulator's `savedForecast.ts`.
 - **`seats2028.ts`** (shared with the 2028 hub) the seats, holders, seats not up, and the sources, checked Dec 21, 2026.

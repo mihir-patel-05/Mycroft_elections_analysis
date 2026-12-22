@@ -15,6 +15,8 @@ never how someone plans to vote.
 3. **(P2)** As a viewer, I fill in a party's primaries and make a leader the nominee on my presidential map.
 4. **(P2)** As a viewer, I call the Senate seats, and a 50–50 Senate follows the vice president my map elects.
 5. **(P2)** As a viewer using a keyboard or a screen reader, I can do all of this without the map.
+6. **(P2)** As a viewer, I add someone who is missing from a party's list and take off people I don't think will run, before
+   I fill in that party's states.
 
 ## Requirements
 
@@ -36,6 +38,17 @@ never how someone plans to vote.
 - **R8** Where the forecast will go, one "Forecasting features will be released soon" per mode. No likelihood or
   predicted margin from us.
 - **R9** Every colour also has a letter and is said in words.
+- **R10** **Each party's list can be changed** (added Dec 22). In a nomination mode a viewer adds a name or takes someone
+  off, for that party only. It changes this map, never the site's own list.
+  - Added people come after our list and say "added to this map". They can win states and be made the nominee. A name uses
+    the same key as our list would, so someone who later joins our list is shown once.
+  - Someone already on the list is refused, with the same rules for one person's spellings as our own list (016 R8).
+    Naming someone who was taken off puts them back.
+  - Taking someone off clears their states and their nomination, says so, and can be undone. People taken off can be put
+    back. Nobody else's colour changes.
+  - The changes are in the address (`dadd`, `radd`, `dcut`, `rcut`), so links, saved maps and Undo carry them. Clear keeps
+    them. At most 20 names are added per party, of 80 characters each, made only of what names are made of. Someone who
+    still holds a pick in a link is never treated as taken off.
 
 ## Edge cases
 
