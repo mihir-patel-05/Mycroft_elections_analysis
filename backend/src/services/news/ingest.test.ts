@@ -134,6 +134,11 @@ test('text the database would refuse is cleaned: NULs, and emoji cut in half by 
   assert.deepEqual([headline, snippet, outlet, queries], ['Poll of the race 🗳️', `${'x'.repeat(299)}🗳`, 'Paper', ['a b']]);
 });
 
+test('HTML codes are read once: a code that was itself written as text stays text', () => {
+  const [{ headline }] = normalizeItems([{ title: 'Q&amp;A: what &amp;quot;electable&amp;quot; means &#39;28', url: 'https://paper.com/b', publishedAt: hoursAgo(1) }], { now: NOW }).articles;
+  assert.equal(headline, "Q&A: what &quot;electable&quot; means '28");
+});
+
 test('an outlet homepage is never used as the article link', () => {
   // Google News feed rows: an undecoded link, and the outlet's homepage in sourceUrl.
   const items = [
