@@ -45,6 +45,8 @@ ARG VITE_FEATURE_COST_OF_LIVING
 ARG VITE_FEATURE_EARLY_VOTE
 # The 2028 view (docs/plans/phase-2c-implementation.md), on unless "false".
 ARG VITE_FEATURE_2028
+# The 2028 view's News tab (specs/021-2028-news), off unless "true".
+ARG VITE_FEATURE_2028_NEWS
 # Sign in with Google before Whitehall opens (specs/015-google-sign-in). The client ID is public.
 ARG VITE_FEATURE_ACCOUNTS
 ARG VITE_GOOGLE_CLIENT_ID

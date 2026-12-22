@@ -48,3 +48,5 @@ export const costOfLivingEnabled = import.meta.env.VITE_FEATURE_COST_OF_LIVING !
 export const earlyVoteEnabled = import.meta.env.VITE_FEATURE_EARLY_VOTE !== "false";
 /** The 2028 view in Whitehall: the hub, the user's own map, the primaries, and the pages that wait for the forecast. On unless set to "false". See docs/plans/phase-2c-implementation.md. */
 export const view2028Enabled = import.meta.env.VITE_FEATURE_2028 !== "false";
+/** The 2028 view's News tab: articles about the presidential race. On unless set to "false", with the 2028 view; says "Pending connection" until the backend has NEWS_2028_ENABLED and its Apify settings. See specs/021-2028-news/. */
+export const news2028Enabled = view2028Enabled && import.meta.env.VITE_FEATURE_2028_NEWS !== "false";

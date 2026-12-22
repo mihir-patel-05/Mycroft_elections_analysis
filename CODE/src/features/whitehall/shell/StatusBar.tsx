@@ -3,10 +3,11 @@ import { setKalshiWatchdog, useKalshiMarkets } from "@/features/election-monitor
 import { useNationalPolls } from "@/features/polls/nationalPolls";
 import type { LiveResultsState } from "@/features/war-room/results/useLiveResults";
 import { useNow } from "@/features/war-room/useNow";
-import { nationalPollsEnabled, pollsEnabled } from "@/lib/featureFlags";
+import { nationalPollsEnabled, news2028Enabled, pollsEnabled } from "@/lib/featureFlags";
 import { useField } from "../api/client";
 import { dateTimeEt } from "../format";
-import { fieldFeed, forecastFeed, primaryPollsFeed } from "../hub2028/feeds";
+import { fieldFeed, forecastFeed, newsFeed, primaryPollsFeed } from "../hub2028/feeds";
+import { useNews2028 } from "../hub2028/news/news";
 import { usePrimaryPolls } from "../hub2028/primaryPolls";
 import { callsFeed, certificationFeed, pollsFeed, pricesFeed, resultsFeed, type Feed } from "./feeds";
 
@@ -37,7 +38,8 @@ export function StatusBar({ results }: { results: LiveResultsState }) {
 
 /** The 2028 view: only what its own screens show. */
 export function StatusBar2028() {
-  return <FeedLine feeds={[fieldFeed(useField()), primaryPollsFeed(usePrimaryPolls(), pollsEnabled), forecastFeed]} />;
+  const news = useNews2028();
+  return <FeedLine feeds={[fieldFeed(useField()), primaryPollsFeed(usePrimaryPolls(), pollsEnabled), ...(news2028Enabled ? [newsFeed(news)] : []), forecastFeed]} />;
 }
 
 /** Quick reconnects, such as after a deploy, say nothing. */

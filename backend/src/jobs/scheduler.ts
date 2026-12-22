@@ -16,6 +16,7 @@ import { runScheduleESync } from '../services/outside-spending/run-schedule-e-sy
 import { runFredSync } from '../services/fred/run-fred-sync.js';
 import { runPollSync } from '../services/polls/run-poll-sync.js';
 import { newsConfigProblem, runNewsSync } from '../services/news/run-news-sync.js';
+import { electionNewsProblem, runElectionNews, withoutSecrets } from '../features/election-news/run.js';
 import { syncIdeologyScores } from '../services/ideology.service.js';
 import { electionService } from '../services/election.service.js';
 import { fecApiService, type FECCommittee } from '../services/fec-api.service.js';
@@ -530,9 +531,32 @@ export function initializeScheduler(): void {
       },
       { timezone: 'America/New_York' },
     );
-    console.log(`📰 News sync: in process, cron "${env.NEWS_SYNC_CRON}" ET\n`);
+    console.log('📰 News sync: in process, at the times in NEWS_SYNC_CRON (ET)\n');
   } else if (env.NEWS_ENABLED && env.NEWS_SCHEDULER_IN_PROCESS) {
-    console.log(`News sync scheduler disabled: ${newsProblem ?? `NEWS_SYNC_CRON "${env.NEWS_SYNC_CRON}" is not a valid cron expression`}`);
+    console.log(`News sync scheduler disabled: ${newsProblem ?? 'NEWS_SYNC_CRON is not a valid cron expression'}`);
+  }
+
+  // News about the 2028 race: once a day. Never at boot, since each run spends Apify credit and the app restarts often.
+  if (env.NEWS_2028_ENABLED) {
+    const problem = electionNewsProblem();
+    if (problem) console.log(`2028 news scheduler disabled: ${problem}`);
+    else {
+      cron.schedule(
+        env.NEWS_2028_SYNC_CRON,
+        async () => {
+          console.log('\n⏰ Scheduled 2028 news run triggered');
+          try {
+            const stats = await runElectionNews();
+            console.log(`📰 2028 news run ${stats.status}: ${stats.newArticles} new of ${stats.usable} articles, $${stats.costUsd.toFixed(4)}${stats.reason ? ` (${stats.reason})` : ''}`);
+          } catch (error) {
+            if (error instanceof SyncAlreadyRunningError) console.log('📰 2028 news run skipped: another run holds the lease');
+            else console.error('❌ Scheduled 2028 news run failed:', withoutSecrets(error instanceof Error ? error.message : String(error)));
+          }
+        },
+        { timezone: 'America/New_York' },
+      );
+      console.log('📰 2028 news: at the times in NEWS_2028_SYNC_CRON (ET)\n');
+    }
   }
 }
 

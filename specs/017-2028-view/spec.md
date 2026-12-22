@@ -20,10 +20,10 @@ is a forecast. Shapes and addresses are in `docs/plans/phase-2c-contracts.md`.
 ## Requirements
 
 - **R1** The view follows from the address: `/2028` and everything under it is the 2028 view. `/` stays the home page.
-- **R2** 2028 tabs, in order: 2028 hub, Your map, Primaries, Forecast, Scenarios, Paths to 270, Signal board, Track
-  record, Election night.
+- **R2** 2028 tabs, in order: 2028 hub, Your map, Primaries, News, Forecast, Scenarios, Paths to 270, Signal board,
+  Track record, Election night. News is there unless `VITE_FEATURE_2028_NEWS` is "false" (spec 021).
 - **R3** The 2028 view never shows the 2026 record's time or certified count. Its status line covers the presidential
-  field, primary polls and the forecast.
+  field, primary polls, news when it is on, and the forecast.
 - **R4** The find box finds both views' screens, the open view's first. A 2028 screen is marked "2028 screen".
 - **R5** Forecast, Scenarios, Paths to 270, Signal board, Track record and Election night 2028 each show one line on
   what they will do and "Forecasting features will be released soon". No numbers or charts.

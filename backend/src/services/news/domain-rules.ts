@@ -19,7 +19,7 @@ const EXCLUDED_DOMAINS = new Set([
 ]);
 
 /** Official press releases (house.gov, senate.gov, whitehouse.gov) and campaign sites. */
-const EXCLUDED_PATTERNS = [/(^|\.)house\.gov$/, /(^|\.)senate\.gov$/, /(^|\.)whitehouse\.gov$/, /for(congress|senate|america)\.(com|org)$/];
+const EXCLUDED_PATTERNS = [/(^|\.)house\.gov$/, /(^|\.)senate\.gov$/, /(^|\.)whitehouse\.gov$/, /for(congress|senate|america|president)\.(com|org)$/];
 
 export function isExcludedDomain(domain: string): boolean {
   const host = domain.toLowerCase().replace(/^www\./, '');

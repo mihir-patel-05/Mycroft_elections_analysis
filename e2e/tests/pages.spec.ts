@@ -50,6 +50,7 @@ const SCREENS: Array<{ path: string; title: string }> = [
   { path: '/2028', title: '2028 hub' },
   { path: '/2028/map', title: 'Your map' },
   { path: '/2028/primaries', title: 'Primaries' },
+  { path: '/2028/news', title: 'News 2028' },
   { path: '/2028/forecast', title: 'Forecast' },
   { path: '/2028/scenarios', title: 'Scenarios' },
   { path: '/2028/paths', title: 'Paths to 270' },
