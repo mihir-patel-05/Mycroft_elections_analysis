@@ -36,12 +36,6 @@ const rows = (now = NOW) => [
   row('bakery', 'Local bakery wins a prize for its bread', { now }),
 ];
 
-function inUtc(url: string): string {
-  const parsed = new URL(url);
-  parsed.searchParams.set('options', '-c timezone=UTC');
-  return parsed.toString();
-}
-
 function fakeSearch(answer: unknown[] | Error, costUsd: number | null = 0.05) {
   const requests: NewsSearchRequest[] = [];
   const client: NewsSearchClient = {
@@ -70,8 +64,7 @@ test('days: 7 the first time, one for a daily run a little early or late, and ne
 });
 
 describe('one run of 2028 news, with a database', { skip: !testDatabaseUrl }, () => {
-  // The spend caps compare times in the session's time zone. Production's is UTC, and a laptop's may not be.
-  const db = new PrismaClient({ datasources: { db: { url: inUtc(testDatabaseUrl!) } } });
+  const db = new PrismaClient({ datasources: { db: { url: testDatabaseUrl } } });
   const mine = { ingestionRun: { source: { key: SOURCE_KEY } } };
 
   const clean = async () => {
