@@ -1,9 +1,9 @@
 /** The Express app: middleware in order, then the routes. `server.ts` starts it, and tests can use it without the background jobs. */
-import { reportError } from './services/monitoring/sentry.js';
 import express, { Application, Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import { env } from './config/env.js';
 import routes from './routes/index.js';
+import { errorHandler } from './middleware/error-handler.js';
 import { apiRateLimits } from './middleware/public-rate-limit.js';
 import { cacheDefaults } from './utils/v1-http.js';
 
@@ -75,13 +75,14 @@ app.use((_req: Request, res: Response, next: NextFunction) => {
   next();
 });
 
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
-
 // Rate limits, per visitor. One map page view makes ~10 calls and an open War Room tab about 60 every 15 minutes; people
 // on one campus network or phone carrier share an IP, so the public limit is PUBLIC_RATE_LIMIT_MAX (3,000 by default) and
 // the one for reads answered from memory is CACHED_RATE_LIMIT_MAX (1,500 a minute). The dashboard polls often: 500.
 app.use('/api', apiRateLimits({ admin: 500, cached: env.CACHED_RATE_LIMIT_MAX, public: env.PUBLIC_RATE_LIMIT_MAX }));
+
+// After the limits, so a body that can't be read is counted like any other request.
+app.use('/api', express.json());
+app.use('/api', express.urlencoded({ extended: true }));
 
 // Logging middleware
 app.use((req: Request, res: Response, next: NextFunction) => {
@@ -120,15 +121,4 @@ app.use((req: Request, res: Response) => {
   });
 });
 
-// Error handling middleware
-app.use((err: Error, req: Request, res: Response, next: NextFunction) => {
-  console.error('❌ Unhandled error:', err);
-  // The route pattern when Express matched one, else the path; never the query string.
-  reportError(err, { method: req.method, route: req.route?.path ? `${req.baseUrl}${req.route.path}` : req.path });
-
-  res.status(500).json({
-    error: 'Internal Server Error',
-    message: env.NODE_ENV === 'development' ? err.message : 'Something went wrong',
-    ...(env.NODE_ENV === 'development' && { stack: err.stack }),
-  });
-});
+app.use(errorHandler({ showDetails: env.NODE_ENV === 'development' }));
