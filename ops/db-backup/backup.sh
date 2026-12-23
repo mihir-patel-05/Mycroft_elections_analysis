@@ -27,6 +27,17 @@ if [[ "$SKIP_UPLOAD" != "true" ]]; then
   done
 fi
 
+# Command lines can be read by every process on the machine, so psql and pg_dump get the URL without its password
+# and take the password from PGPASSWORD. A URL in another form is passed on as it is.
+SOURCE_URL="$DATABASE_URL"
+if [[ "$DATABASE_URL" =~ ^(postgres(ql)?://[^:/@?]*):([^@/]*)@(.*)$ ]]; then
+  SOURCE_URL="${BASH_REMATCH[1]}@${BASH_REMATCH[4]}"
+  # Undo the URL's %XX encoding.
+  encoded="${BASH_REMATCH[3]//\\/\\\\}"
+  printf -v PGPASSWORD '%b' "${encoded//%/\\x}"
+  export PGPASSWORD
+fi
+
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 WORK="$(mktemp -d /tmp/db-backup.XXXXXX)"
 SCRATCH="$WORK/scratch"
@@ -36,7 +47,7 @@ RESTORED_COUNTS="$WORK/restored-counts.tsv"
 trap 'rm -rf "$WORK"' EXIT
 
 # Host and database only, never the password.
-SOURCE_DESC="$(psql "$DATABASE_URL" -XAtq -c "select coalesce(inet_server_addr()::text, 'socket') || ' / ' || current_database() || ' / ' || version()")"
+SOURCE_DESC="$(psql "$SOURCE_URL" -XAtq -c "select coalesce(inet_server_addr()::text, 'socket') || ' / ' || current_database() || ' / ' || version()")"
 log "source: $SOURCE_DESC"
 
 COUNT_SQL="select table_name || E'\t' || (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I.%I', table_schema, table_name), false, true, '')))[1]::text
@@ -49,7 +60,7 @@ union all select 'candidate_votes' || E'\t' || count(*) || E'\t' || count(*) fil
 union all select 'market_snapshots' || E'\t' || count(*) || E'\t' || count(*) filter (where captured_hour between '2026-11-03 23:00Z' and '2026-11-04 11:00Z') || E'\t' || coalesce(min(captured_hour)::text, '-') || E'\t' || coalesce(max(captured_hour)::text, '-') from market_snapshots;"
 
 # --- 1 and 2: snapshot, counts and dump -------------------------------------------------------
-coproc SRC { psql "$DATABASE_URL" -XAtq -v ON_ERROR_STOP=1 2>&1; }
+coproc SRC { psql "$SOURCE_URL" -XAtq -v ON_ERROR_STOP=1 2>&1; }
 send() { printf '%s\n' "$1" >&"${SRC[1]}"; }
 # Reads the session's output up to the next marker line.
 read_until_marker() {
@@ -78,7 +89,7 @@ send "$SUMMARY_SQL"; send "select '__END__';"
 read_until_marker > "$WORK/summary.tsv" || fail "election-night summary did not finish"
 
 log "pg_dump starting"
-pg_dump "$DATABASE_URL" --snapshot="$SNAPSHOT" --format=custom --compress=6 --no-owner --no-privileges --file="$DUMP"
+pg_dump "$SOURCE_URL" --snapshot="$SNAPSHOT" --format=custom --compress=6 --no-owner --no-privileges --file="$DUMP"
 send "commit;"; send "\\q"; wait "$SRC_PID" 2>/dev/null || true
 DUMP_BYTES="$(stat -c %s "$DUMP")"
 DUMP_SHA="$(sha256sum "$DUMP" | cut -d' ' -f1)"
