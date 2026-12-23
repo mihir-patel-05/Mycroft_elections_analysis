@@ -30,7 +30,7 @@ const line = (subId: string, date: string, overrides: Partial<FECScheduleE> = {}
 });
 
 /** Pages newest first, two lines per page, with OpenFEC-style keyset cursors. */
-function fakeFec(data: () => FECScheduleE[]) {
+function fakeFec(data: () => FECScheduleE[], count?: () => number) {
   const calls: Array<Record<string, unknown>> = [];
   const client: ScheduleEClient = {
     async getKeysetBatch<T>(_endpoint: string, params: Record<string, unknown>, maxPages: number, initialCursor: FECKeysetCursor = {}) {
@@ -47,6 +47,7 @@ function fakeFec(data: () => FECScheduleE[]) {
       return {
         results: results as T[],
         exhausted,
+        total: count?.() ?? null,
         nextCursor: exhausted || !last ? null : { last_index: String(last.sub_id), last_expenditure_date: last.expenditure_date! },
       };
     },
@@ -143,4 +144,49 @@ test('an impossible amount keeps the stored line instead of replacing or deletin
   assert.deepEqual([stats.window.deleted, stats.window.skipped], [0, 3]);
   assert.deepEqual(await stored(), ['e1', 'e2', 'e3', 'o1', 'o2', 'o3', 'o4']);
   assert.equal(Number((await db.independentExpenditure.findUniqueOrThrow({ where: { subId: 'e2' } })).amount), 1000);
+});
+
+test('an empty or cut-off answer deletes nothing, says so, and is tried again on the next run', { skip: !testDatabaseUrl }, async () => {
+  const many = Array.from({ length: 40 }, (_, index) => line(`w${index}`, '2026-10-01')).concat(Array.from({ length: 40 }, (_, index) => line(`b${index}`, '2026-06-01')));
+  let data = many;
+  const { client } = fakeFec(() => data);
+  await syncScheduleE(db, client, options());
+  assert.equal((await stored()).length, 80);
+  const synced = await db.scheduleESyncState.findUniqueOrThrow({ where: { cycle: CYCLE } });
+
+  // Eight days on, so the weekly backfill is due too, and OpenFEC answers 200 with nothing.
+  const later = (minutes: number) => new Date(NOW.getTime() + 8 * 24 * 60 * 60 * 1000 + minutes * 60_000);
+  data = [];
+  const empty = await syncScheduleE(db, client, options({ now: later(0) }));
+  assert.deepEqual([empty.window.deleted, empty.backfill.deleted, empty.backfill.complete], [0, 0, false]);
+  assert.match(empty.deleteRefused ?? '', /recent window read 0 lines but not 40.*backfill read 0 lines but not 40/);
+  const state = await db.scheduleESyncState.findUniqueOrThrow({ where: { cycle: CYCLE } });
+  assert.match(state.lastError ?? '', /Backfill: read 0 lines/);
+  assert.deepEqual(state.lastWindowSyncedAt, synced.lastWindowSyncedAt, 'the page still shows the last good sync');
+
+  // Half of each list.
+  data = many.filter((_, index) => index % 2 === 0);
+  assert.ok((await syncScheduleE(db, client, options({ now: later(1) }))).deleteRefused);
+  assert.equal((await stored()).length, 80);
+
+  // The full list again, less two withdrawn lines.
+  data = many.filter((item) => item.sub_id !== 'w0' && item.sub_id !== 'b0');
+  const good = await syncScheduleE(db, client, options({ now: later(2) }));
+  assert.deepEqual([good.window.deleted, good.backfill.deleted, good.backfill.complete, good.deleteRefused], [1, 1, true, null]);
+  assert.equal((await stored()).length, 78);
+});
+
+test("a pass that read fewer lines than OpenFEC's own count deletes nothing", { skip: !testDatabaseUrl }, async () => {
+  let data = dataset;
+  let count = 4;
+  const { client } = fakeFec(() => data, () => count);
+  await syncScheduleE(db, client, options());
+  // One line of four is missing, few enough to be a withdrawal, but OpenFEC still counts four.
+  data = dataset.filter((item) => item.sub_id !== 'e2');
+  const short = await syncScheduleE(db, client, options({ now: new Date(NOW.getTime() + 1000) }));
+  assert.equal(short.window.deleted, 0);
+  assert.match(short.deleteRefused ?? '', /read 3 of the 4 lines OpenFEC counts/);
+  count = 3;
+  const withdrawn = await syncScheduleE(db, client, options({ now: new Date(NOW.getTime() + 2000) }));
+  assert.equal(withdrawn.window.deleted, 1);
 });

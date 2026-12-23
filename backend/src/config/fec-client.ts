@@ -18,6 +18,8 @@ export interface FECPaginatedResponse<T> {
     pages: number;
     per_page: number;
     last_indexes?: Record<string, string | number | null>;
+    /** False when `count` is OpenFEC's estimate for a long list. */
+    is_count_exact?: boolean;
   };
   results: T[];
 }
@@ -28,6 +30,8 @@ export interface FECKeysetBatch<T> {
   results: T[];
   nextCursor: FECKeysetCursor | null;
   exhausted: boolean;
+  /** How many results OpenFEC says the whole query has, or null when it gave no exact count. */
+  total?: number | null;
 }
 
 /**
@@ -199,6 +203,7 @@ export class FECClient {
     initialCursor: FECKeysetCursor = {},
   ): Promise<FECKeysetBatch<T>> {
     const allResults: T[] = [];
+    let total: number | null = null;
     let cursor = initialCursor;
     let serializedCursor = JSON.stringify(cursor);
 
@@ -207,21 +212,25 @@ export class FECClient {
         params: { ...params, ...cursor, per_page: 100 },
       });
       const { results, pagination } = response.data;
+      // A reply of another shape is a fault, not the end of the list.
+      if (!Array.isArray(results)) throw new Error(`OpenFEC sent no results list for ${endpoint}`);
+      // The largest seen: an empty last page can carry a count of zero.
+      if (pagination?.is_count_exact !== false && Number.isFinite(pagination?.count)) total = Math.max(total ?? 0, pagination.count);
 
-      if (!results?.length) {
-        return { results: allResults, nextCursor: null, exhausted: true };
+      if (results.length === 0) {
+        return { results: allResults, nextCursor: null, exhausted: true, total };
       }
       allResults.push(...results);
 
       const nextCursor = Object.fromEntries(
-        Object.entries(pagination.last_indexes ?? {}).filter(
+        Object.entries(pagination?.last_indexes ?? {}).filter(
           (entry): entry is [string, string | number] => entry[1] !== null && entry[1] !== undefined,
         ),
       );
       const serializedNextCursor = JSON.stringify(nextCursor);
 
       if (Object.keys(nextCursor).length === 0) {
-        return { results: allResults, nextCursor: null, exhausted: true };
+        return { results: allResults, nextCursor: null, exhausted: true, total };
       }
       if (serializedNextCursor === serializedCursor) {
         throw new Error(`OpenFEC cursor did not advance for ${endpoint}`);
@@ -231,7 +240,7 @@ export class FECClient {
       serializedCursor = serializedNextCursor;
     }
 
-    return { results: allResults, nextCursor: cursor, exhausted: false };
+    return { results: allResults, nextCursor: cursor, exhausted: false, total };
   }
 }
 

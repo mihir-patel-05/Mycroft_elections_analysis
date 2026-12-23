@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { inspect } from 'node:util';
 import { test } from 'node:test';
 import axios from 'axios';
-import { redactFecApiKey } from './fec-client.js';
+import { FECClient, redactFecApiKey } from './fec-client.js';
 
 test('redactFecApiKey removes the API key from a logged axios error', async () => {
   const server = createServer((_req, res) => res.writeHead(500).end('{}'));
@@ -23,4 +23,18 @@ test('redactFecApiKey removes the API key from a logged axios error', async () =
   } finally {
     server.close();
   }
+});
+
+test('a keyset read reports the FEC count, and a reply with no results list is an error', async () => {
+  const client = new FECClient();
+  const replies: unknown[] = [
+    { results: [{ id: 'a' }], pagination: { count: 2, last_indexes: { last_index: 'a' } } },
+    { results: [], pagination: { count: 0 } },
+    { results: [], pagination: { count: 5000, is_count_exact: false } },
+    { error: 'temporarily unavailable' },
+  ];
+  client.get = (async () => ({ data: replies.shift() })) as unknown as typeof client.get;
+  assert.deepEqual(await client.getKeysetBatch('/schedule/'), { results: [{ id: 'a' }], nextCursor: null, exhausted: true, total: 2 });
+  assert.equal((await client.getKeysetBatch('/schedule/')).total, null);
+  await assert.rejects(client.getKeysetBatch('/schedule/'), /no results list/);
 });
