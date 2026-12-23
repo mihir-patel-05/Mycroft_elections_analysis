@@ -37,16 +37,28 @@ function frames(error: Error): string {
   return stack.slice(at === -1 ? 0 : at + message.length).split('\n').filter((line) => /^\s{2,8}at /.test(line)).slice(0, 5).join('\n');
 }
 
-/** One line in the log for an error: its name, code and cleaned message, then where it came from. */
+const codeOf = (error: Error): string => {
+  const { code } = error as { code?: unknown };
+  return typeof code === 'string' || typeof code === 'number' ? String(code) : '';
+};
+
+/** What `error.cause` says, one level deep: a failed fetch is only "fetch failed", and why is in its cause. */
+function causeText({ cause }: Error): string {
+  if (!(cause instanceof Error)) return '';
+  // When every address of a host failed, the cause has a code and no message.
+  const why = [codeOf(cause), safeErrorText(cause)].filter(Boolean).join(': ');
+  return why && ` (cause: ${why})`;
+}
+
+/** One line in the log for an error: its name, code, cleaned message and cause, then where it came from. */
 export function logError(context: string, error: unknown): void {
   if (!(error instanceof Error)) {
     console.error(`${context} ${safeErrorText(error)}`);
     return;
   }
-  const { code } = error as { code?: unknown };
-  const label = `${error.name}${typeof code === 'string' || typeof code === 'number' ? ` ${code}` : ''}`;
+  const label = [error.name, codeOf(error)].filter(Boolean).join(' ');
   const where = frames(error);
-  console.error(`${context} ${label}: ${safeErrorText(error)}${where ? `\n${where}` : ''}`);
+  console.error(`${context} ${label}: ${safeErrorText(error)}${causeText(error)}${where ? `\n${where}` : ''}`);
 }
 
 /** Node exits on a rejected promise that nobody handles, unless something listens. This logs it like any other error. */

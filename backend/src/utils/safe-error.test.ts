@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { createServer, type AddressInfo } from 'node:net';
 import { test } from 'node:test';
 import { inspect } from 'node:util';
 import { PrismaClient } from '@prisma/client';
@@ -25,12 +27,25 @@ test('an ordinary error keeps its message, and secrets are removed from it', () 
 });
 
 test('the log gets the name, code, message and place, and nothing else that hangs on the error', (t) => {
-  const error = Object.assign(new TypeError('fetch failed for token=abc123\n    at main street'), { code: 'ECONNRESET', config: { headers: { 'X-Api-Key': 'abc123' } }, cause: new Error('abc123') });
+  const error = Object.assign(new TypeError('fetch failed for token=abc123\n    at main street'), { code: 'ECONNRESET', config: { headers: { 'X-Api-Key': 'abc123' } }, cause: Object.assign(new Error('GET /x?api_key=abc123 was refused'), { headers: 'abc123' }) });
   const line = logged(t, error);
   assert.match(line, /^❌ It failed: TypeError ECONNRESET: fetch failed for token=\[redacted\]/);
   assert.match(line, /\n\s+at .*safe-error\.test\.ts/);
   assert(!line.includes('abc123'));
   assert.equal(logged(t, 'plain text'), '❌ It failed: plain text');
+});
+
+test('a failed fetch is logged with why it failed', async (t) => {
+  // A port that was free a moment ago, so nothing answers on it.
+  const closed = createServer().listen(0, '127.0.0.1');
+  await once(closed, 'listening');
+  const { port } = closed.address() as AddressInfo;
+  await new Promise((resolve) => closed.close(resolve));
+  assert.match(logged(t, await failure(fetch(`http://127.0.0.1:${port}/`))), /TypeError: fetch failed \(cause: ECONNREFUSED: connect ECONNREFUSED/);
+
+  const everyAddress = new TypeError('fetch failed', { cause: Object.assign(new AggregateError([new Error('one')]), { code: 'ECONNREFUSED' }) });
+  assert.match(logged(t, everyAddress), /TypeError: fetch failed \(cause: ECONNREFUSED\)\n/);
+  assert.match(logged(t, new Error('plain', { cause: 'a string' })), /Error: plain\n/);
 });
 
 test('a rejected promise nobody handled is logged without its request', (t) => {
