@@ -255,7 +255,7 @@ export class EarlyVoteTracker {
     await this.ensureNational();
     const categories: EarlyVoteStateDetail['categories'] = {};
     await Promise.all(EARLY_VOTE_CATEGORIES.map(async (category) => {
-      const national = this.nationalDocs.get(category)?.doc.areas[state];
+      const national = isEarlyVoteState(state) ? this.nationalDocs.get(category)?.doc.areas[state] : undefined;
       if (!national) return;
       const key = stateKey(state, category);
       const held = this.stateDocs.get(key);
@@ -351,7 +351,7 @@ export class EarlyVoteTracker {
     if (!read) {
       read = (async () => {
         const held = this.stateDocs.get(key);
-        const doc = this.docFrom(await this.client.get(`early-vote/${state}/${category}`), state, category, held);
+        const doc = this.docFrom(await this.client.get(`early-vote/${encodeURIComponent(state)}/${category}`), state, category, held);
         if (held && !sameTally(held.doc.total, doc.total)) this.markChanged(key);
         this.stateDocs.set(key, { doc, fetchedAt: this.now() });
       })().finally(() => this.stateReads.delete(key));
