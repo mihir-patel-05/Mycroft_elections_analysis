@@ -72,7 +72,7 @@ export async function checkFreshness(db: RawQueryable, settings: Settings, now: 
     try {
       await check();
     } catch (error) {
-      report.failed.push({ key, reason: safeErrorText(error) });
+      report.failed.push({ key, reason: safeErrorText(error).split('\n').at(-1)! });
     }
   };
 
