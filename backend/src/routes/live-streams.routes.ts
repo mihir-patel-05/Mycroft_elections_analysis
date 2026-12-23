@@ -4,18 +4,18 @@ import { prisma } from '../config/database.js';
 import { env } from '../config/env.js';
 import { verifyAdminAuth } from '../controllers/admin.controller.js';
 import { adminStreams, publicStreams, setPanelShown, StreamInputError, updateStream, type LiveStreamsPayload } from '../services/live-streams.service.js';
+import { asyncHandler } from '../utils/async-handler.js';
+import { LoadCache } from '../utils/load-cache.js';
 import { cache } from '../utils/v1-http.js';
 
 /** GET /api/live-streams: the outlets on the War Room's Live coverage panel. Cached 30 seconds. */
 export const liveStreamsRouter = Router();
-const CACHE_MS = 30_000;
-let cached: { at: number; body: LiveStreamsPayload } | null = null;
+const answers = new LoadCache<LiveStreamsPayload>({ ttlMs: 30_000 });
 
 liveStreamsRouter.get('/', cache('short'), async (_req, res) => {
   if (!env.LIVE_STREAMS_ENABLED) return res.status(404).json({ error: 'Not Found' });
   try {
-    if (!cached || Date.now() - cached.at > CACHE_MS) cached = { at: Date.now(), body: await publicStreams(prisma) };
-    return res.json(cached.body);
+    return res.json(await answers.get('public', () => publicStreams(prisma)));
   } catch (error) {
     console.error('[live-streams] Read failed:', error instanceof Error ? error.message : error);
     return res.status(503).json({ error: 'Live coverage is unavailable' });
@@ -32,28 +32,28 @@ export const streamBody = z.object({
 }).strict();
 export const panelBody = z.object({ shown: z.boolean() }).strict();
 
-adminLiveStreamsRouter.get('/', async (_req, res) => {
+adminLiveStreamsRouter.get('/', asyncHandler(async (_req, res) => {
   res.json(await adminStreams(prisma));
-});
+}));
 
-adminLiveStreamsRouter.put('/panel', async (req, res) => {
+adminLiveStreamsRouter.put('/panel', asyncHandler(async (req, res) => {
   const body = panelBody.safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: 'Send { "shown": true | false }' });
   await setPanelShown(prisma, body.data.shown);
-  cached = null;
+  answers.clear();
   return res.json({ shown: body.data.shown });
-});
+}));
 
-adminLiveStreamsRouter.put('/:key', async (req, res) => {
+adminLiveStreamsRouter.put('/:key', asyncHandler(async (req, res) => {
   const body = streamBody.safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: 'Send { "input": "<YouTube link or id>" } and/or { "isEnabled": true | false }' });
   try {
-    const stream = await updateStream(prisma, req.params.key, body.data);
+    const stream = await updateStream(prisma, String(req.params.key), body.data);
     if (!stream) return res.status(404).json({ error: 'No such outlet' });
-    cached = null;
+    answers.clear();
     return res.json({ stream });
   } catch (error) {
     if (error instanceof StreamInputError) return res.status(400).json({ error: error.message });
     throw error;
   }
-});
+}));

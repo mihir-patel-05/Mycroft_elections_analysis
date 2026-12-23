@@ -7,8 +7,9 @@ import { answerSchema, CountDataSchema, ReplayDataSchema, ReplayPricesDataSchema
 import type { ReadConfig } from './load.js';
 import { getCount, getReplay, getReplayPrices, getReplayRace } from './replay.js';
 import { createNight, minute, removeNight } from './test-fixtures.js';
+import { testDatabase } from '../../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
 const KEY = 'test-replay-night';
 const config: ReadConfig = { enabledProviderKeys: [KEY], showTestData: false };
 

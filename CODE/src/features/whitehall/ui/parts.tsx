@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from "react";
+import { WebLink } from "@/components/WebLink";
 import type { Party, SourceNote } from "../api/types";
 import { asOfEt, PARTY_NAMES } from "../format";
 
@@ -56,7 +57,7 @@ export function SourceLine({ sources, children }: { sources: SourceNote[]; child
       {sources.map((source, index) => (
         <span key={source.name}>
           {index > 0 ? " · " : ""}
-          {source.url ? <a href={source.url} target="_blank" rel="noreferrer">{source.name}</a> : source.name}
+          {source.url ? <WebLink href={source.url}>{source.name}</WebLink> : source.name}
           {source.asOf ? <>, as of <span className="num">{asOfEt(source.asOf)}</span></> : ", time not known"}
           {source.note ? ` (${source.note})` : ""}
         </span>

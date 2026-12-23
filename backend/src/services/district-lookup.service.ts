@@ -10,12 +10,16 @@
  * cached and a daily cap refuses lookups before the plan's allowance runs out.
  */
 
+import { createHmac, randomBytes } from 'node:crypto';
 import { env } from '../config/env.js';
+import { providerFetch } from '../utils/provider-fetch.js';
 import { houseDistrict } from './election.service.js';
 
 const CACHE_LIMIT = 5000;
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const LOOKUPS_PER_REQUEST = 2;
+/** One address comes back as a few KB. */
+const MAX_BYTES = 1024 * 1024;
 
 export interface DistrictMatch {
   state: string;
@@ -94,7 +98,11 @@ export interface DistrictLookupOptions {
 }
 
 export class DistrictLookupService {
-  private readonly cache = new Map<string, { at: number; value: DistrictLookupResult }>();
+  /** Oldest first. An address that could not be found is kept as its error, so asking again is not billed again. */
+  private readonly cache = new Map<string, { at: number; value: DistrictLookupResult | DistrictLookupError }>();
+  private readonly pending = new Map<string, Promise<DistrictLookupResult>>();
+  /** Addresses are kept only as a hash under a key that is never stored, so memory does not list who looked up what. */
+  private readonly hashKey = randomBytes(32);
   private usageDay = '';
   private usedLookups = 0;
   private readonly fetchImpl: typeof fetch;
@@ -106,10 +114,43 @@ export class DistrictLookupService {
   }
 
   async lookupAddress(query: string): Promise<DistrictLookupResult> {
-    const key = query.trim().toLowerCase().replace(/\s+/g, ' ');
-    const cached = this.cache.get(key);
-    if (cached && this.now() - cached.at < CACHE_TTL_MS) return cached.value;
+    const key = createHmac('sha256', this.hashKey).update(query.trim().toLowerCase().replace(/\s+/g, ' ')).digest('base64');
+    this.dropExpired();
+    const cached = this.cache.get(key)?.value;
+    if (cached instanceof DistrictLookupError) throw cached;
+    if (cached) return cached;
 
+    // Someone asking for an address that is already being looked up shares that billed lookup.
+    const running = this.pending.get(key);
+    if (running) return running;
+    const lookup = this.request(query);
+    this.pending.set(key, lookup);
+    try {
+      const value = await lookup;
+      this.keep(key, value);
+      return value;
+    } catch (error) {
+      if (error instanceof DistrictLookupError && error.kind === 'unresolvable') this.keep(key, error);
+      throw error;
+    } finally {
+      this.pending.delete(key);
+    }
+  }
+
+  /** Deletes answers past their day. They name an address, so they must not wait for the next lookup to go. */
+  dropExpired(): void {
+    for (const [key, { at }] of this.cache) {
+      if (this.now() - at < CACHE_TTL_MS) return;
+      this.cache.delete(key);
+    }
+  }
+
+  private keep(key: string, value: DistrictLookupResult | DistrictLookupError): void {
+    if (this.cache.size >= CACHE_LIMIT) this.cache.delete(this.cache.keys().next().value!);
+    this.cache.set(key, { at: this.now(), value });
+  }
+
+  private async request(query: string): Promise<DistrictLookupResult> {
     if (!this.options.apiKey) {
       throw new DistrictLookupError('unavailable', 'District lookup is not configured');
     }
@@ -123,7 +164,7 @@ export class DistrictLookupService {
 
     let response: Response;
     try {
-      response = await this.fetchImpl(url, { signal: AbortSignal.timeout(10_000) });
+      response = await providerFetch(url, { base: this.options.baseUrl, fetchImpl: this.fetchImpl, maxBytes: MAX_BYTES, signal: AbortSignal.timeout(10_000) });
     } catch {
       console.warn('⚠️  Geocodio lookup failed: network error');
       throw new DistrictLookupError('unavailable', 'District lookup is unavailable');
@@ -140,9 +181,6 @@ export class DistrictLookupService {
     const body = (await response.json()) as { results?: GeocodioResult[] };
     const value = parseGeocodioResult(body.results?.[0]);
     if (!value) throw new DistrictLookupError('unresolvable', 'No congressional district found for that address');
-
-    if (this.cache.size >= CACHE_LIMIT) this.cache.delete(this.cache.keys().next().value!);
-    this.cache.set(key, { at: this.now(), value });
     return value;
   }
 
@@ -155,7 +193,7 @@ export class DistrictLookupService {
     }
     if (this.usedLookups + LOOKUPS_PER_REQUEST > this.options.dailyLookupLimit) {
       console.warn('⚠️  Geocodio daily lookup limit reached');
-      throw new DistrictLookupError('unavailable', 'Daily district lookup limit reached');
+      throw new DistrictLookupError('unavailable', 'District lookup is unavailable');
     }
     this.usedLookups += LOOKUPS_PER_REQUEST;
   }
@@ -166,3 +204,6 @@ export const districtLookupService = new DistrictLookupService({
   baseUrl: env.GEOCODIO_API_BASE_URL,
   dailyLookupLimit: env.GEOCODIO_DAILY_LOOKUP_LIMIT,
 });
+
+// Also when nobody is looking anything up.
+setInterval(() => districtLookupService.dropExpired(), 60 * 60 * 1000).unref();

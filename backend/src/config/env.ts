@@ -1,6 +1,11 @@
+import { randomBytes } from 'node:crypto';
 import { config } from 'dotenv';
 import { z } from 'zod';
+import { deployedMode } from './deployed-mode.js';
+import { refusedMadeUpData } from './made-up-data.js';
 import { settingProblems } from './env-problems.js';
+import { isPlaceholder } from './placeholders.js';
+import { isSecureProviderUrl } from '../utils/provider-url.js';
 
 config();
 
@@ -18,25 +23,29 @@ const DEFAULT_TRACKED_EVENTS = [
   ...['IA', 'NH', 'NV', 'SC'].flatMap((state) => [`KXDPRESPRIMARY-28${state}`, `KXRPRESPRIMARY-28${state}`]),
 ];
 
+/** A data provider's address: https (or wss), or plain on this machine for a stub. Blank means the default. */
+const providerUrl = (fallback: string, protocol: 'https' | 'wss' = 'https') => z.string().trim()
+  .refine((value) => !value || isSecureProviderUrl(value, protocol)).transform((value) => value || fallback).default(fallback);
+
 const envSchema = z.object({
   DATABASE_URL: z.string(),
   // The mock election dashboard must boot before external credentials exist.
   FEC_API_KEY: z.string().trim().optional(),
-  FEC_API_BASE_URL: z.string().default('https://api.open.fec.gov/v1'),
+  FEC_API_BASE_URL: providerUrl('https://api.open.fec.gov/v1'),
   // Address → 2026 congressional district lookup. Without a key the lookup returns 503.
   GEOCODIO_API_KEY: z.string().trim().optional(),
-  GEOCODIO_API_BASE_URL: z.string().default('https://api.geocod.io/v2'),
+  GEOCODIO_API_BASE_URL: providerUrl('https://api.geocod.io/v2'),
   // Billed lookups per UTC day before lookups are refused (free tier is 2,500).
   GEOCODIO_DAILY_LOOKUP_LIMIT: z.string().regex(/^\d+$/).default('2000'),
   // Census Data API for ACS demographics (`npm run sync:acs`). The sync needs an activated key:
   // Census answers keyless requests with a "Missing Key" page. The API server boots without it.
   CENSUS_API_KEY: z.string().trim().optional(),
-  CENSUS_API_BASE_URL: z.string().url().default('https://api.census.gov/data'),
+  CENSUS_API_BASE_URL: providerUrl('https://api.census.gov/data'),
   // ACS 5-year vintage to sync and serve. 2024 covers 2020-2024 and uses 119th Congress districts.
   CENSUS_ACS_YEAR: z.string().regex(/^20\d{2}$/).default('2024'),
   // FRED (St. Louis Fed) economic data. Optional: the API server boots without it.
   FRED_API_KEY: z.string().trim().optional(),
-  FRED_API_BASE_URL: z.string().url().default('https://api.stlouisfed.org/fred'),
+  FRED_API_BASE_URL: providerUrl('https://api.stlouisfed.org/fred'),
   // Economic indicators: the twice-daily FRED sync and GET /api/indicators.
   ECON_INDICATORS_ENABLED: z.enum(['true', 'false']).default('true'),
   // Serve S&P 500 and VIX, whose FRED copies bar reproduction without permission. Off until licensing is cleared.
@@ -52,8 +61,8 @@ const envSchema = z.object({
   KALSHI_API_KEY_ID: z.string().trim().optional(),
   KALSHI_PRIVATE_KEY: z.string().optional(),
   KALSHI_PRIVATE_KEY_PATH: z.string().trim().optional(),
-  KALSHI_WS_URL: z.string().url().default('wss://external-api-ws.kalshi.com/trade-api/ws/v2'),
-  KALSHI_REST_URL: z.string().url().default('https://external-api.kalshi.com/trade-api/v2'),
+  KALSHI_WS_URL: providerUrl('wss://external-api-ws.kalshi.com/trade-api/ws/v2', 'wss'),
+  KALSHI_REST_URL: providerUrl('https://external-api.kalshi.com/trade-api/v2'),
   // Hourly price history in market_snapshots, written while the live feed is connected.
   KALSHI_SNAPSHOTS_ENABLED: z.enum(['true', 'false']).default('true'),
   // Kalshi events the live feed follows beyond the 2026 races (F-20), comma-separated event tickers. Adding a
@@ -77,12 +86,14 @@ const envSchema = z.object({
   // database. With no polls database it reads VoteHub and keeps the answer in memory for 3 hours.
   NATIONAL_POLLS_ENABLED: z.enum(['true', 'false']).default('true'),
   // VoteHub's polling API: free, no key, CC BY 4.0 (credit VoteHub wherever polls are shown).
-  VOTEHUB_API_BASE_URL: z.string().url().default('https://polling.votehub.com'),
+  VOTEHUB_API_BASE_URL: providerUrl('https://polling.votehub.com'),
   // News top stories (docs/plans/news-agents.md, "Scope change"): the Apify sync and GET /api/news/top.
   NEWS_ENABLED: z.enum(['true', 'false']).default('false'),
   APIFY_TOKEN: z.string().trim().optional(),
   // Google News actor chosen by the bake-off, e.g. "someone/google-news-scraper".
   APIFY_NEWS_ACTOR_ID: z.string().trim().optional(),
+  // The actor's build number to run, e.g. "1.2.345", so its author can't change what runs. Unset, its newest build runs.
+  APIFY_NEWS_ACTOR_BUILD: z.string().trim().optional(),
   // JSON object merged over the default actor input; null removes a field and "$QUERIES" is the query list.
   APIFY_NEWS_INPUT_JSON: z.string().optional(),
   // All-in price per 1,000 results, for the estimate that caps each run.
@@ -94,6 +105,8 @@ const envSchema = z.object({
   NEWS_AGENTS_ENABLED: z.enum(['true', 'false']).default('false'),
   ANTHROPIC_API_KEY: z.string().trim().optional(),
   NEWS_PICKER_MODEL: z.string().trim().default('claude-opus-5-5'),
+  // What Agent 10 may spend in 24 hours; past it, code ranks the stories.
+  NEWS_AI_DAILY_BUDGET_USD: z.string().regex(/^\d+(\.\d+)?$/).default('3'),
   NEWS_TOP_STORIES_LIMIT: z.string().regex(/^[1-9]\d*$/).default('12'),
   // Run the news sync inside the API process with node-cron (Testing, until the cron-news service exists).
   NEWS_SCHEDULER_IN_PROCESS: z.enum(['true', 'false']).default('false'),
@@ -112,6 +125,7 @@ const envSchema = z.object({
   NEWS_2028_AI_MODEL: z.string().trim().default('claude-haiku-5-5'),
   NEWS_2028_AI_DAILY_BUDGET_USD: z.string().regex(/^\d+(\.\d+)?$/).default('0.10'),
   PORT: z.string().default('3001'),
+  // A Railway deployment without it runs as production (deployed-mode.ts).
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   FEC_API_MAX_REQUESTS_PER_HOUR: z.string().default('1000'),
   // After the primaries, keep only general election candidates: the scheduled FEC
@@ -121,7 +135,7 @@ const envSchema = z.object({
   // (services/ballot). Runs every 6 hours and after each FEC sync; nothing is written if an
   // aggregate looks incomplete.
   BALLOT_SYNC_ENABLED: z.enum(['true', 'false']).default('true'),
-  CIVICAPI_BASE_URL: z.string().url().default('https://civicapi.org/api/v2'),
+  CIVICAPI_BASE_URL: providerUrl('https://civicapi.org/api/v2'),
   CIVICAPI_HOUSE_RACE_ID: z.string().regex(/^\d+$/).default('87524'),
   CIVICAPI_SENATE_RACE_ID: z.string().regex(/^\d+$/).default('87528'),
   CIVICAPI_TIMEOUT_MS: z.string().regex(/^[1-9]\d*$/).default('20000'),
@@ -129,7 +143,10 @@ const envSchema = z.object({
   ITEMIZED_MAX_PAGES: z.string().default('5'),
   ITEMIZED_REFRESH_HOURS: z.string().default('72'),
   ADMIN_PASSWORD: z.string().optional(),
-  RESEARCHER_JWT_SECRET: z.string().default('dev-researcher-secret-change-me'),
+  // Signs researcher tokens. Required in production; elsewhere a blank one is made up at each start.
+  RESEARCHER_JWT_SECRET: z.string().default(''),
+  // The key for /api/sync. Unset, or left at the example value, those routes answer 503.
+  SYNC_API_KEY: z.string().trim().optional(),
   // Sign in with Google before Whitehall opens (specs/015-google-sign-in). Off until both are set: until then
   // /api/auth/google, /logout and /me answer 503 and write nothing. The client ID is public; there is no secret.
   ACCOUNTS_ENABLED: z.enum(['true', 'false']).default('false'),
@@ -149,11 +166,16 @@ const envSchema = z.object({
   RAILWAY_SERVICE_ADMIN_DASHBOARD_URL: z.string().trim().optional(),
   FEATURE_ELECTION_DASHBOARD: z.enum(['true', 'false']).default('false'),
   RESULTS_PROVIDER_MOCK_ENABLED: z.enum(['true', 'false']).default('false'),
+  // With NODE_ENV=production, mock and test-data results stay off unless this is true (made-up-data.ts). Test sites only.
+  ALLOW_MADE_UP_RESULTS: z.enum(['true', 'false']).default('false'),
   RESULTS_PROVIDER_ENABLED_IDS: z.string().default(''),
   RESULTS_STALE_AFTER_SECONDS: z.string().regex(/^[1-9]\d*$/).default('300'),
   // Requests per visitor IP per 15 minutes on the public API. Visitors on one campus network or phone carrier share
   // an IP, and an open War Room tab makes about 60 requests in 15 minutes, so 600 ran out at about 10 people.
   PUBLIC_RATE_LIMIT_MAX: z.string().regex(/^[1-9]\d*$/).default('3000'),
+  // Requests per visitor IP per minute for what is answered from memory: /api/v1, the Kalshi stream, live streams and
+  // the War Room flags. An open War Room tab makes about 5 a minute, so 1,500 is about 300 tabs behind one address.
+  CACHED_RATE_LIMIT_MAX: z.string().regex(/^[1-9]\d*$/).default('1500'),
   RESULTS_POLL_INTERVAL_SECONDS: z.string().regex(/^[1-9]\d*$/).default('30'),
   RESULTS_PARSER_VERSION: z.string().default('unconfigured'),
   // civicAPI results ingestion (docs/plans/civicapi-results.md). The loop runs only when enabled,
@@ -196,7 +218,7 @@ const envSchema = z.object({
   // EIA weekly gasoline and diesel prices for the Cost of living tab (PLAN.md §4.8). Free key:
   // https://www.eia.gov/opendata/register.php. Without it the fuel sync is off and the tab says so.
   EIA_API_KEY: z.string().trim().optional(),
-  EIA_API_BASE_URL: z.string().url().default('https://api.eia.gov/v2'),
+  EIA_API_BASE_URL: providerUrl('https://api.eia.gov/v2'),
   // GET /api/cost-of-living and the weekly EIA sync.
   COST_OF_LIVING_ENABLED: z.enum(['true', 'false']).default('true'),
   // GET /api/live-streams (the War Room's Live coverage panel). Admins can also hide it without a deploy.
@@ -219,37 +241,46 @@ const envSchema = z.object({
   // GovTrack publishes per-Congress sponsorship-analysis files (ideology + leadership
   // scores derived from cosponsorship networks) under this base path, as
   //   {BASE}/{congress}/sponsorshipanalysis_{h|s}.txt
-  IDEOLOGY_GOVTRACK_BASE_URL: z
-    .string()
-    .default('https://www.govtrack.us/data/analysis/by-congress'),
+  IDEOLOGY_GOVTRACK_BASE_URL: providerUrl('https://www.govtrack.us/data/analysis/by-congress'),
   // The unitedstates/congress-legislators crosswalk maps FEC candidate IDs to
   // GovTrack person IDs so we can join GovTrack scores onto our FEC-keyed candidates.
-  IDEOLOGY_LEGISLATORS_URL: z
-    .string()
-    .default(
-      'https://raw.githubusercontent.com/unitedstates/congress-legislators/main/legislators-current.yaml'
-    ),
+  IDEOLOGY_LEGISLATORS_URL: providerUrl(
+    'https://raw.githubusercontent.com/unitedstates/congress-legislators/main/legislators-current.yaml'
+  ),
 });
 
-const parsed = envSchema.safeParse(process.env);
+/** One setting's text. Only the settings named above are read, one by one: nothing else in the environment is parsed or ends up in `env`. */
+const setting = (name: string): string | undefined => process.env[name];
+const names = Object.keys(envSchema.shape);
+const parsed = envSchema.safeParse(Object.fromEntries(names.filter((name) => setting(name) !== undefined).map((name) => [name, setting(name)])));
 
 if (!parsed.success) {
   const refused = new Set(parsed.error.issues.map((issue) => String(issue.path[0])));
-  const problems = settingProblems(Object.keys(envSchema.shape), refused, (name) => Boolean(process.env[name]));
+  const problems = settingProblems(names, refused, (name) => Boolean(setting(name)));
   console.error(`❌ Invalid environment variables (backend/.env.example lists what each accepts):\n  ${problems.join('\n  ')}`);
   throw new Error('Invalid environment variables');
 }
 
 if (
   parsed.data.NODE_ENV === 'production' &&
-  (parsed.data.RESEARCHER_JWT_SECRET === 'dev-researcher-secret-change-me' ||
-    parsed.data.RESEARCHER_JWT_SECRET.length < 32)
+  (isPlaceholder(parsed.data.RESEARCHER_JWT_SECRET) || parsed.data.RESEARCHER_JWT_SECRET.length < 32)
 ) {
-  throw new Error('RESEARCHER_JWT_SECRET must be explicitly set to at least 32 characters in production');
+  throw new Error('RESEARCHER_JWT_SECRET must be explicitly set to at least 32 characters in production, and not to the example value');
+}
+
+const { warnings, ...deployed } = deployedMode(process.env, parsed.data.RESEARCHER_JWT_SECRET);
+for (const warning of warnings) console.warn(`⚠️  ${warning}`);
+for (const name of refusedMadeUpData({ ...parsed.data, ...deployed })) {
+  console.error(`❌ ${name}=true is ignored in production: it shows made-up results. On a test site, set ALLOW_MADE_UP_RESULTS=true as well`);
+  parsed.data[name] = 'false';
 }
 
 export const env = {
   ...parsed.data,
+  ...deployed,
+  RESEARCHER_JWT_SECRET: parsed.data.RESEARCHER_JWT_SECRET && !isPlaceholder(parsed.data.RESEARCHER_JWT_SECRET)
+    ? parsed.data.RESEARCHER_JWT_SECRET
+    : randomBytes(32).toString('hex'),
   PORT: parseInt(parsed.data.PORT, 10),
   FEC_API_MAX_REQUESTS_PER_HOUR: parseInt(parsed.data.FEC_API_MAX_REQUESTS_PER_HOUR, 10),
   ITEMIZED_COMMITTEES_PER_RUN: parseInt(parsed.data.ITEMIZED_COMMITTEES_PER_RUN, 10),
@@ -274,6 +305,7 @@ export const env = {
   NEWS_RESULTS_PER_QUERY: parseInt(parsed.data.NEWS_RESULTS_PER_QUERY, 10),
   NEWS_DAILY_BUDGET_USD: parseFloat(parsed.data.NEWS_DAILY_BUDGET_USD),
   NEWS_TOTAL_BUDGET_USD: parseFloat(parsed.data.NEWS_TOTAL_BUDGET_USD),
+  NEWS_AI_DAILY_BUDGET_USD: parseFloat(parsed.data.NEWS_AI_DAILY_BUDGET_USD),
   NEWS_AGENTS_ENABLED: parsed.data.NEWS_AGENTS_ENABLED === 'true',
   NEWS_SCHEDULER_IN_PROCESS: parsed.data.NEWS_SCHEDULER_IN_PROCESS === 'true',
   NEWS_2028_ENABLED: parsed.data.NEWS_2028_ENABLED === 'true',
@@ -298,6 +330,7 @@ export const env = {
     .filter(Boolean),
   RESULTS_STALE_AFTER_SECONDS: parseInt(parsed.data.RESULTS_STALE_AFTER_SECONDS, 10),
   PUBLIC_RATE_LIMIT_MAX: parseInt(parsed.data.PUBLIC_RATE_LIMIT_MAX, 10),
+  CACHED_RATE_LIMIT_MAX: parseInt(parsed.data.CACHED_RATE_LIMIT_MAX, 10),
   RESULTS_POLL_INTERVAL_SECONDS: parseInt(parsed.data.RESULTS_POLL_INTERVAL_SECONDS, 10),
   RESULTS_INGESTOR_ENABLED: parsed.data.RESULTS_INGESTOR_ENABLED === 'true',
   RESULTS_INGESTOR_IN_PROCESS: parsed.data.RESULTS_INGESTOR_IN_PROCESS === 'true',

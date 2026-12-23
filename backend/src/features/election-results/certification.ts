@@ -32,7 +32,9 @@ export function httpUrl(value: string): string {
   } catch {
     throw new CertificationInputError('The source must be a full link to the state’s page (https://…)');
   }
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new CertificationInputError('The source must be an http(s) link');
+  if (url.protocol !== 'https:') throw new CertificationInputError('The source must be an https:// link');
+  // "https://sos.ga.gov@example.com" opens example.com, under a link readers take for the state's.
+  if (url.username || url.password) throw new CertificationInputError('The source must not have a name or an @ before the site’s address');
   return url.toString();
 }
 
@@ -55,10 +57,11 @@ export const raceLabel = (contest: { office: string; districtCode: string | null
 /** YYYY-MM-DD in Eastern time, which sorts as text. */
 export const easternDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
 
-/** A date the state acted. A plain YYYY-MM-DD is stored as noon Eastern, so it reads as that day everywhere in the US. */
+/** A date the state acted, YYYY-MM-DD. It is stored as noon Eastern, so it reads as that day everywhere in the US. */
 export function calendarDate(value: string): Date {
-  const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T17:00:00Z` : value);
-  if (Number.isNaN(date.getTime())) throw new CertificationInputError('Enter the date as YYYY-MM-DD');
+  const date = new Date(`${value}T17:00:00Z`);
+  // The last check refuses days that do not exist, which Date rolls over (Nov 31 becomes Dec 1).
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) throw new CertificationInputError('Enter the date as YYYY-MM-DD');
   return date;
 }
 
@@ -143,10 +146,14 @@ export async function setDeadlines(db: PrismaClient, inputs: DeadlineInput[]): P
   return rows.map((row) => row.stateCode);
 }
 
+// A longer line is no count or deadline, and matching one takes time that grows with the square of its length.
+const MAX_COUNT_LINE = 300;
+const MAX_DEADLINE_LINE = 2100;
+
 /** Deadlines pasted one per line: state, date and link, separated by tabs, commas or spaces. Anything after the link is a note. */
 export function parseDeadlines(text: string): DeadlineInput[] {
   return text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line, index) => {
-    const match = /^([A-Za-z]{2})[\s,]+(\d{4}-\d{2}-\d{2})[\s,]+(https?:\/\/[^\s]+?)(?:,?\s+(.*))?$/.exec(line);
+    const match = line.length > MAX_DEADLINE_LINE ? null : /^([A-Za-z]{2})[\s,]+(\d{4}-\d{2}-\d{2})[\s,]+(https?:\/\/[^\s]+?)(?:,?\s+(.*))?$/.exec(line);
     if (!match) throw new CertificationInputError(`Line ${index + 1}: write the state, the date and the link, like “WV, 2026-12-01, https://…”`);
     return { state: match[1], deadline: match[2], sourceUrl: match[3], notes: match[4] ?? null };
   });
@@ -165,6 +172,10 @@ export function parseCounts(text: string, races: Array<Pick<RaceTotals, 'race' |
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.replace(/"([\d,]+)"/g, '$1').trim();
     if (!line) continue;
+    if (line.length > MAX_COUNT_LINE) {
+      problems.push(`“${line.slice(0, 40)}…”: too long to be one candidate’s count`);
+      continue;
+    }
     const inFront = /^([A-Za-z]{2})-(SEN|AL|\d{1,2})\b[\s,|:]*/i.exec(line);
     const district = inFront?.[2].toUpperCase();
     const label = inFront ? `${inFront[1].toUpperCase()}-${district === 'AL' ? '00' : district!.padStart(2, '0')}` : race;

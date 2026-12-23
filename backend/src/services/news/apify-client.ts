@@ -28,6 +28,8 @@ export interface NewsSearchResult {
   items: unknown[];
   actorId: string;
   runId: string;
+  /** The actor's version that ran, when Apify reports it. */
+  build?: string | null;
   status: string;
   /** What Apify billed for the run, when it reports it. */
   costUsd: number | null;
@@ -102,7 +104,13 @@ export function buildActorInput(request: NewsSearchRequest, overrides: Record<st
 /** Parses APIFY_NEWS_INPUT_JSON; anything but a JSON object is a configuration error. */
 export function parseInputOverrides(json: string | undefined): Record<string, unknown> {
   if (!json?.trim()) return {};
-  const parsed: unknown = JSON.parse(json);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(json);
+  } catch {
+    // The parser's own message quotes the setting, and this one is logged.
+    throw new Error('APIFY_NEWS_INPUT_JSON is not valid JSON');
+  }
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
     throw new Error('APIFY_NEWS_INPUT_JSON must be a JSON object');
   }
@@ -112,6 +120,8 @@ export function parseInputOverrides(json: string | undefined): Record<string, un
 export interface ApifyNewsClientOptions {
   token: string;
   actorId: string;
+  /** The actor's version to run. Without it, the author's newest one runs, whatever has changed in it. */
+  build?: string;
   inputOverrides?: Record<string, unknown>;
   /** How long to wait for the run before aborting it. */
   waitSecs?: number;
@@ -127,6 +137,7 @@ export class ApifyNewsClient implements NewsSearchClient {
    * pay for a second one that no cap counts.
    */
   private readonly starter: ApifyClient;
+  private readonly build: string | undefined;
   private readonly overrides: Record<string, unknown>;
   private readonly waitSecs: number;
 
@@ -135,6 +146,7 @@ export class ApifyNewsClient implements NewsSearchClient {
     const { token, baseUrl } = options;
     this.client = new ApifyClient({ token, baseUrl });
     this.starter = new ApifyClient({ token, baseUrl, maxRetries: 0 });
+    this.build = options.build || undefined;
     this.overrides = options.inputOverrides ?? {};
     this.waitSecs = options.waitSecs ?? 600;
   }
@@ -143,6 +155,7 @@ export class ApifyNewsClient implements NewsSearchClient {
     const started = await this.starter.actor(this.actorId).start(buildActorInput(request, this.overrides), {
       maxItems: request.maxItems,
       maxTotalChargeUsd: request.maxChargeUsd,
+      build: this.build,
     });
     const run = await this.client.run(started.id).waitForFinish({ waitSecs: this.waitSecs });
     if (run.status === 'READY' || run.status === 'RUNNING') {
@@ -158,6 +171,7 @@ export class ApifyNewsClient implements NewsSearchClient {
       items,
       actorId: this.actorId,
       runId: run.id,
+      build: run.buildNumber ?? null,
       status: run.status,
       costUsd: typeof run.usageTotalUsd === 'number' ? run.usageTotalUsd : null,
     };

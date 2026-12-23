@@ -5,8 +5,9 @@ import { PrismaClient } from '@prisma/client';
 import { ACS_SOURCE_KEY, syncAcs } from './acs-sync.js';
 import { CensusClient } from './census-client.js';
 import { fakeCensusFetch } from './test-fixtures.js';
+import { testDatabase } from '../../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
 // A vintage no real sync uses, so the test never touches real rows.
 const YEAR = 2099;
 

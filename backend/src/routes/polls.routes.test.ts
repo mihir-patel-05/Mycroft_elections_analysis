@@ -23,6 +23,34 @@ test('poll queries are validated and normalized', async () => {
   }
 });
 
+test('a failed national read logs the host it asked, never the login or key in that address', async (t) => {
+  const express = (await import('express')).default;
+  const { env } = await import('../config/env.js');
+  // Its own copy of the routes: they keep one VoteHub client, and the other tests need the real address.
+  const ownCopy = './polls.routes.js?failed-read';
+  const { default: router } = await import(ownCopy) as typeof import('./polls.routes.js');
+  const realAddress = env.VOTEHUB_API_BASE_URL;
+  env.VOTEHUB_API_BASE_URL = 'https://made-up-user:made-up-login@polls.example/v1?token=made-up-token';
+  const app = express();
+  app.use('/api/polls', router);
+  const server = app.listen(0);
+  const realFetch = globalThis.fetch;
+  t.mock.method(globalThis, 'fetch', ((input: string, init?: RequestInit) => (String(input).startsWith('http://127.0.0.1') ? realFetch(input, init) : Promise.resolve(new Response('no', { status: 404 })))) as typeof fetch);
+  const logged = t.mock.method(console, 'error', () => {});
+  try {
+    const answer = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/polls/national`);
+    assert.equal(answer.status, 503);
+    assert.deepEqual(await answer.json(), { error: 'National polls are unavailable', code: 'UNAVAILABLE' });
+    const lines = logged.mock.calls.map((call) => call.arguments.join(' '));
+    assert.equal(lines.length, 1);
+    assert.match(lines[0], /^National polls lookup failed: VoteHub API 404 for https:\/\/\[redacted\]@polls\.example/);
+    assert.doesNotMatch(lines[0], /made-up/);
+  } finally {
+    env.VOTEHUB_API_BASE_URL = realAddress;
+    server.close();
+  }
+});
+
 test('national polls still answer from VoteHub without a polls database; the stored ones say why there is nothing', async () => {
   const express = (await import('express')).default;
   const { fakeVoteHubFetch, samplePolls } = await import('../services/polls/test-fixtures.js');
@@ -72,11 +100,13 @@ test('the polls API answers 400 for a bad race and 503 when the polls database i
 });
 
 test('admin poll review bodies are validated', async () => {
-  const { acceptBody, reviewQuery } = await import('./admin-polls.routes.js');
+  const { acceptBody, rejectBody, reviewQuery } = await import('./admin-polls.routes.js');
   assert.deepEqual(acceptBody.parse({}), {});
   assert.deepEqual(acceptBody.parse({ raceCode: 'tx-15' }), { raceCode: 'TX-15' });
   assert.equal(acceptBody.safeParse({ raceCode: 'TX' }).success, false);
   assert.equal(acceptBody.safeParse({ raceCode: 'TX-15', status: 'PUBLISHED' }).success, false);
+  assert.deepEqual(rejectBody.parse({ replaces: 'PUBLISHED' }), { replaces: 'PUBLISHED' });
+  assert.equal(rejectBody.safeParse({ replaces: 'NEEDS_REVIEW' }).success, false);
   assert.deepEqual(reviewQuery.parse({}), { limit: 50 });
   assert.equal(reviewQuery.safeParse({ reason: 'whatever' }).success, false);
 });

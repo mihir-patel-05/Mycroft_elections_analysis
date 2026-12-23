@@ -3,6 +3,7 @@ import { ExternalLink, Loader2, Newspaper, RefreshCw } from 'lucide-react';
 import {
   electionNewsAPI, type FieldParty, type NewsArticle, type NewsLabelChange, type NewsList, type NewsRelation, type NewsRun, type NewsShow, type NewsStatus, type NewsTopic,
 } from '../lib/api';
+import { webLink } from '../lib/webLink';
 
 const RELATIONS: Array<[NewsRelation, string]> = [['ABOUT', 'About the race'], ['MAYBE', 'May be related'], ['NOT_RELATED', 'Not related (never on the site)']];
 const TOPICS: Array<[NewsTopic, string]> = [
@@ -259,7 +260,7 @@ export function ElectionNewsAdmin() {
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="text-sm min-w-0 flex-1 basis-80 break-words">
                           {/^https?:\/\//i.test(article.url) ? (
-                            <a href={article.url} target="_blank" rel="noreferrer" className={headingLink}>
+                            <a href={webLink(article.url)} target="_blank" rel="noreferrer" className={headingLink}>
                               {article.headline}<ExternalLink className="inline w-3 h-3 ml-1" aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span>
                             </a>
                           ) : <span className="text-white font-medium">{article.headline}</span>}

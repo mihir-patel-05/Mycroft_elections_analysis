@@ -21,7 +21,7 @@ export default function ResearchDashboard() {
               Explore every district race down to the county level and run what-if simulations on historical results.
             </p>
           </div>
-          <Button variant="outline" size="sm" onClick={logout}>
+          <Button variant="outline" size="sm" onClick={() => void logout()}>
             <LogOut className="mr-2 h-4 w-4" /> Sign out
           </Button>
         </div>

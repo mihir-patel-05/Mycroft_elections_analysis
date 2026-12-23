@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { PrismaClient, type Prisma } from '@prisma/client';
 import { getMarketHistory, getMovers, parseRaceKey } from './history.js';
+import { testDatabase } from '../../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
 // Hours in 2094, newer than anything a real feed writes, so the test never reads real rows.
 const BASE = Date.UTC(2094, 0, 1);
 const hour = (h: number) => new Date(BASE + h * 3_600_000);

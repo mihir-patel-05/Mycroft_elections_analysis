@@ -26,7 +26,7 @@ export default function PlaceScreen() {
   return (
     <div className="cmp">
       <ScreenHead title="Places" lede="Every state, House district and county, with its result in every election we hold." />
-      {typed ? <NoData>“{typed}” isn’t a place we know. Use a state (PA), a House district (PA-07) or a five-digit county code (42017), or search below.</NoData> : null}
+      {typed ? <NoData>“{typed.slice(0, 20)}” isn’t a place we know. Use a state (PA), a House district (PA-07) or a five-digit county code (42017), or search below.</NoData> : null}
       <PlaceFinder />
     </div>
   );

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ChevronDown, ExternalLink, Sparkles } from "lucide-react";
+import { WebLink } from "@/components/WebLink";
 import { etDateTime, outletsLabel, timeAgo, TOPICS, type TopStory } from "./topStories";
 
 export function TopicTag({ topic }: { topic: TopStory["topic"] }) {
@@ -68,7 +69,7 @@ export function AlsoCovered({ story }: { story: TopStory }) {
         <ul>
           {story.alsoCoveredBy.map((item) => (
             <li key={item.url}>
-              <a href={item.url} target="_blank" rel="noopener noreferrer">{item.outlet}<ExternalLink aria-hidden="true" /></a>
+              <WebLink href={item.url}>{item.outlet}<ExternalLink aria-hidden="true" /></WebLink>
             </li>
           ))}
           {more > 0 && <li className="nw-also-more">and {outletsLabel(more)} more</li>}
@@ -84,11 +85,11 @@ export function Headline({ story, as: Tag = "h3" }: { story: TopStory; as?: "h2"
   const split = story.headline.lastIndexOf(" ") + 1;
   return (
     <Tag className="nw-headline">
-      <a href={story.url} target="_blank" rel="noopener noreferrer">
+      <WebLink href={story.url}>
         {story.headline.slice(0, split)}
         <span className="nw-nowrap">{story.headline.slice(split)}<ExternalLink aria-hidden="true" /></span>
         <span className="sr-only"> (opens {story.outlet} in a new tab)</span>
-      </a>
+      </WebLink>
     </Tag>
   );
 }

@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import { CloudOff, Loader2, Vote } from "lucide-react";
+import { WebLink } from "@/components/WebLink";
 import { PollSummary } from "@/features/polls/PollSummary";
 import { raceCodeFor } from "@/features/polls/polls";
 import { pollsEnabled } from "@/lib/featureFlags";
@@ -41,7 +42,7 @@ function MarketOdds({ contest }: { contest: MonitorContest }) {
       {priced.map((market, index) => {
         const tone = partyTone(market.party === "D" ? "DEM" : market.party === "R" ? "REP" : null, index);
         return (
-          <a key={market.ticker} className="em-odds-row" href={market.url} target="_blank" rel="noopener noreferrer"
+          <WebLink key={market.ticker} className="em-odds-row" href={market.url}
             aria-label={`${market.outcome}: ${market.pricePercent!.toFixed(1)}% on Kalshi`}>
             <span>{market.outcome}{market.party ? ` (${market.party})` : ""}</span>
             <span className="em-odds-spark">
@@ -52,7 +53,7 @@ function MarketOdds({ contest }: { contest: MonitorContest }) {
             <span className="em-result-bar" aria-hidden="true">
               <span style={{ "--width": `${market.pricePercent}%`, "--color": tone.fg } as CSSProperties} />
             </span>
-          </a>
+          </WebLink>
         );
       })}
       <small>

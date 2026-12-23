@@ -19,6 +19,7 @@ import { ensureNewsSource } from '../services/news/news-sync.js';
 import { buildNewsQueries, plainQuery } from '../services/news/queries.js';
 import { newsConfigProblem, newsSyncSettings, runNewsSync } from '../services/news/run-news-sync.js';
 import { SyncAlreadyRunningError } from '../services/sync-lock.service.js';
+import { safeErrorText } from '../utils/safe-error.js';
 
 async function dryRun(): Promise<void> {
   const settings = newsSyncSettings();
@@ -61,7 +62,7 @@ async function main(): Promise<void> {
       await prisma.$disconnect();
       process.exit(0);
     }
-    console.error('❌ News run failed:', error instanceof Error ? error.message : error);
+    console.error('❌ News run failed:', safeErrorText(error));
     await prisma.$disconnect();
     process.exit(1);
   }

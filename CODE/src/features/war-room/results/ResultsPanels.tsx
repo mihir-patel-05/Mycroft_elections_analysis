@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { WebLink } from "@/components/WebLink";
 import { dateTimeEt } from "@/features/whitehall/format";
 import { numberFormat } from "@/features/election-monitor/constants";
 import { HOUSE_SEATS, HOUSE_TO_CONTROL, SENATE_INDEPENDENTS_NOTE, SENATE_NOT_UP, SENATE_SEATS, SENATE_TO_CONTROL, VICE_PRESIDENT } from "@/features/simulator/midterms/races2026";
@@ -31,7 +32,7 @@ export function OfficialLinks({ states, title = "Official results · state elect
       {links.isError ? <StatusLine tone="warn">Official links unavailable</StatusLine> : (
         <ul>
           {list.map(([state, link]) => (
-            <li key={state}><a href={link.url} target="_blank" rel="noreferrer"><strong>{state}</strong> {link.office}</a></li>
+            <li key={state}><WebLink href={link.url}><strong>{state}</strong> {link.office}</WebLink></li>
           ))}
         </ul>
       )}

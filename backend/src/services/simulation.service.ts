@@ -12,6 +12,7 @@
  */
 
 import { prisma } from '../config/database.js';
+import { LoadCache } from '../utils/load-cache.js';
 
 export interface SwingVector {
   D: number; // percentage points added to Democrat share (can be negative)
@@ -93,9 +94,10 @@ function applySwing(
   return { d: (d / total) * 100, r: (r / total) * 100, o: (o / total) * 100 };
 }
 
+/** Null for no votes and for an exact tie: neither party is the default. */
 function winnerOf(d: number, r: number, o: number): 'D' | 'R' | 'O' | null {
   const max = Math.max(d, r, o);
-  if (max === 0) return null;
+  if (max === 0 || [d, r, o].filter((share) => share === max).length > 1) return null;
   if (max === d) return 'D';
   if (max === r) return 'R';
   return 'O';
@@ -208,25 +210,18 @@ export function simulateFromRows(rows: CountyResultRow[], swings: SimulationRequ
   };
 }
 
+/** Every county result of a past cycle. They change only when a results file is imported, so a few cycles are kept. */
+const baselines = new LoadCache<CountyResultRow[]>({ ttlMs: 10 * 60 * 1000, maxKeys: 6, maxConcurrent: 1 });
+
 export const simulationService = {
   async simulate(req: SimulationRequest): Promise<SimulationResponse> {
     const { baselineCycle, state, officeType, swings } = req;
-    const rows = await prisma.countyResult.findMany({
-      where: {
-        cycle: baselineCycle,
-        ...(state ? { state } : {}),
-        ...(officeType ? { officeType } : {}),
-      },
-    });
+    const rows = await baselines.get(String(baselineCycle), () => prisma.countyResult.findMany({
+      where: { cycle: baselineCycle },
+      select: { state: true, officeType: true, district: true, countyFips: true, party: true, votes: true },
+    }));
     return simulateFromRows(
-      rows.map(r => ({
-        state: r.state,
-        officeType: r.officeType,
-        district: r.district,
-        countyFips: r.countyFips,
-        party: r.party,
-        votes: r.votes,
-      })),
+      rows.filter((row) => (!state || row.state === state) && (!officeType || row.officeType === officeType)),
       swings,
     );
   },

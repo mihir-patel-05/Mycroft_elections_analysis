@@ -37,6 +37,8 @@ export const RunMetadataSchema = z.object({
   costUsd: z.number(),
   costEstimated: z.boolean(),
   apifyRunId: z.string().nullable(),
+  /** The actor's version that ran. Older runs have none. */
+  actorBuild: z.string().nullish(),
   /** True when Apify ran out of time, so some searches may not have run. The next run searches these days again. */
   incomplete: z.boolean(),
   /** Why rows were not used, by reason (normalize.ts). */
@@ -72,7 +74,10 @@ export const NewsStorySchema = z.object({
   outlet: z.string().min(1),
   url: z.string().url(),
   publishedAt: z.string().datetime(),
-  /** "about": about the presidential race. "maybe": names someone on the list, without mentioning the race. */
+  /**
+   * "about": about the presidential race. "maybe": names someone on the list, without mentioning the race, or the code's
+   * rules say it is about the race and the AI says it is not.
+   */
   relation: z.enum(['about', 'maybe']),
   topic: TopicSchema,
   /** Null when nobody has judged it. */

@@ -16,9 +16,6 @@ export function groupField(candidates: FieldCandidate[], party: Party) {
   return FIELD_GROUPS.map((group) => ({ ...group, people: own.filter((person) => person.status === group.status) })).filter((group) => group.people.length);
 }
 
-/** Links come from the admin list and from pollsters, so only web addresses are followed. */
-export const webLink = (url: string | null | undefined) => (url && /^https?:\/\//i.test(url) ? url : null);
-
 /** "Since Mar 4, 2027", "Date not known". A person who is only polled has no date to give. */
 export function statusSince(person: FieldCandidate): string | null {
   if (person.status === "polled") return null;

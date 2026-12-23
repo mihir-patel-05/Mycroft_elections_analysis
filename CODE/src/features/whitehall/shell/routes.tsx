@@ -44,7 +44,7 @@ const raceName = ({ code }: Params) => {
   const race = normaliseRaceCode(code);
   return race ? raceLabel(race) : "Race not found";
 };
-const placeName = ({ id = "" }: Params) => STATE_NAMES[id] ?? (/^[A-Z]{2}-\d{2}$/.test(id) ? raceLabel(id) : "Places");
+const placeName = ({ id = "" }: Params) => (hasOwn(STATE_NAMES, id) ? STATE_NAMES[id] : /^[A-Z]{2}-\d{2}$/.test(id) ? raceLabel(id) : "Places");
 
 /** The 2028 view. Without its flag these addresses do not exist. */
 const ROUTES_2028: ScreenRoute[] = view2028Enabled ? [
@@ -73,4 +73,5 @@ export const WHITEHALL_ROUTES: ScreenRoute[] = [
   { path: PATHS.simulatorElectoral, title: "Electoral college simulator", element: old(<SimScreen kind="electoral" />) },
   { path: EARLY_VOTE_PATH, title: "Early vote", element: old(<EarlyVoteScreen />) },
   ...ROUTES_2028,
-];
+];import { hasOwn } from "@/lib/hasOwn";
+

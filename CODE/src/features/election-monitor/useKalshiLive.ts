@@ -61,8 +61,12 @@ let retryPending = false;
 let watchdogOn = false;
 let lastReopenAt = 0;
 let watchdogTimer: ReturnType<typeof setInterval> | undefined;
-/** Waits before reopening a stream the browser gave up on: 2 s, 4 s, 8 s … up to 60 s. */
-export const reconnectDelayMs = (attempt: number) => Math.min(60_000, 2_000 * 2 ** Math.min(attempt, 5));
+/**
+ * Waits before reopening a stream the browser gave up on: up to 2 s, 4 s, 8 s … 60 s, and at least half of that. The
+ * random part spreads out tabs cut off together by a restart, so they don't all come back at once.
+ */
+export const reconnectDelayMs = (attempt: number, random: () => number = Math.random) =>
+  Math.min(60_000, 2_000 * 2 ** Math.min(attempt, 5)) * (0.5 + random() * 0.5);
 
 function groupByRace(markets: Map<string, KalshiMarket>) {
   const byRace = new Map<string, KalshiMarket[]>();

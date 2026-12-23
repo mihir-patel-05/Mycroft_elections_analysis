@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Users,
   Vote,
@@ -25,6 +25,11 @@ import { WarRoomFlagsAdmin } from '../components/WarRoomFlagsAdmin';
 import { CertificationAdmin } from '../components/CertificationAdmin';
 import { PresidentialFieldAdmin } from '../components/PresidentialFieldAdmin';
 import { ElectionNewsAdmin } from '../components/ElectionNewsAdmin';
+
+/** How often the page asks for the sync's progress, and, with no sync running, tells the API that someone is at work. */
+const SYNC_CHECK_MS = 30_000;
+const AT_WORK_CHECK_MS = 5 * 60_000;
+const SIGNS_OF_WORK = ['pointerdown', 'keydown', 'input', 'wheel'] as const;
 
 interface DashboardProps {
   onLogout: () => void;
@@ -330,26 +335,43 @@ export default function Dashboard({ onLogout }: DashboardProps) {
     loadDeadlines();
   }, [loadData, loadDeadlines]);
 
-  // Separate effect for polling during sync — avoids infinite re-render loop
+  // Set by typing, clicking or scrolling, so filling in a long form keeps the session open and a page left alone doesn't.
+  const atWork = useRef(false);
   useEffect(() => {
-    if (!syncStatus?.isRunning) return;
+    const note = () => { atWork.current = true; };
+    SIGNS_OF_WORK.forEach((name) => window.addEventListener(name, note, { passive: true }));
+    return () => SIGNS_OF_WORK.forEach((name) => window.removeEventListener(name, note));
+  }, []);
 
-    const interval = setInterval(() => {
-      loadData();
-    }, 5000);
+  const isRunning = syncStatus?.isRunning ?? false;
+  useEffect(() => {
+    const interval = setInterval(async () => {
+      const working = atWork.current;
+      if (!isRunning && !working) return;
+      atWork.current = false;
+      try {
+        const status = await adminAPI.getSyncStatus({ background: !working });
+        if (isRunning && !status.isRunning) setStats(await adminAPI.getStats({ background: true }));
+        setSyncStatus(status);
+      } catch (error) {
+        // Not told yet, so say it next time.
+        if (working) atWork.current = true;
+        console.error('Failed to load the sync status:', error);
+      }
+    }, isRunning ? SYNC_CHECK_MS : AT_WORK_CHECK_MS);
 
     return () => clearInterval(interval);
-  }, [syncStatus?.isRunning, loadData]);
+  }, [isRunning]);
 
   // Both rewrite candidate data for every state, so neither runs on a stray click.
   const handleSync = async () => {
-    if (!window.confirm('Sync every state from the FEC now? This job reads at most 300 candidates per state and office. The scheduled sync reads them all.')) return;
+    if (!window.confirm('Sync every state from the FEC now? This is the same full sync the schedule runs. It takes hours and uses the shared FEC allowance.')) return;
     setIsSyncing(true);
     setMessage(null);
 
     try {
-      const result = await adminAPI.triggerSync();
-      setMessage({ type: 'success', text: `Sync started! ID: ${result.syncId}` });
+      await adminAPI.triggerSync();
+      setMessage({ type: 'success', text: 'Sync started' });
       loadData();
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : 'Failed to start sync';
@@ -500,7 +522,7 @@ export default function Dashboard({ onLogout }: DashboardProps) {
             </h2>
             <p className="text-slate-400 text-sm mb-4">
               Sync candidate and financial data from the FEC API for all 50 states.
-              This process may take 15-30 minutes.
+              This takes hours; it continues if you close this page.
             </p>
             {stats?.lastSync && (
               <p className="text-slate-500 text-sm mb-4">

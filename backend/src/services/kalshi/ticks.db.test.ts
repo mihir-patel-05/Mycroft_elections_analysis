@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { PrismaClient } from '@prisma/client';
 import { marketTickWriter, TickBuffer, tickRow } from './ticks.js';
+import { testDatabase } from '../../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
 // Times in 2094 and ZZTEST tickers, so the test never reads or removes real ticks.
 const BASE = Date.UTC(2094, 0, 1);
 const TICKER = 'ZZTEST-TICKS-28-D';
@@ -18,6 +19,29 @@ after(async () => {
   if (!testDatabaseUrl) return;
   await db.marketTick.deleteMany({ where: { marketTicker: { startsWith: 'ZZTEST-' } } });
   await db.$disconnect();
+});
+
+test('a row the database cannot store is left out, and the rest of its batch is saved', { skip: !testDatabaseUrl }, async (t) => {
+  const errors = t.mock.method(console, 'error', () => {});
+  const row = { marketTicker: `${TICKER}-BATCH`, eventTicker: 'ZZTEST-TICKS-28', yesBid: 0.4, yesAsk: 0.5, lastPrice: null, volume: null, openInterest: null, dollarVolume: null, receivedAt: new Date(BASE) };
+  const buffer = new TickBuffer(marketTickWriter(db));
+  const add = (n: number, more: object = {}) => buffer.push({ ...row, yesBid: n / 1000, ts: new Date(BASE + n), ...more });
+  for (let n = 1; n <= 20; n += 1) add(n);
+  add(21, { volume: 1e19 });
+  add(22, { ts: new Date(NaN) });
+  add(23, { yesAsk: 70 });
+  add(24);
+  assert.equal(await buffer.flush(), 21);
+  assert.deepEqual([buffer.size, buffer.rejected, errors.mock.callCount()], [0, 3, 3]);
+  assert.equal(await db.marketTick.count({ where: { marketTicker: row.marketTicker } }), 21);
+
+  // When the database is the problem, nothing is given up.
+  const down = new PrismaClient({ datasources: { db: { url: 'postgresql://nobody@127.0.0.1:1/none' } } });
+  const waiting = new TickBuffer(marketTickWriter(down));
+  waiting.push({ ...row, ts: new Date(BASE) });
+  assert.equal(await waiting.flush(), 0);
+  assert.deepEqual([waiting.size, waiting.rejected], [1, 0]);
+  await down.$disconnect();
 });
 
 test('ticks land in market_ticks with their key, numbers and nulls, and a resent tick is skipped', { skip: !testDatabaseUrl }, async () => {

@@ -49,7 +49,8 @@ export default function CompareScreen() {
   );
   const filtered = Boolean(params.state) || Object.keys(params.ranges).length > 0;
   const others = choices.filter((item) => item.available && item.geography !== geo);
-  const unknown = [from ? null : fromId, to ? null : toId].filter(Boolean);
+  // Cut short: an address can hold any text, and this is our page saying it.
+  const unknown = [from ? null : fromId, to ? null : toId].flatMap((id) => (id ? [id.slice(0, 20)] : []));
 
   return (
     <div className="cmp">

@@ -358,7 +358,7 @@ export function pastView({ geography, data, meta, name, stateOf }: {
         title,
         lines: [
           margin === 0 ? `${year}: tied` : `${year}: ${PARTY_NAMES[toParty(winner!.party)]} win by ${points(margin!)} points`,
-          [winner!, ...(runnerUp ? [runnerUp] : [])].map(side).join(", "),
+          (result.tied ?? [winner!, ...(runnerUp ? [runnerUp] : [])]).map(side).join(", "),
           ...(result.race?.stage === "RUNOFF" ? ["Decided in a runoff"] : []),
           ...(note ? [note] : []),
         ],

@@ -1,8 +1,7 @@
 import { useCallback, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ELECTORAL_VOTES } from "../electoralVotes";
 import type { Outcome } from "../model";
-import { clamp, parseCountyScenario, round1, setParam, SWING_LIMIT, writeCountyScenario, type SimLayer } from "../useSimulatorParams";
+import { clamp, isState, parseCountyScenario, round1, setParam, SWING_LIMIT, writeCountyScenario, type SimLayer } from "../useSimulatorParams";
 import type { SenateScenario } from "./model";
 import { isHouseDistrict, isSenateRace } from "./races2026";
 
@@ -90,7 +89,7 @@ export function useMidtermParams() {
       house: parseHouse(searchParams),
       truncated,
       layer: searchParams.get("layer") === "counties" ? "counties" : "states",
-      state: state && state in ELECTORAL_VOTES ? state : null,
+      state: state && isState(state) ? state : null,
       county: county && /^\d{5}$/.test(county) ? county : null,
       district: district && isHouseDistrict(district) ? district : null,
     };

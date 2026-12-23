@@ -17,6 +17,7 @@
 import { prisma } from '../config/database.js';
 import { env } from '../config/env.js';
 import { syncIdeologyScores } from '../services/ideology.service.js';
+import { logError } from '../utils/safe-error.js';
 
 function parseCongressArg(): number {
   const idx = process.argv.indexOf('--congress');
@@ -36,7 +37,7 @@ async function main(): Promise<void> {
     // Non-zero exit if nothing was scored, so CI/cron surfaces a broken source.
     process.exit(stats.scored > 0 ? 0 : 1);
   } catch (error) {
-    console.error('❌ Ideology sync failed:', error);
+    logError('❌ Ideology sync failed:', error);
     await prisma.$disconnect();
     process.exit(1);
   }

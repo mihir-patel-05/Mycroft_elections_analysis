@@ -3,6 +3,7 @@
  * Every actor gets the same searches and the same limit. Rows go through the real cleaning code, so an actor passes
  * here only if the news job could use what it returns. The command is scripts/test-news-actors.ts.
  */
+import { safeErrorText } from '../../utils/safe-error.js';
 import type { NewsSearchClient, NewsSearchResult } from './apify-client.js';
 import { itemQuery, normalizeItems, type NormalizedArticle } from './normalize.js';
 import { plainQuery } from './queries.js';
@@ -181,7 +182,7 @@ export async function testActors(options: TestOptions): Promise<ActorOutcome[]> 
       };
     } catch (error) {
       // The run may have started and been charged before it failed, so it counts in full.
-      const reason = error instanceof Error ? error.message : String(error);
+      const reason = safeErrorText(error);
       outcome = { ...base, status: 'failed', reason, countedUsd: cap, seconds: Math.round((now().getTime() - started.getTime()) / 1000) };
     }
     spent += outcome.countedUsd;

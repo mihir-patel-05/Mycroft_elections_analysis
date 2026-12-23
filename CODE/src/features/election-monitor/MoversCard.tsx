@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ArrowUpRight, ExternalLink } from "lucide-react";
+import { WebLink } from "@/components/WebLink";
 import { districtLabel, formatEtTime, partyTone } from "./constants";
 import { historyByTicker, useMarketHistory, useMarketMovers, type Mover, type MoversData, type MoversWindow } from "./marketHistory";
 import { Sparkline } from "./Sparkline";
@@ -92,7 +93,7 @@ export function MoversCard({ stateCode, onSelect }: {
                 {mover.stateCode
                   ? <button type="button" aria-label={`${summary}. Show on map`} onClick={() => onSelect(mover.stateCode!, mover.scope === "HOUSE_DISTRICT" ? mover.district : null)}>{body}</button>
                   : mover.url
-                    ? <a href={mover.url} target="_blank" rel="noopener noreferrer" aria-label={`${summary}. Open on Kalshi`}>{body}<ExternalLink className="em-movers-external" aria-hidden="true" /></a>
+                    ? <WebLink href={mover.url} aria-label={`${summary}. Open on Kalshi`}>{body}<ExternalLink className="em-movers-external" aria-hidden="true" /></WebLink>
                     : <div aria-label={summary}>{body}</div>}
               </li>
             );

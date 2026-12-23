@@ -11,6 +11,7 @@ import {
 import { HOUSE_SEATS } from '../../utils/house-seats.js';
 import { majorParty, matchName } from '../../utils/person-name.js';
 import { ballotRaces } from '../../utils/races.js';
+import { safeErrorText } from '../../utils/safe-error.js';
 
 export interface CatalogMarket {
   ticker: string;
@@ -267,7 +268,7 @@ export async function buildCatalog(
       return await fetchJson<T>(url);
     } catch (cause) {
       failed++;
-      error ??= cause instanceof Error ? cause.message : String(cause);
+      error ??= safeErrorText(cause);
       return null;
     }
   };

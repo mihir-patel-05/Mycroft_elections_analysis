@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { ExternalLink, Flag, Loader2, Plus, Search } from 'lucide-react';
 import { presidentialFieldAPI, type FieldParty, type FieldPerson, type FieldPersonBody, type FieldStatus, type FieldSuggestion } from '../lib/api';
 import { formatCalendarDate } from '../lib/calendarDate';
+import { webLink } from '../lib/webLink';
 
 const PARTIES: Array<[FieldParty, string]> = [['D', 'Democratic'], ['R', 'Republican'], ['O', 'Other parties']];
 const STATUSES: Array<[FieldStatus, string]> = [
@@ -235,7 +236,7 @@ export function PresidentialFieldAdmin() {
                     <span className="text-slate-300">
                       <span className="text-white">{filing.name}</span> · {filing.partyName ?? 'No party given'}
                       {filing.firstFiled && ` · first filed ${formatCalendarDate(filing.firstFiled)}`}{' · '}
-                      <a href={filing.sourceUrl} target="_blank" rel="noreferrer" className={`underline ${FOCUS}`} aria-label={`${filing.name}'s FEC page`}>FEC page</a>
+                      <a href={webLink(filing.sourceUrl)} target="_blank" rel="noreferrer" className={`underline ${FOCUS}`} aria-label={`${filing.name}'s FEC page`}>FEC page</a>
                     </span>
                     <button type="button" onClick={() => prefill(filing)} aria-label={`Use this: ${filing.name}`} className={PLAIN_BUTTON}>Use this</button>
                   </li>
@@ -267,7 +268,7 @@ export function PresidentialFieldAdmin() {
                         <div className="text-white font-medium">{person.name}{person.homeState && <span className="text-slate-400 font-normal"> · {person.homeState}</span>}</div>
                         <div className="text-slate-300">
                           {statusName(person.status)}{person.statusDate ? `, ${formatCalendarDate(person.statusDate)}` : ', no date'}{' · '}
-                          <a href={person.sourceUrl} target="_blank" rel="noreferrer" className={`underline inline-flex items-center gap-1 ${FOCUS}`} aria-label={`Source for ${person.name}`}>
+                          <a href={webLink(person.sourceUrl)} target="_blank" rel="noreferrer" className={`underline inline-flex items-center gap-1 ${FOCUS}`} aria-label={`Source for ${person.name}`}>
                             Source<ExternalLink className="w-3 h-3" aria-hidden="true" />
                           </a>
                         </div>

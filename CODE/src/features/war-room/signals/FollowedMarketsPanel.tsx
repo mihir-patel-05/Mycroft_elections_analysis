@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { WebLink } from "@/components/WebLink";
 import { dateTimeEt } from "@/features/whitehall/format";
 import { useKalshiMarkets } from "@/features/election-monitor/useKalshiLive";
 import { Badge, Panel, StatusLine } from "../panels/Panel";
@@ -52,10 +53,10 @@ function FollowedTable({ label, races }: FollowedGroup) {
                 {race.top.length === 0 ? <span className="wr-dim">No price</span> : race.top.map((market, index) => (
                   <span key={market.ticker}>
                     {index > 0 && " · "}
-                    <a href={market.url} target="_blank" rel="noopener noreferrer"
+                    <WebLink href={market.url}
                       aria-label={`${market.outcome}, ${cents(market.pricePercent)} market price on Kalshi${market.priceType ? `, ${market.priceType === "MIDPOINT" ? "bid/ask midpoint" : "last trade"}` : ""}`}>
                       {market.outcome}
-                    </a>{" "}
+                    </WebLink>{" "}
                     <span className="wr-num">{cents(market.pricePercent)}</span>
                     {market.priceType && <span className="wr-dim"> {PRICE_TYPE[market.priceType]}</span>}
                   </span>

@@ -11,8 +11,9 @@ import { checkPastFile, type PastOffice } from './past-file.js';
 import { parsePlace } from './places.js';
 import { results2026 } from './results-2026.js';
 import { HistoryInputError, compareAnswer, electionsAnswer, loadElections, parseCompare, placeAnswer, type Elections, type HistoryDeps } from './service.js';
+import { testDatabase } from '../../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
 const skip = !testDatabaseUrl;
 const db = new PrismaClient({ datasources: { db: { url: testDatabaseUrl ?? 'postgresql://unused' } } });
 const folder = new URL('../../../../CODE/public/data/past-results/', import.meta.url);

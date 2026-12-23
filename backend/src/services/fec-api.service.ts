@@ -1,4 +1,5 @@
 import { fecClient, FECKeysetBatch, FECKeysetCursor } from '../config/fec-client.js';
+import { logError } from '../utils/safe-error.js';
 
 // FEC API Response Types
 export interface FECCandidate {
@@ -255,7 +256,7 @@ export class FECApiService {
       const response = await fecClient.get<FECCandidate>(`/candidate/${candidateId}/`);
       return response.data.results[0] || null;
     } catch (error) {
-      console.error(`Error fetching candidate ${candidateId}:`, error);
+      logError(`Error fetching candidate ${candidateId}:`, error);
       return null;
     }
   }

@@ -2,6 +2,25 @@ import { Request, Response } from 'express';
 import { candidateService } from '../services/candidate.service.js';
 import { financeService } from '../services/finance.service.js';
 import { lobbyService } from '../services/lobby.service.js';
+import { clientKey } from '../utils/client-key.js';
+import { answerIfBusy } from '../utils/error-answers.js';
+import { LoadCache } from '../utils/load-cache.js';
+import { candidatesQuery, cycleQuery, pagedCycleQuery, queryProblem } from '../utils/query-params.js';
+import { logError } from '../utils/safe-error.js';
+
+/**
+ * The two breakdowns read a candidate's itemized receipts and disbursements, which the FEC sync adds to a few times a
+ * week. Kept 15 minutes per candidate and cycle; at most two are worked out at once, so they can't fill the database pool.
+ * The visitors who wait take turns.
+ */
+const breakdowns = new LoadCache<unknown>({ ttlMs: 15 * 60 * 1000, maxKeys: 2000, maxConcurrent: 2, maxWaitingPerVisitor: 20 });
+const breakdownKey = (kind: 'finances' | 'lobbies', id: string, cycle: number) => `${kind}:${cycle}:${id}`;
+
+/** Whether this request's breakdown is already in memory, or being worked out for someone else. */
+export function breakdownIsKept(kind: 'finances' | 'lobbies', req: Request): boolean {
+  const query = cycleQuery.safeParse(req.query);
+  return query.success && breakdowns.has(breakdownKey(kind, req.params.id, query.data.cycle ?? 2026));
+}
 
 export class CandidateController {
   /**
@@ -19,24 +38,18 @@ export class CandidateController {
    * - hasFinancialData: Filter candidates with financial data available (default: false)
    */
   async getCandidates(req: Request, res: Response): Promise<void> {
-    try {
-      const { search, state, office, party, cycle, page, perPage, includeFunds, hasFinancialData } = req.query;
+    const query = candidatesQuery.safeParse(req.query);
+    if (!query.success) {
+      res.status(400).json({ error: queryProblem(query.error) });
+      return;
+    }
 
-      const result = await candidateService.getCandidates({
-        search: search as string,
-        state: state as string,
-        office: office as string,
-        party: party as string,
-        cycle: cycle ? parseInt(cycle as string) : undefined,
-        page: page ? parseInt(page as string) : undefined,
-        perPage: perPage ? parseInt(perPage as string) : undefined,
-        includeFunds: includeFunds === 'true',
-        hasFinancialData: hasFinancialData === 'true',
-      });
+    try {
+      const result = await candidateService.getCandidates(query.data);
 
       res.json(result);
     } catch (error: any) {
-      console.error('Error getting candidates:', error);
+      logError('Error getting candidates:', error);
       res.status(500).json({ error: 'Failed to fetch candidates' });
     }
   }
@@ -58,7 +71,7 @@ export class CandidateController {
 
       res.json(candidate);
     } catch (error: any) {
-      console.error('Error getting candidate:', error);
+      logError('Error getting candidate:', error);
       res.status(500).json({ error: 'Failed to fetch candidate' });
     }
   }
@@ -80,7 +93,7 @@ export class CandidateController {
 
       res.json(candidate);
     } catch (error: any) {
-      console.error('Error getting candidate:', error);
+      logError('Error getting candidate:', error);
       res.status(500).json({ error: 'Failed to fetch candidate' });
     }
   }
@@ -90,9 +103,15 @@ export class CandidateController {
    * Get financial summary for a candidate
    */
   async getCandidateFinances(req: Request, res: Response): Promise<void> {
+    const query = cycleQuery.safeParse(req.query);
+    if (!query.success) {
+      res.status(400).json({ error: queryProblem(query.error) });
+      return;
+    }
+
     try {
       const { id } = req.params;
-      const { cycle } = req.query;
+      const cycle = query.data.cycle ?? 2026;
 
       // Get candidate and their committees
       const candidate = await candidateService.getCandidateById(id);
@@ -107,7 +126,7 @@ export class CandidateController {
         candidate.committees.map(async (committee: any) => {
           const summary = await financeService.getFinancialSummary(
             committee.committeeId,
-            cycle ? parseInt(cycle as string) : 2026
+            cycle
           );
           return {
             committee,
@@ -125,7 +144,7 @@ export class CandidateController {
         finances: financialData,
       });
     } catch (error: any) {
-      console.error('Error getting candidate finances:', error);
+      logError('Error getting candidate finances:', error);
       res.status(500).json({ error: 'Failed to fetch candidate finances' });
     }
   }
@@ -136,17 +155,22 @@ export class CandidateController {
    * Automatically fetches from FEC API if data is missing or stale
    */
   async getCandidateDetailedFinances(req: Request, res: Response): Promise<void> {
+    const query = cycleQuery.safeParse(req.query);
+    if (!query.success) {
+      res.status(400).json({ error: queryProblem(query.error) });
+      return;
+    }
+
     try {
       const { id } = req.params;
-      const { cycle } = req.query;
+      const cycleNum = query.data.cycle ?? 2026;
 
-      const cycleNum = cycle ? parseInt(cycle as string) : 2026;
-
-      const detailedFinances = await financeService.getOrFetchDetailedFinances(id, cycleNum);
+      const detailedFinances = await breakdowns.get(breakdownKey('finances', id, cycleNum), () => financeService.getOrFetchDetailedFinances(id, cycleNum), clientKey(req.ip));
 
       res.json(detailedFinances);
     } catch (error: any) {
-      console.error('Error getting detailed candidate finances:', error);
+      if (answerIfBusy(res, error)) return;
+      logError('Error getting detailed candidate finances:', error);
       
       if (error.message === 'Candidate not found') {
         res.status(404).json({ error: 'Candidate not found' });
@@ -163,15 +187,21 @@ export class CandidateController {
    * (AI, Oil & Gas, Pro-Israel, Pharma, Defense, Crypto, Labor).
    */
   async getCandidateLobbyBreakdown(req: Request, res: Response): Promise<void> {
+    const query = cycleQuery.safeParse(req.query);
+    if (!query.success) {
+      res.status(400).json({ error: queryProblem(query.error) });
+      return;
+    }
+
     try {
       const { id } = req.params;
-      const { cycle } = req.query;
-      const cycleNum = cycle ? parseInt(cycle as string) : 2026;
+      const cycleNum = query.data.cycle ?? 2026;
 
-      const breakdown = await lobbyService.getLobbyBreakdown(id, cycleNum);
+      const breakdown = await breakdowns.get(breakdownKey('lobbies', id, cycleNum), () => lobbyService.getLobbyBreakdown(id, cycleNum), clientKey(req.ip));
       res.json(breakdown);
     } catch (error: any) {
-      console.error('Error getting lobby breakdown:', error);
+      if (answerIfBusy(res, error)) return;
+      logError('Error getting lobby breakdown:', error);
 
       if (error.message === 'Candidate not found') {
         res.status(404).json({ error: 'Candidate not found' });
@@ -199,9 +229,15 @@ export class CandidateController {
    * Get receipts for a candidate
    */
   async getCandidateReceipts(req: Request, res: Response): Promise<void> {
+    const query = pagedCycleQuery.safeParse(req.query);
+    if (!query.success) {
+      res.status(400).json({ error: queryProblem(query.error) });
+      return;
+    }
+
     try {
       const { id } = req.params;
-      const { page, perPage, cycle } = req.query;
+      const { page, perPage, cycle = 2026 } = query.data;
 
       // Get candidate and their primary committee
       const candidate = await candidateService.getCandidateById(id);
@@ -213,14 +249,14 @@ export class CandidateController {
 
       const receipts = await financeService.getReceipts({
         committeeIds: candidate.committees.map((committee: any) => committee.committeeId),
-        cycle: cycle ? parseInt(cycle as string) : 2026,
-        page: page ? parseInt(page as string) : undefined,
-        perPage: perPage ? parseInt(perPage as string) : undefined,
+        cycle,
+        page,
+        perPage,
       });
 
       res.json(receipts);
     } catch (error: any) {
-      console.error('Error getting candidate receipts:', error);
+      logError('Error getting candidate receipts:', error);
       res.status(500).json({ error: 'Failed to fetch candidate receipts' });
     }
   }
@@ -230,9 +266,15 @@ export class CandidateController {
    * Get disbursements for a candidate
    */
   async getCandidateDisbursements(req: Request, res: Response): Promise<void> {
+    const query = pagedCycleQuery.safeParse(req.query);
+    if (!query.success) {
+      res.status(400).json({ error: queryProblem(query.error) });
+      return;
+    }
+
     try {
       const { id } = req.params;
-      const { page, perPage, cycle } = req.query;
+      const { page, perPage, cycle = 2026 } = query.data;
 
       // Get candidate and their primary committee
       const candidate = await candidateService.getCandidateById(id);
@@ -244,14 +286,14 @@ export class CandidateController {
 
       const disbursements = await financeService.getDisbursements({
         committeeIds: candidate.committees.map((committee: any) => committee.committeeId),
-        cycle: cycle ? parseInt(cycle as string) : 2026,
-        page: page ? parseInt(page as string) : undefined,
-        perPage: perPage ? parseInt(perPage as string) : undefined,
+        cycle,
+        page,
+        perPage,
       });
 
       res.json(disbursements);
     } catch (error: any) {
-      console.error('Error getting candidate disbursements:', error);
+      logError('Error getting candidate disbursements:', error);
       res.status(500).json({ error: 'Failed to fetch candidate disbursements' });
     }
   }
@@ -276,7 +318,7 @@ export class CandidateController {
         ...result,
       });
     } catch (error: any) {
-      console.error('Error syncing candidates:', error);
+      logError('Error syncing candidates:', error);
       res.status(500).json({ error: 'Failed to sync candidates' });
     }
   }
@@ -287,10 +329,15 @@ export class CandidateController {
    * Use this to refresh stale data on-demand
    */
   async syncCandidateData(req: Request, res: Response): Promise<void> {
+    const query = cycleQuery.safeParse(req.query);
+    if (!query.success) {
+      res.status(400).json({ error: queryProblem(query.error) });
+      return;
+    }
+
     try {
       const { id } = req.params;
-      const { cycle } = req.query;
-      const cycleNum = cycle ? parseInt(cycle as string) : 2026;
+      const cycleNum = query.data.cycle ?? 2026;
 
       // Get candidate
       const candidate = await candidateService.getCandidateById(id);
@@ -304,6 +351,8 @@ export class CandidateController {
 
       // Sync committees
       const committeeResult = await candidateService.syncCandidateCommittees(candidate.candidateId);
+      // So whoever asked for the refresh sees it.
+      breakdowns.clear();
 
       res.json({
         message: `Synced data for ${candidate.name}`,
@@ -311,7 +360,7 @@ export class CandidateController {
         committees: committeeResult,
       });
     } catch (error: any) {
-      console.error('Error syncing candidate data:', error);
+      logError('Error syncing candidate data:', error);
       res.status(500).json({ error: 'Failed to sync candidate data' });
     }
   }

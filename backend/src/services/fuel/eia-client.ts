@@ -4,6 +4,9 @@
  * public-domain data. Parsing is tolerant: a value that is not a number is skipped, never read as zero.
  */
 
+import { providerFetch } from '../../utils/provider-fetch.js';
+import { plainText, withoutKey } from '../../utils/provider-text.js';
+
 export interface EiaPoint {
   /** Week date, YYYY-MM-DD (EIA's Monday price date). */
   date: string;
@@ -16,11 +19,12 @@ export class EiaError extends Error {}
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-export function parseSeries(body: unknown): EiaPoint[] {
+/** `apiKey` is only for keeping it out of the error, in case EIA repeats the request. */
+export function parseSeries(body: unknown, apiKey?: string): EiaPoint[] {
   const response = (body as { response?: { data?: unknown } } | null)?.response;
   if (!response || !Array.isArray(response.data)) {
     const message = (body as { error?: unknown } | null)?.error;
-    throw new EiaError(`EIA returned no data${message ? `: ${String(message).slice(0, 200)}` : ''}`);
+    throw new EiaError(`EIA returned no data${message ? `: ${plainText(withoutKey(typeof message === 'string' ? message : JSON.stringify(message), apiKey), 200)}` : ''}`);
   }
   const points = new Map<string, number>();
   for (const row of response.data as Array<Record<string, unknown>>) {
@@ -37,19 +41,23 @@ export class EiaClient {
     private readonly options: { apiKey: string; baseUrl?: string; timeoutMs?: number; fetchJson?: EiaFetch },
   ) {}
 
+  private get baseUrl() {
+    return (this.options.baseUrl ?? 'https://api.eia.gov/v2').replace(/\/+$/, '');
+  }
+
   /** The request URL without the key, for logs and run metadata. */
   publicUrl(eiaId: string) {
-    return `${(this.options.baseUrl ?? 'https://api.eia.gov/v2').replace(/\/+$/, '')}/seriesid/PET.${eiaId}.W`;
+    return `${this.baseUrl}/seriesid/PET.${eiaId}.W`;
   }
 
   async weekly(eiaId: string): Promise<EiaPoint[]> {
     const url = `${this.publicUrl(eiaId)}?api_key=${encodeURIComponent(this.options.apiKey)}`;
     const body = this.options.fetchJson
       ? await this.options.fetchJson(url)
-      : await fetch(url, { signal: AbortSignal.timeout(this.options.timeoutMs ?? 30_000), headers: { Accept: 'application/json' } }).then(async (response) => {
+      : await providerFetch(url, { base: this.baseUrl, signal: AbortSignal.timeout(this.options.timeoutMs ?? 30_000), headers: { Accept: 'application/json' } }).then(async (response) => {
         if (!response.ok) throw new EiaError(`EIA ${eiaId} returned ${response.status}`);
         return response.json();
       });
-    return parseSeries(body);
+    return parseSeries(body, this.options.apiKey);
   }
 }

@@ -10,6 +10,7 @@
  * ballot is the House question, and the simulator derives its swings from it in code.
  */
 import type { PrismaClient as PollsPrismaClient } from '@prisma-polls/client';
+import { safeErrorText } from '../../utils/safe-error.js';
 import { computeAverage, POLL_AVERAGE_METHOD, type AverageInputPoll, type PollAverage } from './average.js';
 import { PollsNotLoadedError, type ReadOptions } from './poll-read.js';
 import {
@@ -305,7 +306,7 @@ export class LastGoodCache<T> {
       return data;
     } catch (error) {
       if (!this.value) throw error;
-      console.warn(`${this.name} refresh failed; serving the last good answer:`, error instanceof Error ? error.message : error);
+      console.warn(`${this.name} refresh failed; serving the last good answer: ${safeErrorText(error)}`);
       return this.value.data;
     }
   }
@@ -323,7 +324,7 @@ export function nationalReader(db: PollsPrismaClient | null, client: Pick<VoteHu
     try {
       return await stored.get();
     } catch (error) {
-      if (!(error instanceof PollsNotLoadedError)) console.error('National polls could not be read from the database; asking VoteHub:', error instanceof Error ? error.message : error);
+      if (!(error instanceof PollsNotLoadedError)) console.error('National polls could not be read from the database; asking VoteHub:', safeErrorText(error));
       return direct.get();
     }
   };

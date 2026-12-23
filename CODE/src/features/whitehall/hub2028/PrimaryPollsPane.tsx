@@ -2,9 +2,9 @@ import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { fieldDates, formatShare, sampleDescription } from "@/features/polls/pollFormat";
 import { pollsEnabled } from "@/lib/featureFlags";
+import { webLink } from "@/lib/webLink";
 import { asOfEt, PARTY_NAMES } from "../format";
 import { NoData, Pane, PartyMark, ReadState } from "../ui/parts";
-import { webLink } from "./field";
 import { placeLabel, polledPlaces, PrimaryPollsError, PROBLEM_WORDS, seriesFor, usePrimaryPolls, type PrimaryPoll, type PrimaryPolls } from "./primaryPolls";
 
 const FIRST = 6;

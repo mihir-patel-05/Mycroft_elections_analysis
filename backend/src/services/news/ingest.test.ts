@@ -6,9 +6,11 @@ import { ApifyNewsClient, buildActorInput, parseInputOverrides } from './apify-c
 import { MIN_ITEMS_PER_RUN, planRun, remainingUsd } from './budget.js';
 import { isExcludedDomain } from './domain-rules.js';
 import { canonicalizeUrl, cleanHeadline, describeItemShape, describeRejected, normalizeItems, parsePublishedAt } from './normalize.js';
+import { outletLabel } from './outlets.js';
 import { buildNewsQueries, plainQuery } from './queries.js';
 import { groupStories, guessTopic, looksPolitical, rankStories } from './stories.js';
 import { article } from './test-fixtures.js';
+import { cpuMs } from '../../utils/test-speed.js';
 
 const NOW = new Date('2026-10-28T16:00:00Z');
 const hoursAgo = (hours: number) => new Date(NOW.getTime() - hours * 3_600_000).toISOString();
@@ -43,6 +45,21 @@ test('actor input defaults can be renamed or removed by the overrides', () => {
   assert.throws(() => parseInputOverrides('[1]'), /JSON object/);
 });
 
+test('a broken input setting is named and never quoted', async () => {
+  assert.throws(() => parseInputOverrides('pasted'), { message: 'APIFY_NEWS_INPUT_JSON is not valid JSON' });
+  const { env } = await import('../../config/env.js');
+  const { newsConfigProblem } = await import('./run-news-sync.js');
+  const before = { APIFY_TOKEN: env.APIFY_TOKEN, APIFY_NEWS_ACTOR_ID: env.APIFY_NEWS_ACTOR_ID, APIFY_NEWS_INPUT_JSON: env.APIFY_NEWS_INPUT_JSON };
+  Object.assign(env, { APIFY_TOKEN: 'made-up', APIFY_NEWS_ACTOR_ID: 'test/actor', APIFY_NEWS_INPUT_JSON: 'pasted' });
+  try {
+    assert.equal(newsConfigProblem(), 'APIFY_NEWS_INPUT_JSON is not a valid JSON object');
+    env.APIFY_NEWS_INPUT_JSON = '{"language":"en"}';
+    assert.equal(newsConfigProblem(), null);
+  } finally {
+    Object.assign(env, before);
+  }
+});
+
 test('a paid run is asked for once, even when the reply is lost; reading its answer is tried again', async () => {
   const calls: string[] = [];
   const server = createServer((request, response) => {
@@ -64,6 +81,28 @@ test('a paid run is asked for once, even when the reply is lost; reading its ans
     const { items, costUsd } = await client.search(request);
     assert.deepEqual([items, costUsd], [[{ title: 'A story' }], 0.2]);
     assert.deepEqual(calls.slice(1), ['POST /v2/actors/test~actor/runs', 'GET /v2/actor-runs/run1', 'GET /v2/actor-runs/run1', 'GET /v2/datasets/set1/items']);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
+test('the chosen build of the actor is asked for, and the one that ran is reported', async () => {
+  const starts: Array<string | null> = [];
+  const server = createServer((request, response) => {
+    const url = new URL(request.url!, 'http://localhost');
+    if (request.method === 'POST') starts.push(url.searchParams.get('build'));
+    request.resume();
+    response.setHeader('content-type', 'application/json').end(JSON.stringify(url.pathname.includes('/datasets/')
+      ? [] : { data: { id: 'run1', status: 'SUCCEEDED', defaultDatasetId: 'set1', buildNumber: '1.2.345' } }));
+  });
+  await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve); });
+  try {
+    const options = { token: 'made-up', actorId: 'test/actor', baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
+    const request = { queries: ['a'], maxItemsPerQuery: 1, maxItems: 1, maxChargeUsd: 0.1 };
+    assert.equal((await new ApifyNewsClient({ ...options, build: '1.2.345' }).search(request)).build, '1.2.345');
+    await new ApifyNewsClient({ ...options, build: '' }).search(request);
+    assert.deepEqual(starts, ['1.2.345', null]);
   } finally {
     server.closeAllConnections();
     server.close();
@@ -132,6 +171,63 @@ test('text the database would refuse is cleaned: NULs, and emoji cut in half by 
   const item = { title: 'Poll\u0000 of the \ud83d race 🗳️', url: 'https://paper.com/a', publishedAt: hoursAgo(1), description: `${'x'.repeat(299)}🗳 and more`, source: 'Pa\u0000per', query: 'a\u0000 \udc00b' };
   const [{ headline, snippet, outlet, queries }] = normalizeItems([item], { now: NOW }).articles;
   assert.deepEqual([headline, snippet, outlet, queries], ['Poll of the race 🗳️', `${'x'.repeat(299)}🗳`, 'Paper', ['a b']]);
+});
+
+test('an outlet name stands alone only when the address backs it up', () => {
+  // A well-known outlet's own site, whatever the feed calls it.
+  assert.equal(outletLabel('Associated Press', 'apnews.com'), 'AP News');
+  assert.equal(outletLabel(null, 'edition.cnn.com'), 'CNN');
+  // Its name on any other site is dropped.
+  for (const [claim, domain] of [['Associated Press', 'news.example'], ['AP News', 'apnews.example'], ['ap  news', 'apnews.com.news.example'], ['NEW YORK TIMES', 'nytimes.example']]) {
+    assert.equal(outletLabel(claim, domain), domain);
+  }
+  // Everyone else: the domain is added unless it plainly is the name.
+  assert.equal(outletLabel('The Boston Globe', 'bostonglobe.com'), 'The Boston Globe');
+  assert.equal(outletLabel('Wire One', 'news.wireone.co.uk'), 'Wire One');
+  assert.equal(outletLabel('The Philadelphia Inquirer', 'inquirer.com'), 'The Philadelphia Inquirer (inquirer.com)');
+  assert.equal(outletLabel('Аssociated Press', 'news.example'), 'Аssociated Press (news.example)', 'a look-alike first letter');
+  assert.equal(outletLabel('Local Paper', 'localpaper.other.example'), 'Local Paper (localpaper.other.example)', 'a subdomain is not the site');
+  assert.equal(outletLabel('  ', 'paper.com'), 'paper.com');
+});
+
+test('links with a login in them, links too long to be real and times no calendar holds are refused; long text is cut', () => {
+  assert.equal(canonicalizeUrl('https://apnews.com@other.example/story'), null);
+  assert.equal(canonicalizeUrl('https://a:b@other.example/story'), null);
+  const good = { title: 'A story', url: 'https://paper.com/a', publishedAt: hoursAgo(1) };
+  const { articles, rejected } = normalizeItems([
+    { ...good, url: 'https://apnews.com@other.example/story' }, { ...good, url: `https://paper.com/${'a'.repeat(2000)}` },
+    { ...good, publishedAt: 1e20 }, { ...good, publishedAt: `${'9'.repeat(400)} hours ago` },
+    { ...good, title: '🗳️ '.repeat(400), source: 'N'.repeat(500), query: 'q'.repeat(5000) },
+  ], { now: NOW });
+  assert.deepEqual(rejected, { no_url: 2, no_publish_time: 2 });
+  const [{ headline, outlet, queries }] = articles;
+  assert.deepEqual([[...headline].length <= 300, !/\p{Surrogate}/u.test(headline), outlet, queries[0].length], [true, true, `${'N'.repeat(100)} (paper.com)`, 500]);
+});
+
+/** Processor time for cleaning 50 results whose every text and link is `part` over and over. */
+function cleaningMs(part: string): number {
+  const long = part.repeat(100_000);
+  const items = Array.from({ length: 50 }, () => ({ title: long, description: long, source: long, publishedAt: long, query: long, url: `https://paper.com/${part.repeat(Math.floor(1900 / part.length))}`, link: `https://google.${long}1/` }));
+  return cpuMs(() => { normalizeItems(items, { now: NOW }); describeItemShape(items[0]); });
+}
+
+// These limits leave room for a slow machine: a batch takes up to 0.2 s of processor time on a laptop, and 0.9 s on its slow cores.
+test('no text or link from the feed makes cleaning slow', () => {
+  for (const part of ['<', '<a', '>', '&amp;', ' ', '/', '/a', '/amp', '.amp', '9', '\ud83d', '🗳']) {
+    const ms = cleaningMs(part);
+    assert(ms < 3000, `${JSON.stringify(part)} took ${Math.round(ms)} ms`);
+  }
+  const ms = cpuMs(() => canonicalizeUrl(`https://paper.com/${'/'.repeat(100_000)}a`));
+  assert(ms < 500, `a long run of slashes took ${Math.round(ms)} ms`);
+});
+
+// Text is cut to 5000 characters first, so a slow tag pattern costs about a second here and a fixed limit could miss it. A run of
+// "<" should cost about the same as a run of ">" on any machine; a pattern that rescans the text from every "<" costs 28 times as much.
+test('tags that never close cost no more to clean than plain text', () => {
+  const rounds = Array.from({ length: 3 }, () => ({ open: cleaningMs('<'), close: cleaningMs('>') }));
+  const open = Math.min(...rounds.map((round) => round.open));
+  const close = Math.min(...rounds.map((round) => round.close));
+  assert(open < close * 10, `"<" took ${Math.round(open)} ms and ">" ${Math.round(close)} ms`);
 });
 
 test('HTML codes are read once: a code that was itself written as text stays text', () => {

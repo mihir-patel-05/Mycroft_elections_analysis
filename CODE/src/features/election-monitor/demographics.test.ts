@@ -45,4 +45,11 @@ describe("demographicsTable", () => {
     expect(lines[2]).toBe('"Label, ""race_hispanic""",race_hispanic,race,share (0-1),0.45,0.02,0.4,,0.19,');
     expect(toTsv(table).split("\n")[1].split("\t")).toHaveLength(10);
   });
+
+  it("never lets a label be read as a formula, and leaves numbers alone", () => {
+    const table = demographicsTable(data("districts", [area("4807", "=1+1", 1000), area("4809", "@name", -5)]));
+    expect(toCsv(table).split("\n")[0]).toContain(",'=1+1,'=1+1 MOE,'@name,");
+    expect(toTsv(table).split("\n")[0].split("\t")).toContain("'=1+1");
+    expect(toCsv(table).split("\n")[1].split(",")).toContain("-5");
+  });
 });

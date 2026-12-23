@@ -27,6 +27,7 @@ import {
   MapPin,
   Briefcase,
 } from "lucide-react";
+import { WebLink } from "@/components/WebLink";
 import { getCandidateById, getCandidateDetailedFinances } from "@/lib/api";
 import type { Candidate, DetailedFinanceResponse } from "@/types/candidate";
 import { LobbyBreakdown } from "@/components/candidates/LobbyBreakdown";
@@ -287,16 +288,14 @@ export default function Candidates() {
               {/* Links */}
               <div className="flex flex-wrap gap-3">
                 {candidate.campaignWebsite && (
-                  <a
+                  <WebLink
                     href={candidate.campaignWebsite}
-                    target="_blank"
-                    rel="noopener noreferrer"
                     className="inline-flex items-center gap-2 text-sm text-primary hover:underline"
                   >
                     <Globe className="h-4 w-4" />
                     Campaign Website
                     <ExternalLink className="h-3 w-3" />
-                  </a>
+                  </WebLink>
                 )}
                 {candidate.socialMedia?.twitter && (
                   <a

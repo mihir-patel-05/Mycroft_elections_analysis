@@ -201,6 +201,8 @@ const mapCode = (level: MapLevel, row: Pick<AreaDemographics, 'geoid' | 'stateCo
   return row.stateCode && row.districtCode ? `${row.stateCode}-${row.districtCode}` : null;
 };
 
+const mapSelect = { geoid: true, stateCode: true, districtCode: true, congress: true, fetchedAt: true, estimates: true, moes: true } as const;
+
 /**
  * One ACS metric for every state, county, or House district (optionally in one
  * state), for colouring the map. Each area's value is computed on its own, so
@@ -215,9 +217,10 @@ export async function getDemographicsMap(db: Pick<PrismaClient, 'areaDemographic
   const [rows, nationRow] = await Promise.all([
     db.areaDemographics.findMany({
       where: { geoType: MAP_GEO_TYPE[level], acsYear: year, ...(state ? { stateCode: state } : {}) },
+      select: mapSelect,
       orderBy: { geoid: 'asc' },
     }),
-    db.areaDemographics.findUnique({ where: { geoType_geoid_acsYear: { geoType: 'NATION', geoid: '1', acsYear: year } } }),
+    db.areaDemographics.findUnique({ where: { geoType_geoid_acsYear: { geoType: 'NATION', geoid: '1', acsYear: year } }, select: mapSelect }),
   ]);
   if (rows.length === 0) throw new DemographicsNotLoadedError(state ?? 'the nation', year);
 

@@ -8,13 +8,16 @@ import { EventEmitter } from 'node:events';
 import type { KeyObject } from 'node:crypto';
 import WebSocket from 'ws';
 import { env } from '../../config/env.js';
+import { safeErrorText } from '../../utils/safe-error.js';
 import { authHeaders, loadPrivateKey } from './auth.js';
 import { assignParties, buildCatalog, tickersTried, type CatalogMarket, type RaceCandidateName } from './catalog.js';
 import { loadRaceCandidates } from './race-candidates.js';
 import { isStateCode, quotePrice, type PriceType } from './shared.js';
+import { providerFetch, ProviderRefusedError } from '../../utils/provider-fetch.js';
+import { plainText } from '../../utils/provider-text.js';
 import { ballotRaces } from '../../utils/races.js';
 import { hourStart, writeMarketSnapshots, type SnapshotWriter } from './snapshots.js';
-import { marketTickWriter, TickBuffer, tickRow, type TickerFields } from './ticks.js';
+import { marketTickWriter, TickBuffer, tickRow, tickTime, type TickerFields } from './ticks.js';
 
 export type FeedStatus = 'disabled' | 'connecting' | 'live' | 'degraded';
 
@@ -45,6 +48,10 @@ const SNAPSHOT_CHECK_MS = 5 * 60_000;
 // market_ticks is written this often, or sooner when a batch fills.
 const TICK_FLUSH_MS = 2_000;
 
+// Kalshi's messages are a few KB at most. The library's own limit is 100 MB.
+const MAX_MESSAGE_BYTES = 1024 * 1024;
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Wait before retrying a 429: Kalshi's Retry-After when it sends one, else 2, 4, 8, 16 seconds. */
@@ -85,7 +92,7 @@ export async function getJson<T>(url: string): Promise<T | null> {
     let delay = 500 * 2 ** attempt;
     try {
       await restPacer.wait();
-      const response = await fetch(url, { signal: AbortSignal.timeout(8000), headers: { Accept: 'application/json' } });
+      const response = await providerFetch(url, { base: env.KALSHI_REST_URL, signal: AbortSignal.timeout(8000), headers: { Accept: 'application/json' } });
       if (response.status === 404) return null;
       if (response.ok) return response.json() as Promise<T>;
       if ((response.status !== 429 && response.status < 500) || attempt >= 4) throw new Error(`Kalshi REST returned ${response.status}`);
@@ -94,11 +101,14 @@ export async function getJson<T>(url: string): Promise<T | null> {
         restPacer.pause(delay);
       }
     } catch (error) {
-      if (attempt >= 4 || (error instanceof Error && /returned 4\d\d/.test(error.message))) throw error;
+      if (attempt >= 4 || error instanceof ProviderRefusedError || (error instanceof Error && /returned 4\d\d/.test(error.message))) throw error;
     }
     await sleep(delay);
   }
 }
+
+/** An event the catalog could not use, as one log line. The note quotes a setting (KALSHI_TRACKED_EVENTS) and Kalshi's own titles. */
+export const catalogNoteLine = (note: string) => `📈 Kalshi: ${plainText(safeErrorText(note))}; skipped`;
 
 export class KalshiLiveFeed extends EventEmitter {
   status: FeedStatus = 'disabled';
@@ -112,6 +122,9 @@ export class KalshiLiveFeed extends EventEmitter {
   private nextCommandId = 1;
   private attempt = 0;
   private lastSeenAt = 0;
+  private badMessageLoggedAt = 0;
+  /** A handshake that nobody answers fails after this long and is tried again; the heartbeat only watches open sockets. */
+  private readonly handshakeTimeoutMs: number = 15_000;
   private stopped = true;
   private timers = new Set<NodeJS.Timeout>();
   private capturedHour = 0;
@@ -139,7 +152,7 @@ export class KalshiLiveFeed extends EventEmitter {
     try {
       this.key = loadPrivateKey(env.KALSHI_PRIVATE_KEY, env.KALSHI_PRIVATE_KEY_PATH);
     } catch (error) {
-      console.error('❌ Could not read the Kalshi private key; live feed disabled:', error instanceof Error ? error.message : error);
+      console.error('❌ Could not read the Kalshi private key; live feed disabled:', safeErrorText(error));
       return;
     }
     this.keyId = env.KALSHI_API_KEY_ID;
@@ -188,7 +201,7 @@ export class KalshiLiveFeed extends EventEmitter {
   /** Applies one ticker update; exported for tests. Returns the change, if the shown price moved. */
   applyTicker(message: TickerMessage, now = Date.now()): PriceDelta | null {
     const ticker = message.market_ticker;
-    const market = ticker ? this.catalog.get(ticker) : undefined;
+    const market = typeof ticker === 'string' ? this.catalog.get(ticker) : undefined;
     if (!ticker || !market) return null;
     // Queued only: the socket never waits on the database.
     this.ticks?.push(tickRow(message, market.eventTicker, new Date(now)));
@@ -203,7 +216,7 @@ export class KalshiLiveFeed extends EventEmitter {
       ticker,
       pricePercent: quote?.pricePercent ?? null,
       priceType: quote?.priceType ?? null,
-      updatedAt: new Date(message.ts_ms ?? now).toISOString(),
+      updatedAt: tickTime(message, new Date(now)).toISOString(),
     };
     this.prices.set(ticker, { ...raw, delta });
     if (previous && previous.delta.pricePercent === delta.pricePercent && previous.delta.priceType === delta.priceType) return null;
@@ -255,7 +268,7 @@ export class KalshiLiveFeed extends EventEmitter {
       return written;
     } catch (error) {
       this.capturedHour = 0; // Retry on the next check.
-      console.error('⚠️  Kalshi snapshot write failed:', error instanceof Error ? error.message : error);
+      console.error('⚠️  Kalshi snapshot write failed:', safeErrorText(error));
       return 0;
     }
   }
@@ -266,10 +279,10 @@ export class KalshiLiveFeed extends EventEmitter {
       const { markets: found, failed, error } = await buildCatalog(env.KALSHI_REST_URL, getJson, (note) => {
         if (this.catalogNotes.has(note)) return;
         this.catalogNotes.add(note);
-        console.log(`📈 Kalshi: ${note}; skipped`);
+        console.log(catalogNoteLine(note));
       }, env.KALSHI_TRACKED_EVENTS);
       const candidates = await this.raceCandidates().catch((error) => {
-        console.warn('⚠️  Could not load candidates for Kalshi party matching:', error instanceof Error ? error.message : error);
+        console.warn('⚠️  Could not load candidates for Kalshi party matching:', safeErrorText(error));
         return new Map<string, RaceCandidateName[]>();
       });
       const markets = mergePartialCatalog(assignParties(found, candidates), failed > 0 ? [...this.catalog.values()] : []);
@@ -291,7 +304,7 @@ export class KalshiLiveFeed extends EventEmitter {
         this.emit('snapshot');
       }
     } catch (error) {
-      console.error('⚠️  Kalshi catalog refresh failed:', error instanceof Error ? error.message : error);
+      console.error('⚠️  Kalshi catalog refresh failed:', safeErrorText(error));
       delay = CATALOG_RETRY_MS;
     }
     if (!this.stopped) this.after(delay, () => void this.refreshCatalog());
@@ -318,9 +331,11 @@ export class KalshiLiveFeed extends EventEmitter {
     let socket: WebSocket;
     try {
       const path = new URL(env.KALSHI_WS_URL).pathname;
-      socket = new WebSocket(env.KALSHI_WS_URL, { headers: authHeaders(this.keyId, this.key, 'GET', path) });
+      socket = new WebSocket(env.KALSHI_WS_URL, {
+        headers: authHeaders(this.keyId, this.key, 'GET', path), handshakeTimeout: this.handshakeTimeoutMs, maxPayload: MAX_MESSAGE_BYTES,
+      });
     } catch (error) {
-      console.error('❌ Could not open the Kalshi WebSocket:', error instanceof Error ? error.message : error);
+      console.error('❌ Could not open the Kalshi WebSocket:', safeErrorText(error));
       this.setStatus('degraded');
       this.after(MAX_BACKOFF_MS, () => this.connect());
       return;
@@ -335,13 +350,7 @@ export class KalshiLiveFeed extends EventEmitter {
       this.setStatus('live');
       console.log('📡 Kalshi WebSocket live');
     });
-    socket.on('message', (data) => {
-      this.lastSeenAt = Date.now();
-      let message: { type?: string; msg?: TickerMessage & { code?: number; msg?: string } };
-      try { message = JSON.parse(data.toString()); } catch { return; }
-      if (message.type === 'ticker' && message.msg) this.applyTicker(message.msg);
-      else if (message.type === 'error') console.error('⚠️  Kalshi WebSocket error:', message.msg?.code, message.msg?.msg);
-    });
+    socket.on('message', (data) => this.receive(data));
     socket.on('pong', () => { this.lastSeenAt = Date.now(); });
     socket.on('unexpected-response', (_request, response) => {
       console.error(`❌ Kalshi WebSocket handshake rejected (${response.statusCode}); check KALSHI_API_KEY_ID and the private key.`);
@@ -356,6 +365,23 @@ export class KalshiLiveFeed extends EventEmitter {
       const backoff = Math.min(MAX_BACKOFF_MS, 1000 * 2 ** this.attempt++);
       this.after(backoff / 2 + Math.random() * (backoff / 2), () => this.connect());
     });
+  }
+
+  /** One message from the socket. Never throws: an error inside a socket event would end the whole API process. */
+  private receive(data: WebSocket.RawData): void {
+    this.lastSeenAt = Date.now();
+    try {
+      const message: unknown = JSON.parse(data.toString());
+      if (!isObject(message) || !isObject(message.msg)) return;
+      // The ticker's own fields are checked where they are read, since each can be missing or odd by itself.
+      if (message.type === 'ticker') this.applyTicker(message.msg as TickerMessage);
+      else if (message.type === 'error') console.error('⚠️  Kalshi WebSocket error:', plainText(message.msg.code), plainText(message.msg.msg));
+    } catch (error) {
+      // Once a minute, so a run of bad messages can't fill the log.
+      if (Date.now() - this.badMessageLoggedAt < 60_000) return;
+      this.badMessageLoggedAt = Date.now();
+      console.error('⚠️  Kalshi WebSocket: skipped a message that could not be read:', error instanceof Error ? error.name : 'unknown error');
+    }
   }
 
   private subscribe(tickers: string[]): void {

@@ -1,3 +1,4 @@
+import { WebLink } from "@/components/WebLink";
 import { historyByTicker, useMarketHistory } from "@/features/election-monitor/marketHistory";
 import type { OddsView } from "@/features/election-monitor/oddsMap";
 import { useControlOdds, type KalshiMarket } from "@/features/election-monitor/useKalshiLive";
@@ -51,7 +52,7 @@ function ControlCard({ chamber, markets, view, history, offline }: {
   const tally = view ? (house ? houseTally(view) : senateTally(view)) : null;
   const rule = house ? "218 to control · 435 seats" : `51 to control · VP tiebreak ${VICE_PRESIDENT.party}`;
   return (
-    <Panel title={`${chamber} · control market`} meta={<>{rule}{dem && <a href={dem.url} target="_blank" rel="noopener noreferrer">Kalshi ↗</a>}</>}
+    <Panel title={`${chamber} · control market`} meta={<>{rule}{dem && <WebLink href={dem.url}>Kalshi ↗</WebLink>}</>}
       footnote={tally ? `Seats by market leader, not a forecast${tally.unknown ? ` · ${tally.unknown} unpriced, holder not loaded` : ""}${tally.other ? ` · ${tally.other} led by an independent` : ""}` : undefined}>
       {priced ? (
         <div className="wr-control-prices">

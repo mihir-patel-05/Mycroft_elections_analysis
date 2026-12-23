@@ -4,6 +4,7 @@
  */
 
 import { prisma } from '../config/database.js';
+import { logError } from '../utils/safe-error.js';
 
 async function analyzeDataCoverage() {
   try {
@@ -132,7 +133,7 @@ async function analyzeDataCoverage() {
     await prisma.$disconnect();
 
   } catch (error) {
-    console.error('Error:', error);
+    logError('Error:', error);
     await prisma.$disconnect();
     process.exit(1);
   }

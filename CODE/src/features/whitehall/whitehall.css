@@ -6,8 +6,6 @@
    :root[data-skin="whitehall"], which the shell sets on <html> only while it is mounted. The tokens sit on <html>,
    not on .wh, so portals rendered into <body> and the map's canvas can read them too. Screens add their own rules
    in their own stylesheet, also under .wh. */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@400..700&display=swap');
-
 :root[data-skin="whitehall"] {
   color-scheme: light;
   --paper: #F7F8F7;

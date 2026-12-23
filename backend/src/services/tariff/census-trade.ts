@@ -7,6 +7,8 @@
  * Public domain; uses CENSUS_API_KEY.
  */
 import { Prisma, type PrismaClient } from '@prisma/client';
+import { providerFetch, ProviderRefusedError } from '../../utils/provider-fetch.js';
+import { plainText, withoutKey } from '../../utils/provider-text.js';
 
 export const CENSUS_TRADE_SOURCE_KEY = 'census-trade';
 export const TRADE_CATALOG_VERSION = 'census-statehs-v2';
@@ -87,11 +89,11 @@ export class CensusTradeClient {
     let status: number;
     let text: string;
     try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(this.options.timeoutMs ?? 90_000) });
+      const response = await providerFetch(url, { base: this.options.baseUrl, signal: AbortSignal.timeout(this.options.timeoutMs ?? 90_000) });
       status = response.status;
       text = status === 204 ? '' : await response.text();
     } catch (error) {
-      throw new CensusTradeError(`Census request failed: ${errorMessage(error)}`, true);
+      throw new CensusTradeError(`Census request failed: ${errorMessage(error)}`, !(error instanceof ProviderRefusedError));
     }
     // Census answers 204 when a query matches nothing (a year not yet published, or no such imports).
     if (status === 204) return [];
@@ -100,7 +102,7 @@ export class CensusTradeClient {
       return JSON.parse(text);
     } catch {
       // A bad key gets an HTML page, not JSON.
-      throw new CensusTradeError(`Census returned something other than JSON ("${text.slice(0, 80).replace(/\s+/g, ' ')}"); check CENSUS_API_KEY`);
+      throw new CensusTradeError(`Census returned something other than JSON ("${plainText(withoutKey(text, this.options.apiKey), 80).replace(/\s+/g, ' ')}"); check CENSUS_API_KEY`);
     }
   }
 

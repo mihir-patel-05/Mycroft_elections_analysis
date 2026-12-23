@@ -161,6 +161,17 @@ test('a state document fresher than the national one wins, and national totals a
   assert.equal(pa.changedAt, null);
 });
 
+test('only a state code becomes part of a civicAPI address', async () => {
+  const { tracker, client } = setup();
+  await tracker.national();
+  await tracker.sweepStates();
+  const before = client.calls.length;
+  for (const state of ['../race/1', 'PA/../../x', 'PA?x=1', '//other.example', 'constructor', '__proto__', 'US', 'pa', '']) {
+    assert.deepEqual((await tracker.state(state)).categories, {}, state);
+  }
+  assert.equal(client.calls.length, before);
+});
+
 test('when a state\'s number moves it is read again, no sooner than a refresh, and the change is timed', async () => {
   const { client, tracker, tick } = setup();
   await tracker.national();

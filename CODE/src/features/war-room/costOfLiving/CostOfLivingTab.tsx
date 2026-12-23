@@ -1,3 +1,4 @@
+import { WebLink } from "@/components/WebLink";
 import { dateTimeEt } from "@/features/whitehall/format";
 import { StatusLine } from "../panels/Panel";
 import { TariffExposureCard } from "./TariffExposure";
@@ -90,7 +91,7 @@ export function CostOfLivingTab({ stateCode, stateName }: { stateCode: string | 
       {data.fuels.map((view) => <FuelCard key={view.fuel} view={view} stateName={name} />)}
       <TariffExposureCard stateCode={stateCode} />
       <p className="wr-col-source">
-        Src: <a href={data.source.url} target="_blank" rel="noreferrer">{data.source.name}</a>, weekly retail prices{data.source.fetchedAt ? ` · fetched ${new Date(data.source.fetchedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })} ${dateTimeEt(data.source.fetchedAt)}` : ""}.
+        Src: <WebLink href={data.source.url}>{data.source.name}</WebLink>, weekly retail prices{data.source.fetchedAt ? ` · fetched ${new Date(data.source.fetchedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })} ${dateTimeEt(data.source.fetchedAt)}` : ""}.
         EIA prices 9 states on their own (diesel: California only); every other state shows its region. Same windows for every state. Context, not a forecast.
       </p>
     </div>

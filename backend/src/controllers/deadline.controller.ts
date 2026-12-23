@@ -1,6 +1,34 @@
 import { Request, Response } from 'express';
 import { prisma } from '../config/database.js';
+import { z } from 'zod';
+import { STATE_FIPS_TO_POSTAL } from '../services/census/census-client.js';
 import { parseCalendarDate } from '../utils/calendar-date.js';
+import { logError } from '../utils/safe-error.js';
+
+const PLACES = new Set([...Object.values(STATE_FIPS_TO_POSTAL), 'GU', 'VI', 'AS', 'MP', 'ALL']);
+
+/** A real day between 2024 and 2040: anything else in this list is a typing mistake. */
+const day = z.string().regex(/^20(2[4-9]|3\d|40)-\d{2}-\d{2}$/, 'use YYYY-MM-DD, from 2024 to 2040').refine((value) => {
+  try {
+    return Boolean(parseCalendarDate(value));
+  } catch {
+    return false;
+  }
+}, 'there is no such day');
+// Postgres refuses a NUL character.
+const text = (max: number) => z.string().trim().max(max).refine((value) => !value.includes('\0'), 'has a character that can not be stored');
+
+export const deadlineBody = z.object({
+  title: text(200).min(1),
+  date: day,
+  type: z.enum(['registration', 'election', 'other']),
+  states: z.array(z.string().refine((state) => PLACES.has(state), 'is not a state code or ALL')).min(1).max(60),
+  description: text(2000).nullish(),
+  urgent: z.boolean().optional(),
+  isActive: z.boolean().optional(),
+}).strict();
+
+const explain = (error: z.ZodError) => error.issues.map(({ path, message }) => (path.length ? `${path.join('.')}: ${message}` : message)).join('; ');
 
 export class DeadlineController {
   /**
@@ -33,7 +61,7 @@ export class DeadlineController {
         })),
       });
     } catch (error: any) {
-      console.error('Error fetching public deadlines:', error);
+      logError('Error fetching public deadlines:', error);
       res.status(500).json({ error: 'Failed to fetch deadlines' });
     }
   }
@@ -65,7 +93,7 @@ export class DeadlineController {
         })),
       });
     } catch (error: any) {
-      console.error('Error fetching all deadlines:', error);
+      logError('Error fetching all deadlines:', error);
       res.status(500).json({ error: 'Failed to fetch deadlines' });
     }
   }
@@ -76,26 +104,12 @@ export class DeadlineController {
    */
   async createDeadline(req: Request, res: Response): Promise<void> {
     try {
-      const { title, date, type, states, description, urgent, isActive } = req.body;
-
-      // Validate required fields
-      if (!title || !date || !type || !states) {
-        res.status(400).json({ error: 'Missing required fields: title, date, type, states' });
+      const body = deadlineBody.safeParse(req.body);
+      if (!body.success) {
+        res.status(400).json({ error: explain(body.error) });
         return;
       }
-
-      // Validate type
-      const validTypes = ['registration', 'election', 'other'];
-      if (!validTypes.includes(type)) {
-        res.status(400).json({ error: 'Invalid type. Must be: registration, election, or other' });
-        return;
-      }
-
-      // Validate states is an array
-      if (!Array.isArray(states) || states.length === 0) {
-        res.status(400).json({ error: 'States must be a non-empty array' });
-        return;
-      }
+      const { title, date, type, states, description, urgent, isActive } = body.data;
 
       const deadline = await prisma.deadline.create({
         data: {
@@ -125,7 +139,7 @@ export class DeadlineController {
         },
       });
     } catch (error: any) {
-      console.error('Error creating deadline:', error);
+      logError('Error creating deadline:', error);
       res.status(500).json({ error: 'Failed to create deadline' });
     }
   }
@@ -137,7 +151,12 @@ export class DeadlineController {
   async updateDeadline(req: Request, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const { title, date, type, states, description, urgent, isActive } = req.body;
+      const body = deadlineBody.partial().safeParse(req.body);
+      if (!body.success) {
+        res.status(400).json({ error: explain(body.error) });
+        return;
+      }
+      const { title, date, type, states, description, urgent, isActive } = body.data;
 
       // Check if deadline exists
       const existing = await prisma.deadline.findUnique({
@@ -146,21 +165,6 @@ export class DeadlineController {
 
       if (!existing) {
         res.status(404).json({ error: 'Deadline not found' });
-        return;
-      }
-
-      // Validate type if provided
-      if (type) {
-        const validTypes = ['registration', 'election', 'other'];
-        if (!validTypes.includes(type)) {
-          res.status(400).json({ error: 'Invalid type. Must be: registration, election, or other' });
-          return;
-        }
-      }
-
-      // Validate states if provided
-      if (states && (!Array.isArray(states) || states.length === 0)) {
-        res.status(400).json({ error: 'States must be a non-empty array' });
         return;
       }
 
@@ -193,7 +197,7 @@ export class DeadlineController {
         },
       });
     } catch (error: any) {
-      console.error('Error updating deadline:', error);
+      logError('Error updating deadline:', error);
       res.status(500).json({ error: 'Failed to update deadline' });
     }
   }
@@ -222,7 +226,7 @@ export class DeadlineController {
 
       res.json({ message: 'Deadline deleted successfully' });
     } catch (error: any) {
-      console.error('Error deleting deadline:', error);
+      logError('Error deleting deadline:', error);
       res.status(500).json({ error: 'Failed to delete deadline' });
     }
   }

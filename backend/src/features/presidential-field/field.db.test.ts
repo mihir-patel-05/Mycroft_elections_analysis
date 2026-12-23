@@ -7,9 +7,10 @@ import { PrismaClient } from '@prisma/client';
 import { PrismaClient as PollsPrismaClient } from '@prisma-polls/client';
 import type { Express } from 'express';
 import type { FieldData } from './contracts.js';
+import { testDatabase } from '../../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
-const testPollsUrl = process.env.TEST_POLLS_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
+const testPollsUrl = testDatabase('TEST_POLLS_DATABASE_URL');
 const ADMIN = 'field-test-admin';
 const TOKEN = 'field-test-session';
 const SOURCE = 'field-test';

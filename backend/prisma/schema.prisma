@@ -385,6 +385,47 @@ model AdminSession {
   @@map("admin_sessions")
 }
 
+// Every change made through the admin API (services/admin-audit.ts). Rows are only ever added. The admin and session are
+// kept as plain values, so a row outlives both.
+model AdminAudit {
+  id          BigInt   @id @default(autoincrement())
+  at          DateTime @default(now()) @db.Timestamptz(3)
+  adminUserId String   @map("admin_user_id")
+  username    String
+  sessionId   String   @map("session_id")
+  address     String?
+  method      String
+  path        String
+  // The answer's status. Null when the admin's browser left before there was one; the change may still have happened.
+  status      Int?
+  // JSON as text, cut at a size limit: what was there before, and what the admin sent.
+  before      String?
+  sent        String?
+
+  @@index([at])
+  @@map("admin_audit")
+}
+
+// Failed admin and researcher sign-ins (services/login-throttle.service.ts). One row per account name, whose key is a
+// hash of the name as typed, kept for names with no account too, so an answer never shows whether an account exists.
+// And one row per name and address where a good sign-in came from.
+model LoginThrottle {
+  key             String    @id
+  failures        Int       @default(0)
+  blockedUntil    DateTime? @map("blocked_until") @db.Timestamptz(3)
+  // Set only on the rows for a good sign-in's address. The wait doesn't apply there.
+  knownAddress    String?   @map("known_address")
+  // Different addresses with a wrong password since addressesSince. The wait starts when there are many.
+  failedAddresses String[]  @default([]) @map("failed_addresses")
+  addressesSince  DateTime  @default(now()) @map("addresses_since") @db.Timestamptz(3)
+  // No wait until then: set by a password reset, so its owner can sign in from anywhere.
+  openUntil       DateTime? @map("open_until") @db.Timestamptz(3)
+  updatedAt       DateTime  @map("updated_at") @db.Timestamptz(3)
+
+  @@index([updatedAt])
+  @@map("login_throttles")
+}
+
 // People who sign in with Google (specs/015-google-sign-in). Separate from admin and researcher accounts.
 // Only Google's subject id, the email and the name are kept: no password, photo or Google token.
 model User {
@@ -415,6 +456,15 @@ model UserSession {
   @@index([userId])
   @@index([expiresAt])
   @@map("user_sessions")
+}
+
+// Google ID tokens already exchanged for a session, by hash, until they expire: each works once.
+model UsedGoogleToken {
+  tokenHash String   @id @map("token_hash")
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+
+  @@index([expiresAt])
+  @@map("used_google_tokens")
 }
 
 // Counties (US Census gazetteer)
@@ -462,6 +512,8 @@ model ResearcherUser {
   passwordHash String    @map("password_hash")
   name         String?
   isActive     Boolean   @default(true) @map("is_active")
+  // Every token carries this number; raising it ends them all (sign-out, a new password).
+  tokenVersion Int       @default(0) @map("token_version")
   lastLoginAt  DateTime? @map("last_login_at")
   createdAt    DateTime  @default(now()) @map("created_at")
   updatedAt    DateTime  @updatedAt @map("updated_at")

@@ -2,6 +2,7 @@ import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import { newFrontendEnabled } from "./lib/featureFlags";
 import { ErrorBoundary, reloadOnStaleChunks } from "./components/ErrorBoundary";
+import { loadFonts, SITE_FONTS } from "./lib/webFonts";
 import { startSentry } from "./lib/monitoring/sentry";
 import { analyticsFromEnv, startAnalytics } from "./lib/monitoring/analytics";
 import "./index.css";
@@ -11,6 +12,7 @@ void startSentry();
 startAnalytics(analyticsFromEnv);
 
 reloadOnStaleChunks();
+loadFonts(SITE_FONTS);
 
 if (newFrontendEnabled) document.documentElement.dataset.frontend = "v2";
 

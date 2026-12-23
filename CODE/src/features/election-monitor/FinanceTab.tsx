@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { BadgeDollarSign, CloudOff, Loader2 } from "lucide-react";
+import { WebLink } from "@/components/WebLink";
 import { getCandidateDetailedFinances } from "@/lib/api";
 import { formatShortDate } from "./constants";
 import { OutsideSpendingCard } from "./OutsideSpendingCard";
@@ -81,7 +82,7 @@ export function FinanceTab({ contest }: { contest: MonitorContest | undefined })
           {summary.lastUpdated ? ` Synced ${formatShortDate(summary.lastUpdated)}.` : ""}
           {breakdownAvailable ? "" : " Breakdown by source is still syncing."}
           {finance.data?.itemizedCoverage.status === "partial" ? " Itemized detail is still syncing for some committees." : ""}
-          {report && <> <a className="em-link" href={report.sourceUrl} target="_blank" rel="noopener noreferrer">Check the filings on FEC.gov ↗</a></>}
+          {report && <> <WebLink className="em-link" href={report.sourceUrl}>Check the filings on FEC.gov ↗</WebLink></>}
         </div>
       </>
     );

@@ -7,6 +7,9 @@
 | `county2024.topo.json` (this folder) | U.S. Census Bureau `cb_2024_us_county_5m` | 2024 | `npm run build:geo:counties`; commit the output. Until it exists, the map falls back to `us-atlas/counties-10m.json` |
 | `cd119.topo.json` (this folder) | U.S. Census Bureau `cb_2024_us_cd119_500k` (119th Congress) | 2024 | `npm run build:geo`; commit the output |
 
+Both Census scripts check the archive's SHA-256 against `scripts/source-hashes.json` before opening it. The next run
+records the hashes, so commit that file with the output. The files here were built before this check existed.
+
 `cd119.topo.json` was built on 2026-10-05 (436 shapes: 435 seats plus DC). If it is ever
 missing, the House-districts layer shows a "District boundaries unavailable" notice and the
 rest of the map keeps working.

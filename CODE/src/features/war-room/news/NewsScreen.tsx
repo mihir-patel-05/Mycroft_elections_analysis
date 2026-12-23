@@ -1,13 +1,13 @@
 import { useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
-import { TOPICS, useTopStories, type NewsTopic } from "@/features/news/topStories";
+import { TOPICS, useTopStories } from "@/features/news/topStories";
 import { newsEnabled } from "@/lib/featureFlags";
 import { NotConnectedPanel } from "../panels/NotConnectedPanel";
 import { Badge, Panel, StatusLine } from "../panels/Panel";
 import { STATE_NAMES } from "../raceCodes";
 import { useNow } from "../useNow";
 import { StoryList } from "./StoryList";
-import { statesIn, storiesFor, topicsIn } from "./stories";
+import { readFilters, statesIn, storiesFor, topicsIn } from "./stories";
 
 /** The past 24 hours' top political stories, filtered by topic and state. */
 export function NewsScreen() {
@@ -17,10 +17,7 @@ export function NewsScreen() {
   const stories = useMemo(() => query.data?.stories ?? [], [query.data]);
   const topics = useMemo(() => topicsIn(stories), [stories]);
   const states = useMemo(() => statesIn(stories), [stories]);
-  const topicParam = search.get("topic") as NewsTopic | null;
-  const topic = topicParam && topicParam in TOPICS ? topicParam : null;
-  const stateParam = search.get("state");
-  const state = stateParam && STATE_NAMES[stateParam] ? stateParam : null;
+  const { topic, state } = readFilters(search);
   const { local, national } = storiesFor(stories, { state, topic });
   const set = (key: string, value: string | null) => setSearch((current) => {
     const next = new URLSearchParams(current);

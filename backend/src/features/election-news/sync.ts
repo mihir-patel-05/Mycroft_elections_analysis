@@ -16,6 +16,7 @@ import { loadSpend, planRun, type BudgetLimits } from '../../services/news/budge
 import { describeItemShape, describeRejected, headlineKey, normalizeItems, type NormalizedArticle } from '../../services/news/normalize.js';
 import { plainQuery } from '../../services/news/queries.js';
 import { buildElectionSearches, type SearchPerson } from '../../services/news/queries-2028.js';
+import { safeErrorText } from '../../utils/safe-error.js';
 import type { ArtifactStore } from '../election-results/artifact-store.js';
 import { samePerson } from '../presidential-field/names.js';
 import { NEWS_2028_SOURCE_KEY, NEWS_CYCLE, RunMetadataSchema, toDbTopic, type NewsPerson, type Relation, type RunMetadata } from './contracts.js';
@@ -32,6 +33,8 @@ const DAY_MS = 24 * HOUR_MS;
  * a restart delays one), and Google counts "past day" loosely, so without it the articles in the gap would be lost.
  */
 const SLACK_HOURS = 2;
+/** Fewer related articles than this say little about whether the AI's labels are unusual. */
+const MIN_TO_JUDGE_AI = 10;
 const MAX_WAIT_MS = 5 * 60 * 1000;
 /** An outlet's same headline within this long is the same article at another link. Under a day, because daily live updates are new each day. */
 const SAME_ARTICLE_MS = 20 * HOUR_MS;
@@ -154,7 +157,6 @@ export async function planElectionNews(db: PrismaClient, sourceId: string, optio
 
 const round = (usd: number) => Math.round(usd * 10_000) / 10_000;
 const newsPerson = ({ key, name, party }: SearchPerson): NewsPerson => ({ key, name, party });
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 function countRelations(labels: Iterable<{ relation: Relation }>): RunMetadata['labels'] {
   const counts = { ABOUT: 0, MAYBE: 0, NOT_RELATED: 0 };
@@ -186,8 +188,20 @@ async function addAiLabels(
   if (!client) return none('ANTHROPIC_API_KEY is not set');
   try {
     const { labels, problem } = await labelWithAi(db, articles.map(({ id, headline, snippet }) => ({ id, headline, snippet })), { client, model, dailyBudgetUsd, now, log });
-    // "May be related" means naming someone on the list, which the model has not seen.
-    for (const [id, label] of labels) if (label.relation === 'MAYBE' && codeLabels.get(id)!.people.length === 0) labels.set(id, { ...label, relation: 'NOT_RELATED' });
+    let related = 0;
+    let droppedByAi = 0;
+    for (const [id, label] of labels) {
+      const code = codeLabels.get(id)!;
+      if (code.relation !== 'NOT_RELATED') {
+        related += 1;
+        if (label.relation === 'NOT_RELATED') droppedByAi += 1;
+      }
+      // "May be related" means naming someone on the list, which the model has not seen.
+      const relation = label.relation === 'MAYBE' && code.people.length === 0 ? 'NOT_RELATED' : label.relation;
+      // An article that says it is about the race is never hidden on the model's word alone: one hostile headline can sway the labels of its whole batch.
+      labels.set(id, { ...label, relation: relation === 'NOT_RELATED' && code.relation === 'ABOUT' ? 'MAYBE' : relation });
+    }
+    if (related >= MIN_TO_JUDGE_AI && droppedByAi > related / 2) log(`⚠️  AI labels: the model called ${droppedByAi} of ${related} articles not related that the code thought were. Check them in the admin list.`);
     const saved = await db.$transaction(async (tx) => {
       const ids = articles.map(({ id }) => id).filter((id) => labels.has(id));
       // An admin's change takes the same lock, so none can land between the check and the insert.
@@ -206,7 +220,7 @@ async function addAiLabels(
     return { labels: new Map(saved.map((id) => [id, labels.get(id)!])), problem };
   } catch (error) {
     // The articles and the code's labels are already saved, so this never fails the run.
-    return none(messageOf(error));
+    return none(safeErrorText(error));
   }
 }
 
@@ -262,6 +276,7 @@ export async function syncElectionNews(db: PrismaClient, options: ElectionNewsSy
     metadata.costEstimated = result.costUsd === null || result.costUsd < listedUsd;
     metadata.costUsd = metadata.costEstimated ? listedUsd : result.costUsd!;
     metadata.apifyRunId = result.runId;
+    metadata.actorBuild = result.build ?? null;
     metadata.incomplete = result.status === 'TIMED-OUT';
     const artifact = await keepAnswer(db, store, { sourceId: source.id, ingestionRunId: run.id }, result, queries);
 
@@ -331,7 +346,7 @@ export async function syncElectionNews(db: PrismaClient, options: ElectionNewsSy
     if (neverStarted(error)) Object.assign(metadata, { costUsd: 0, costEstimated: false });
     if (error instanceof NewsSearchError) metadata.apifyRunId = error.runId ?? null;
     Object.assign(metadata, { newArticles: 0, labels: countRelations([]), labelledBy: 'CODE', aiProblem: null });
-    return await fail(messageOf(error), { recordsFetched: stats.fetched });
+    return await fail(safeErrorText(error), { recordsFetched: stats.fetched });
   }
 
   // From here the articles are saved and the run has succeeded. The AI only adds to it.

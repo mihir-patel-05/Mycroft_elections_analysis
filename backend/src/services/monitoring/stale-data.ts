@@ -11,7 +11,9 @@
  */
 import cron from 'node-cron';
 import { NEWS_2028_SOURCE_KEY } from '../../features/election-news/contracts.js';
+import { safeErrorText } from '../../utils/safe-error.js';
 import type { MonitoringConfig } from './config.js';
+import { maskSecrets } from './scrub.js';
 import { reportAlert } from './sentry.js';
 
 export interface RawQueryable {
@@ -70,7 +72,7 @@ export async function checkFreshness(db: RawQueryable, settings: Settings, now: 
     try {
       await check();
     } catch (error) {
-      report.failed.push({ key, reason: error instanceof Error ? error.message.split('\n').slice(-1)[0] : String(error) });
+      report.failed.push({ key, reason: safeErrorText(error).split('\n').at(-1)! });
     }
   };
 
@@ -154,7 +156,7 @@ export async function checkFreshness(db: RawQueryable, settings: Settings, now: 
         message: `${last
           ? `Stale data: the last good search for 2028 news was ${hours.toFixed(1)} hours ago (threshold ${maxHours})`
           : `Stale data: no search for 2028 news has succeeded ${hours.toFixed(1)} hours after api started (threshold ${maxHours})`}${
-          ended ? `. The newest one ${ended}: ${newest.reason?.slice(0, 300) ?? 'no reason was saved'}` : ''}`,
+          ended ? `. The newest one ${ended}: ${newest.reason ? maskSecrets(newest.reason).slice(0, 300) : 'no reason was saved'}` : ''}`,
         details: { lastGoodSearch: last?.toISOString() ?? null, hours: Number(hours.toFixed(2)), thresholdHours: maxHours, newestRun: newest?.status ?? null },
       });
     });
@@ -213,7 +215,7 @@ export function scheduleStaleDataCheck(db: RawQueryable, settings: Settings): vo
     return;
   }
   const monitor = new StaleDataMonitor(db, settings);
-  const run = () => void monitor.run().catch((error) => console.warn('⚠️  Stale-data check failed:', error instanceof Error ? error.message : error));
+  const run = () => void monitor.run().catch((error) => console.warn('⚠️  Stale-data check failed:', safeErrorText(error)));
   cron.schedule('*/30 * * * *', run, { timezone: 'America/New_York' });
   setTimeout(run, 5 * 60_000).unref();
   const parts = [

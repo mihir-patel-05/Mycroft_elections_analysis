@@ -1,0 +1,13 @@
+# The nginx image sources this at start, before it fills in nginx.conf.
+#
+# nginx.conf names the API in its content policy. An address with other characters (a space, a quote, a semicolon)
+# would change the policy or stop nginx from starting, so it is left out: the policy only reports, and the page
+# itself uses the address it was built with.
+VITE_API_URL="$(printf '%s' "${VITE_API_URL:-}" | tr -d '[:space:]')"
+case "$VITE_API_URL" in
+  *[!A-Za-z0-9.:/_-]*)
+    echo "VITE_API_URL is not a plain address; leaving it out of the content policy" >&2
+    VITE_API_URL=""
+    ;;
+esac
+export VITE_API_URL

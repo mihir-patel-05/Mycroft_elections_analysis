@@ -126,6 +126,8 @@ export interface AreaResult {
   status: AreaStatus;
   winner?: { name: string; party: Party; pct: number | null };
   runnerUp?: { name: string; party: Party; pct: number };
+  /** An exact tie: the two level at the top. There is then no winner and no runner-up. */
+  tied?: Array<{ name: string; party: Party; pct: number }>;
   /** Winner's share minus the runner-up's, in points. */
   margin?: number;
   /** President only: shares of all votes cast for the office. */
@@ -141,11 +143,11 @@ export function presidentResult(votes: VoteTriple | undefined, names: { D: strin
   const total = d + r + o;
   if (total === 0) return { status: "not_reported" };
   const shares = { d: pct(d, total), r: pct(r, total), o: pct(o, total) };
-  const demWon = d >= r;
+  const dem = { name: names.D, party: "D" as const, pct: shares.d };
+  const rep = { name: names.R, party: "R" as const, pct: shares.r };
   return {
     status: "ok",
-    winner: { name: demWon ? names.D : names.R, party: demWon ? "D" : "R", pct: demWon ? shares.d : shares.r },
-    runnerUp: { name: demWon ? names.R : names.D, party: demWon ? "R" : "D", pct: demWon ? shares.r : shares.d },
+    ...(d === r ? { tied: [dem, rep] } : d > r ? { winner: dem, runnerUp: rep } : { winner: rep, runnerUp: dem }),
     margin: Math.abs(shares.d - shares.r),
     shares,
     total,
@@ -235,6 +237,7 @@ const binIndex = (value: number, breaks: number[]) => breaks.filter((limit) => v
 
 export function winnerBin(result: AreaResult): string {
   if (result.status !== "ok") return result.status;
+  if (result.tied) return "tie";
   return `${result.winner!.party}${binIndex(result.margin!, MARGIN_BREAKS)}`;
 }
 
@@ -250,6 +253,7 @@ export const BIN_COLORS: Record<string, string> = {
   ...Object.fromEntries((["D", "R", "O"] as Party[]).flatMap((party) => RAMPS[party].map((color, i) => [`${party}${i}`, color]))),
   ...Object.fromEntries((["D", "R"] as const).flatMap((party) => [0, 1, 3, 4].map((step, i) => [`S${party}${i}`, RAMPS[party][step]]))),
   ...STATUS_COLORS,
+  tie: STATUS_COLORS.no_shift,
   // The simulator's undecided states: a muted gold that reads as neither party nor "no data".
   tossup: "#9c8550",
 };
@@ -286,6 +290,7 @@ export const formatPts = (value: number) => {
 export function describeResult(result: AreaResult, office: PastOffice, year: number): string[] {
   if (result.status === "no_race") return [`No ${office === "senate" ? "Senate" : "House"} race in ${year}`];
   if (result.status === "not_reported") return ["Not reported for this area"];
+  if (result.tied) return [`Exact tie: ${result.tied.map((person) => `${personName(person.name)} (${person.party})`).join(" and ")}`];
   const who = `${personName(result.winner!.name)} (${result.winner!.party === "O" ? "Ind./other" : result.winner!.party})`;
   if (result.status === "unopposed") return [`${who} won unopposed`, "No vote count reported"];
   const lines = [`${who} won by ${formatPts(result.margin!)} points`];
