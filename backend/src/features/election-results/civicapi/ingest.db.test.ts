@@ -780,12 +780,12 @@ test('calls on a certified race stay as they are; what the feed changed is a war
 }));
 
 /** Runs the ballot sync for Georgia's Senate race; `georgia` changes what civicAPI lists for it. Every other race has no `elections` row, so it is skipped. */
-async function ballotSync(db: PrismaClient, georgia: (region: { candidates: Array<Record<string, unknown>> | null; election_id: unknown }) => void) {
+async function ballotSync(db: PrismaClient, georgia: (region: { candidates: Array<Record<string, unknown>> | null; election_id: unknown }) => void, others: Record<string, unknown> = {}) {
   const regions = (office: 'HOUSE' | 'SENATE') => Object.fromEntries(ballotRaces(2026)!.filter((race) => race.officeType === office).map((race) => [
     office === 'SENATE' ? race.state.toLowerCase() : `${race.state.toLowerCase()}-${race.district === '00' ? 'al' : race.district}`,
     { name: 'x', candidates: [{ name: 'A Candidate', party: 'Democratic' }] },
   ]));
-  const senate: Record<string, unknown> = { ...regions('SENATE'), ga: structuredClone(fixture('senate-aggregate.json').region_results.ga) };
+  const senate: Record<string, unknown> = { ...regions('SENATE'), ga: structuredClone(fixture('senate-aggregate.json').region_results.ga), ...others };
   georgia(senate.ga as Parameters<typeof georgia>[0]);
   return syncBallot({ apply: true, db, fecLookup: null, getJson: async (url) => ({ region_results: url.endsWith('/87524') ? regions('HOUSE') : senate }) });
 }
@@ -825,6 +825,32 @@ test('the ballot sync leaves a certified race as it is and says what civicAPI ch
     await undoEntry(db, { state: 'GA', entryId: entry.entryId }, await entryContext('2026-12-02T15:00:00Z'));
     assert.deepEqual((await ballotSync(db, swapped)).certifiedDiffers, []);
     assert((await ballotRows(db, ga.id)).some((row) => row.ballotName === 'Late Addition'));
+  });
+}));
+
+test('a race whose candidate list is missing or cut short keeps its candidates', { skip: !testDatabaseUrl }, () => withDatabase(async (db) => {
+  const { contest } = await lockedRecord(db);
+  const [ga, fl] = [await contest('GA'), await contest('FL')];
+  await withGeorgiaElection(db, ga.id, async () => {
+    await ballotSync(db, () => {});
+    const before = await ballotRows(db, ga.id);
+    assert(before.length >= 2);
+    // Every list gone: the whole run is refused.
+    await assert.rejects(ballotSync(db, (region) => { region.candidates = null; }), /not writing/);
+    await assert.rejects(ballotSync(db, (region) => { region.candidates = region.candidates!.slice(0, 1); }), /not writing/);
+    assert.deepEqual(await ballotRows(db, ga.id), before);
+    // One list gone among many: that race is left alone. Forty candidates in Florida stand in for the other races.
+    const florida = await db.election.create({ data: { state: 'FL', district: null, officeType: 'SENATE', electionDate: new Date('2026-11-03'), electionType: 'GENERAL', cycle: 2026 } });
+    try {
+      await db.contest.update({ where: { id: fl.id }, data: { legacyElectionId: florida.id } });
+      const many = { fl: { election_id: fl.sourceContestId, name: 'Florida', candidates: Array.from({ length: 40 }, (_, index) => ({ candidate_id: 880000 + index, name: `Filler ${index}`, party: 'Independent' })) } };
+      await ballotSync(db, () => {}, many);
+      const report = await ballotSync(db, (region) => { region.candidates = null; }, many);
+      assert.deepEqual(report.racesWithoutCandidates, ['GA-SEN']);
+      assert.deepEqual(await ballotRows(db, ga.id), before);
+    } finally {
+      await db.election.delete({ where: { id: florida.id } });
+    }
   });
 }));
 

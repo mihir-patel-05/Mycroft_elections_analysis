@@ -21,6 +21,8 @@ export const CIVICAPI_SOURCE_KEY = 'civicapi';
 const ATTRIBUTION = 'Ballot and results: civicAPI (civicapi.org), aggregated from state and county election offices. Unofficial until certified.';
 // Fewer races than this means the aggregate is incomplete or its shape changed; nothing is written.
 const MIN_SHARE = 0.9;
+// Fewer candidates than this share of the ones stored for the same races is a fault at the source, not withdrawals.
+const MIN_CANDIDATE_SHARE = 0.9;
 // OpenFEC name searches per run, for major-party nominees the FEC sync never loaded.
 const MAX_FEC_LOOKUPS = 60;
 
@@ -359,6 +361,8 @@ async function writeRace(
       update: { sourceId: ids.sourceId, sourceContestId: race.sourceContestId, name: race.name },
       select: { id: true },
     });
+    // No list says nothing about who is on the ballot, so the candidates stored stay.
+    if (planned.length === 0) return [];
     const existing = await tx.candidacy.findMany({
       where: { contestId: contest.id, sourceId: ids.sourceId },
       select: { id: true, personId: true, sourceCandidateId: true, _count: { select: { votes: true } } },
@@ -521,6 +525,12 @@ export async function syncBallot(options: {
     update: {},
     select: { id: true },
   });
+  const stored = await db.candidacy.count({
+    where: { sourceId: source.id, ballotStatus: { in: ['BALLOT_CONFIRMED', 'WRITE_IN'] }, contest: { legacyElectionId: { in: plans.map(({ electionId }) => electionId) } } },
+  });
+  const listed = plans.reduce((sum, { planned }) => sum + planned.length, 0);
+  if (listed < stored * MIN_CANDIDATE_SHARE) throw new Error(`civicAPI lists ${listed} candidates in races where ${stored} are stored; not writing. Races without a list: ${plans.filter(({ planned }) => planned.length === 0).length}`);
+
   const parties = new Map<string, string>();
   for (const { race, electionId, planned } of plans) {
     const differences = await writeRace(db, { sourceId: source.id, eventId: event.id, electionId }, race, planned, parties);
@@ -536,7 +546,7 @@ export function logBallotReport(report: BallotSyncReport): void {
   if (report.loadedFromFec.length > 0) console.log(`🗳️  ${report.loadedFromFec.length} ${report.applied ? 'loaded' : 'would be loaded'} from an OpenFEC name search: ${report.loadedFromFec.join('; ')}`);
   if (report.crossDistrict.length > 0) console.log(`🗳️  ${report.crossDistrict.length} matched to an FEC record filed under another district: ${report.crossDistrict.join('; ')}`);
   if (report.writeIns.length > 0) console.log(`🗳️  ${report.writeIns.length} declared write-ins kept off the ballot list: ${report.writeIns.join('; ')}`);
-  if (report.racesWithoutCandidates.length > 0) console.warn(`⚠️  No ballot candidates listed for: ${report.racesWithoutCandidates.join(', ')}`);
+  if (report.racesWithoutCandidates.length > 0) console.warn(`⚠️  No ballot candidates listed for these races; any stored stay: ${report.racesWithoutCandidates.join(', ')}`);
   if (report.unmatched.length > 0) console.log(`🗳️  ${report.unmatched.length} ballot candidates have no FEC record: ${report.unmatched.join('; ')}`);
   if (report.certifiedDiffers.length > 0) console.warn(`⚠️  Certified races left as they are; compare civicAPI's list with the state's page: ${report.certifiedDiffers.join('; ')}`);
   if (report.issues.length > 0) console.warn(`⚠️  ${report.issues.length} civicAPI issue(s): ${report.issues.join('; ')}`);
