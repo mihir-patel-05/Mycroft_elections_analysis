@@ -1,6 +1,7 @@
 import { STATUS_CODES } from 'node:http';
 import type { NextFunction, Request, Response } from 'express';
 import { reportError } from '../services/monitoring/sentry.js';
+import { logError } from '../utils/safe-error.js';
 
 const MAX_PATH = 200;
 
@@ -26,8 +27,7 @@ export function errorHandler({ showDetails }: { showDetails: boolean }) {
       return res.status(status).json({ error: STATUS_CODES[status] ?? 'Bad Request', message: 'The request could not be read' });
     }
 
-    // The stack starts with the name and message. Not the whole object, whose other fields can hold what a visitor sent.
-    console.error('❌ Unhandled error:', err instanceof Error ? err.stack ?? err.message : 'something that is not an Error was thrown');
+    logError('❌ Unhandled error:', err instanceof Error ? err : 'something that is not an Error was thrown');
     // The route pattern when Express matched one, else the path; never the query string.
     reportError(err, { method: req.method, route: req.route?.path ? `${req.baseUrl}${req.route.path}` : req.path });
     return res.status(500).json({

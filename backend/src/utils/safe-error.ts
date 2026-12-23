@@ -48,3 +48,8 @@ export function logError(context: string, error: unknown): void {
   const where = frames(error);
   console.error(`${context} ${label}: ${safeErrorText(error)}${where ? `\n${where}` : ''}`);
 }
+
+/** Node exits on a rejected promise that nobody handles, unless something listens. This logs it like any other error. */
+export function logUnhandledRejections(): void {
+  process.on('unhandledRejection', (reason) => logError('❌ Unhandled promise rejection:', reason));
+}

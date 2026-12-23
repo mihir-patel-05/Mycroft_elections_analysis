@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { inspect } from 'node:util';
 import { PrismaClient } from '@prisma/client';
-import { logError, safeErrorText } from './safe-error.js';
+import { AxiosError, type InternalAxiosRequestConfig } from 'axios';
+import { logError, logUnhandledRejections, safeErrorText } from './safe-error.js';
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
 const failure = async (work: Promise<unknown>): Promise<Error> => work.then(() => assert.fail('it worked'), (error: Error) => error);
@@ -29,6 +31,20 @@ test('the log gets the name, code, message and place, and nothing else that hang
   assert.match(line, /\n\s+at .*safe-error\.test\.ts/);
   assert(!line.includes('abc123'));
   assert.equal(logged(t, 'plain text'), '❌ It failed: plain text');
+});
+
+test('a rejected promise nobody handled is logged without its request', (t) => {
+  const before = process.listeners('unhandledRejection');
+  logUnhandledRejections();
+  const [listener] = process.listeners('unhandledRejection').filter((each) => !before.includes(each));
+  process.off('unhandledRejection', listener);
+  const log = t.mock.method(console, 'error', () => {});
+  const config = { params: { api_key: 'made-up-key' }, headers: { Authorization: 'Bearer made-up-token' } } as unknown as InternalAxiosRequestConfig;
+  listener(new AxiosError('Request failed with status code 500', 'ERR_BAD_RESPONSE', config), Promise.resolve());
+  assert.equal(log.mock.calls.length, 1);
+  assert.match(String(log.mock.calls[0].arguments[0]), /^❌ Unhandled promise rejection: AxiosError ERR_BAD_RESPONSE: Request failed with status code 500/);
+  // Every argument as the console would print it, so a whole object passed along fails here.
+  assert(!log.mock.calls[0].arguments.map((each) => inspect(each, { depth: 6 })).join(' ').includes('made-up'));
 });
 
 test('a Prisma error says what failed and why, without the query\'s arguments, the row or the address', { skip: !testDatabaseUrl }, async (t) => {

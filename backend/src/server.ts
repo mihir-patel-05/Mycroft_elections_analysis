@@ -6,7 +6,7 @@ import { prisma } from './config/database.js';
 import { initializeScheduler } from './jobs/scheduler.js';
 import { releaseHeldSyncLeases } from './services/sync-lock.service.js';
 import { kalshiLiveFeed } from './services/kalshi/live-feed.js';
-import { logError } from './utils/safe-error.js';
+import { logError, logUnhandledRejections } from './utils/safe-error.js';
 
 // Start server
 const startServer = async () => {
@@ -41,9 +41,7 @@ const startServer = async () => {
 
 // Express 4 does not catch rejected async handlers, and Node exits on an unhandled
 // rejection by default. Log it instead, so one bad request cannot take the API down.
-process.on('unhandledRejection', (reason) => {
-  console.error('❌ Unhandled promise rejection:', reason);
-});
+logUnhandledRejections();
 
 // Graceful shutdown
 process.on('SIGINT', async () => {

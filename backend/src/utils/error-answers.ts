@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Response } from 'express';
+import { logError } from './safe-error.js';
 
 /**
  * Answers 500 with a fixed sentence and a reference. The reason goes to the log beside the same reference: a database
@@ -7,7 +8,7 @@ import type { Response } from 'express';
  */
 export function failWithReference(res: Response, sentence: string, error: unknown): void {
   const reference = randomUUID().slice(0, 8);
-  console.error(`${sentence} [${reference}]:`, error instanceof Error ? error.message : error);
+  logError(`${sentence} [${reference}]:`, error);
   res.status(500).json({ error: sentence, reference });
 }
 

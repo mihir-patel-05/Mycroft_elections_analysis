@@ -101,6 +101,9 @@ test('an error of ours is a 500 without its details, and its other fields are no
     // A provider said 404. That is not the visitor's mistake.
     throw Object.assign(new AxiosError('Request failed with status code 404', 'ERR_BAD_REQUEST', undefined, undefined, { status: 404 } as AxiosResponse), { body: 'made-up-secret' });
   });
+  failing.get('/search', () => {
+    throw Object.assign(new Error('\nInvalid `db.candidate.findMany()` invocation:\n\n{ where: { name: "made-up-secret" } }\n\nArgument `mode`: Invalid value provided.'), { name: 'PrismaClientValidationError' });
+  });
   failing.use(errorHandler({ showDetails: false }));
   const other = failing.listen(0, '127.0.0.1');
   await new Promise((resolve) => other.once('listening', resolve));
@@ -113,6 +116,12 @@ test('an error of ours is a 500 without its details, and its other fields are no
     assert.equal(lines.length, 1);
     assert.match(lines[0], /Request failed with status code 404/);
     assert(!lines[0].includes('made-up-secret'));
+
+    const [search] = await logged(async () => {
+      assert.equal((await send('/search', { ip: '192.0.2.13', to: (other.address() as AddressInfo).port })).status, 500);
+    });
+    assert.match(search, /Argument `mode`: Invalid value provided/);
+    assert(!search.includes('made-up-secret'), 'the search text stays out of the log');
   } finally {
     other.close();
   }
