@@ -304,8 +304,11 @@ test('a rate-limited request waits for Retry-After, or backs off for longer each
 });
 
 /** The feed's own socket, connected to a server on this machine. */
-async function connectedFeed(send: (socket: import('ws').WebSocket) => void) {
-  const server = new WebSocketServer({ port: 0, host: '127.0.0.1' });
+async function connectedFeed(send: (socket: import('ws').WebSocket) => void, options: { neverAnswers?: boolean } = {}) {
+  let attempts = 0;
+  const server = new WebSocketServer({
+    port: 0, host: '127.0.0.1', ...(options.neverAnswers ? { verifyClient: () => { attempts += 1; } } : {}),
+  });
   await new Promise((resolve) => { server.once('listening', resolve); });
   server.on('connection', send);
   const url = env.KALSHI_WS_URL;
@@ -313,9 +316,9 @@ async function connectedFeed(send: (socket: import('ws').WebSocket) => void) {
   const feed = new KalshiLiveFeed(null, async () => new Map(), null);
   feed.setCatalog(eventMarkets(control, 'NATIONAL_HOUSE', null, null), 0);
   const inner = feed as unknown as { keyId: string; key: unknown; stopped: boolean; connect(): void };
-  Object.assign(inner, { keyId: 'test', key: generateKeyPairSync('ed25519').privateKey, stopped: false });
+  Object.assign(inner, { keyId: 'test', key: generateKeyPairSync('ed25519').privateKey, stopped: false, ...(options.neverAnswers ? { handshakeTimeoutMs: 50 } : {}) });
   inner.connect();
-  return { feed, stop: () => { feed.stop(); env.KALSHI_WS_URL = url; for (const client of server.clients) client.terminate(); server.close(); } };
+  return { feed, attempts: () => attempts, stop: () => { feed.stop(); env.KALSHI_WS_URL = url; for (const client of server.clients) client.terminate(); server.close(); } };
 }
 const until = async (ready: () => boolean) => {
   for (let waited = 0; !ready() && waited < 3000; waited += 10) await new Promise((resolve) => setTimeout(resolve, 10));
@@ -337,5 +340,28 @@ test('messages of the wrong shape are skipped, and the next good one still count
     assert.equal(errors.mock.callCount(), 1, 'one line for all of them');
   } finally {
     stop();
+  }
+});
+
+test('a handshake nobody answers, and a message far too large, both end in a new connection', async (t) => {
+  for (const name of ['log', 'error'] as const) t.mock.method(console, name, () => {});
+  const silent = await connectedFeed(() => {}, { neverAnswers: true });
+  try {
+    await until(() => silent.attempts() >= 2);
+    assert(silent.attempts() >= 2, 'it tried again');
+    assert.equal(silent.feed.status, 'degraded');
+  } finally {
+    silent.stop();
+  }
+  let connections = 0;
+  const huge = await connectedFeed((socket) => {
+    connections += 1;
+    if (connections === 1) socket.send(JSON.stringify({ type: 'x', msg: 'x'.repeat(2 * 1024 * 1024) }));
+  });
+  try {
+    await until(() => connections === 2 && huge.feed.status === 'live');
+    assert.deepEqual([connections, huge.feed.status], [2, 'live']);
+  } finally {
+    huge.stop();
   }
 });

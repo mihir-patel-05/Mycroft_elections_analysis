@@ -45,6 +45,9 @@ const SNAPSHOT_CHECK_MS = 5 * 60_000;
 // market_ticks is written this often, or sooner when a batch fills.
 const TICK_FLUSH_MS = 2_000;
 
+// Kalshi's messages are a few KB at most. The library's own limit is 100 MB.
+const MAX_MESSAGE_BYTES = 1024 * 1024;
+
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -114,6 +117,8 @@ export class KalshiLiveFeed extends EventEmitter {
   private attempt = 0;
   private lastSeenAt = 0;
   private badMessageLoggedAt = 0;
+  /** A handshake that nobody answers fails after this long and is tried again; the heartbeat only watches open sockets. */
+  private readonly handshakeTimeoutMs: number = 15_000;
   private stopped = true;
   private timers = new Set<NodeJS.Timeout>();
   private capturedHour = 0;
@@ -320,7 +325,9 @@ export class KalshiLiveFeed extends EventEmitter {
     let socket: WebSocket;
     try {
       const path = new URL(env.KALSHI_WS_URL).pathname;
-      socket = new WebSocket(env.KALSHI_WS_URL, { headers: authHeaders(this.keyId, this.key, 'GET', path) });
+      socket = new WebSocket(env.KALSHI_WS_URL, {
+        headers: authHeaders(this.keyId, this.key, 'GET', path), handshakeTimeout: this.handshakeTimeoutMs, maxPayload: MAX_MESSAGE_BYTES,
+      });
     } catch (error) {
       console.error('❌ Could not open the Kalshi WebSocket:', error instanceof Error ? error.message : error);
       this.setStatus('degraded');
