@@ -9,8 +9,8 @@ process.env.VITE_SENTRY_ENVIRONMENT ||= process.env.RAILWAY_ENVIRONMENT_NAME ?? 
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
+  // This machine only. To open the site from a phone on the same network, run `npm run dev -- --host`.
   server: {
-    host: "::",
     port: 8080,
   },
   plugins: [react()],
