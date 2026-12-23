@@ -13,7 +13,7 @@ Each run (`backup.sh`):
    `db-backups/main/<UTC time>/` in the bucket, only if every count matched. Any failure exits non-zero and
    uploads nothing.
 
-The log ends with the row counts of the election-night tables (`result_snapshots`, `race_calls`,
+For the main database, the log ends with the row counts of the election-night tables (`result_snapshots`, `race_calls`,
 `candidate_votes`, `market_snapshots`), including how many fall between 6 PM ET on Nov 3 and 6 AM ET on Nov 4.
 
 ## Railway service
@@ -24,6 +24,17 @@ The log ends with the row counts of the election-night tables (`result_snapshots
 | Cron | `30 8 * * *` (08:30 UTC: 3:30 AM ET in winter, 4:30 AM in summer), restart policy `NEVER`, rebuilds only on changes under `/ops/db-backup/**` |
 | `DATABASE_URL` | `${{Testing_database.DATABASE_URL}}` (a reference, never pasted) |
 | `BUCKET`, `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY`, `ENDPOINT`, `REGION` | references to the bucket's variables |
+
+### The polls database
+
+Polls, and the admins' review decisions about them, are in a second database (`POLLS_DATABASE_URL`). To back it up, create
+a second service from the same directory with the same settings, except:
+
+| Setting | Value |
+|---|---|
+| `DATABASE_URL` | a reference to the polls database's URL |
+| `BACKUP_PREFIX` | `db-backups/polls` |
+| Cron | `50 8 * * *`, so the two jobs don't overlap |
 
 The image is `postgres:18`, because `pg_dump` must be at least the server's major version (Railway's
 `postgres-ssl:18`).

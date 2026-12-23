@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Logical backup of the main database, proven by a restore before it is kept (PLAN.md 5.5, issue #190).
+# Logical backup of one database, proven by a restore before it is kept (PLAN.md 5.5, issue #190).
 #
 #  1. Opens a read-only transaction on the source and exports its snapshot.
 #  2. Counts every table's rows inside that transaction, then runs pg_dump on the same snapshot,
@@ -9,7 +9,7 @@
 #
 # Exits non-zero on any failure; nothing is uploaded unless the restore check passed.
 #
-# Required:  DATABASE_URL
+# Required:  DATABASE_URL (the main database, or the polls database with its own BACKUP_PREFIX)
 # Upload:    BUCKET, ACCESS_KEY_ID, SECRET_ACCESS_KEY, ENDPOINT, REGION (Railway bucket variables)
 # Optional:  BACKUP_PREFIX (default "db-backups/main"), BACKUP_SKIP_UPLOAD=true (local test runs)
 set -Eeuo pipefail
@@ -85,8 +85,12 @@ read_until_marker > "$SRC_COUNTS" || fail "row counts did not finish"
 grep -q $'\t' "$SRC_COUNTS" || fail "row counts returned nothing: $(head -c 300 "$SRC_COUNTS")"
 log "counted $(wc -l < "$SRC_COUNTS") tables"
 
-send "$SUMMARY_SQL"; send "select '__END__';"
-read_until_marker > "$WORK/summary.tsv" || fail "election-night summary did not finish"
+# Only the main database has the election-night tables. The polls database is backed up without the summary.
+: > "$WORK/summary.tsv"
+if [[ "$(grep -cE $'^(result_snapshots|race_calls|candidate_votes|market_snapshots)\t' "$SRC_COUNTS" || true)" == "4" ]]; then
+  send "$SUMMARY_SQL"; send "select '__END__';"
+  read_until_marker > "$WORK/summary.tsv" || fail "election-night summary did not finish"
+fi
 
 log "pg_dump starting"
 pg_dump "$SOURCE_URL" --snapshot="$SNAPSHOT" --format=custom --compress=6 --no-owner --no-privileges --file="$DUMP"
@@ -114,8 +118,10 @@ if ! diff -u "$SRC_COUNTS" "$RESTORED_COUNTS" > "$WORK/counts.diff"; then
 fi
 TOTAL_ROWS="$(awk -F'\t' '{s += $2} END {print s + 0}' "$SRC_COUNTS")"
 log "restore check passed: $(wc -l < "$SRC_COUNTS") tables, $TOTAL_ROWS rows, every count matches"
-log "election-night tables (table, rows, rows Nov 3 6PM-Nov 4 6AM ET, first, last):"
-sed 's/^/[db-backup]   /' "$WORK/summary.tsv"
+if [[ -s "$WORK/summary.tsv" ]]; then
+  log "election-night tables (table, rows, rows Nov 3 6PM-Nov 4 6AM ET, first, last):"
+  sed 's/^/[db-backup]   /' "$WORK/summary.tsv"
+fi
 log "per-table counts:"
 sed 's/^/[db-backup]   /' "$SRC_COUNTS"
 
