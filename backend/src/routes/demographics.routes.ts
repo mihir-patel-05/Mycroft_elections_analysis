@@ -10,7 +10,9 @@ import {
   MAX_SELECTED_COUNTIES,
   MAX_SELECTED_DISTRICTS,
   stateFipsFor,
+  type DemographicsMapResult,
 } from '../services/demographics.service.js';
+import { LoadCache } from '../utils/load-cache.js';
 import { cache } from '../utils/v1-http.js';
 
 const router = Router();
@@ -42,6 +44,9 @@ export const demographicsMapQuery = z
   })
   .refine((query) => !query.state || stateFipsFor(query.state) !== null, { message: 'Unknown state' });
 
+// A county map reads about 3,140 rows of census JSON to give one number each, and the figures change once a year.
+const maps = new LoadCache<DemographicsMapResult>({ ttlMs: 60 * 60 * 1000, maxKeys: 1000, maxConcurrent: 2 });
+
 /**
  * GET /api/demographics/map?level=county&metric=race_hispanic&state=TX
  * One ACS metric for every state, county, or House district (optionally in one
@@ -54,10 +59,12 @@ router.get('/map', cache('stable'), async (req, res) => {
     res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid request' });
     return;
   }
-  const { level, metric, state = null, year = env.CENSUS_ACS_YEAR } = parsed.data;
+  const { level, metric, year = env.CENSUS_ACS_YEAR } = parsed.data;
+  // A map of the states always shows all of them.
+  const state = level === 'state' ? null : parsed.data.state ?? null;
 
   try {
-    const data = await getDemographicsMap(prisma, { level, metric, state, year });
+    const data = await maps.get(`${level}:${metric}:${state}:${year}`, () => getDemographicsMap(prisma, { level, metric, state, year }));
     res.json({ data });
   } catch (error) {
     if (error instanceof DemographicsNotLoadedError) {
