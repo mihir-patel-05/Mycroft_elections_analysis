@@ -15,6 +15,7 @@
  * Requests, retries included, are spaced `minIntervalMs` apart.
  */
 import { createHash } from 'node:crypto';
+import { providerFetch, ProviderRefusedError } from '../../utils/provider-fetch.js';
 import { stateNames } from '../kalshi/shared.js';
 
 export const VOTEHUB_SOURCE = 'votehub';
@@ -388,7 +389,8 @@ export class VoteHubClient {
       await this.pace();
       this.requestCount++;
       try {
-        const response = await this.fetchImpl(url, {
+        const response = await providerFetch(url, {
+          fetchImpl: this.fetchImpl,
           signal: AbortSignal.timeout(30_000),
           headers: { Accept: 'application/json', 'User-Agent': VOTEHUB_USER_AGENT },
         });
@@ -405,7 +407,7 @@ export class VoteHubClient {
         if (response.status < 500 && response.status !== 429) throw new VoteHubRequestError(message);
         lastError = new Error(message);
       } catch (error) {
-        if (error instanceof VoteHubRequestError) throw error;
+        if (error instanceof VoteHubRequestError || error instanceof ProviderRefusedError) throw error;
         lastError = error;
       }
     }

@@ -9,6 +9,8 @@
  * `redactedUrl` gives the same URL without it.
  */
 
+import { providerFetch, ProviderRefusedError } from '../../utils/provider-fetch.js';
+
 export type AcsGeoType = 'NATION' | 'STATE' | 'COUNTY' | 'CONGRESSIONAL_DISTRICT' | 'COUNTY_DISTRICT_PART';
 
 export interface AcsGeographyQuery {
@@ -194,7 +196,8 @@ export class CensusClient {
       if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, this.retryDelayMs * 2 ** (attempt - 1)));
       this.requestCount++;
       try {
-        const response = await this.fetchImpl(url, {
+        const response = await providerFetch(url, {
+          fetchImpl: this.fetchImpl,
           signal: AbortSignal.timeout(60_000),
           headers: { Accept: 'application/json', 'User-Agent': 'VoteInformed-ACS-sync/1.0 (+https://github.com/mihir-patel-05/2026Midterms)' },
         });
@@ -220,7 +223,7 @@ export class CensusClient {
         if (response.status < 500 && response.status !== 429) throw new CensusRequestError(message);
         lastError = new Error(message);
       } catch (error) {
-        if (error instanceof CensusRequestError) throw error;
+        if (error instanceof CensusRequestError || error instanceof ProviderRefusedError) throw error;
         lastError = error;
       }
     }

@@ -4,6 +4,8 @@
  * public-domain data. Parsing is tolerant: a value that is not a number is skipped, never read as zero.
  */
 
+import { providerFetch } from '../../utils/provider-fetch.js';
+
 export interface EiaPoint {
   /** Week date, YYYY-MM-DD (EIA's Monday price date). */
   date: string;
@@ -46,7 +48,7 @@ export class EiaClient {
     const url = `${this.publicUrl(eiaId)}?api_key=${encodeURIComponent(this.options.apiKey)}`;
     const body = this.options.fetchJson
       ? await this.options.fetchJson(url)
-      : await fetch(url, { signal: AbortSignal.timeout(this.options.timeoutMs ?? 30_000), headers: { Accept: 'application/json' } }).then(async (response) => {
+      : await providerFetch(url, { signal: AbortSignal.timeout(this.options.timeoutMs ?? 30_000), headers: { Accept: 'application/json' } }).then(async (response) => {
         if (!response.ok) throw new EiaError(`EIA ${eiaId} returned ${response.status}`);
         return response.json();
       });
