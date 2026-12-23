@@ -1,3 +1,5 @@
+# Local development only. Every port is open to this machine alone, not to the network it is on: the databases use
+# default passwords and the API runs in development mode with your own backend/.env.
 services:
   db:
     image: postgres:16-alpine
@@ -7,7 +9,7 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: midterms2026
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -25,7 +27,7 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: polls2026
     ports:
-      - "5434:5432"
+      - "127.0.0.1:5434:5432"
     volumes:
       - pollsdata:/var/lib/postgresql/data
     healthcheck:
@@ -51,7 +53,7 @@ services:
       polls-db:
         condition: service_healthy
     ports:
-      - "3001:3001"
+      - "127.0.0.1:3001:3001"
 
   frontend:
     build:
@@ -60,7 +62,7 @@ services:
     depends_on:
       - backend
     ports:
-      - "8080:80"
+      - "127.0.0.1:8080:80"
 
   admin-dashboard:
     build:
@@ -72,7 +74,7 @@ services:
     depends_on:
       - backend
     ports:
-      - "5174:80"
+      - "127.0.0.1:5174:80"
 
 volumes:
   pgdata:
