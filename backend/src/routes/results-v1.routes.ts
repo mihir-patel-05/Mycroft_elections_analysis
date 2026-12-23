@@ -10,11 +10,12 @@ import {
 import type { ResponseMetadata } from '../features/election-results/contracts.js';
 import {
   dbBootstrapPayload,
+  dbContestIds,
   dbCurrentResult,
   dbSourceStatusPayload,
   type ReadModelConfig,
 } from '../features/election-results/read-model.js';
-import { cache } from '../utils/v1-http.js';
+import { AnswerStore, cache, respondV1 } from '../utils/v1-http.js';
 
 const router = Router();
 const fromDatabase = () => env.RESULTS_READ_SOURCE === 'database';
@@ -32,38 +33,34 @@ const readModelConfig = (): ReadModelConfig => ({
 });
 
 /**
- * Database reads are cached for 10 seconds per URL, so election-night traffic costs one read per
- * route every 10 seconds however many browsers poll. ETags still let browsers skip the body.
+ * Finished answers are kept for 10 seconds, so election-night traffic costs one read, and one pass of turning it into
+ * JSON, per route every 10 seconds however many browsers poll. ETags still let browsers skip the body. One race's answers
+ * have a store of their own, so asking for many races never pushes out the bootstrap everyone shares.
  */
 export const RESULTS_CACHE_MS = 10_000;
-interface CachedRead { at: number; promise: Promise<unknown> }
-const readCache = new Map<string, CachedRead>();
+const overview = new AnswerStore();
+const contests = new AnswerStore({ maxKeys: 1000 });
 
-export function cachedRead(key: string, load: () => Promise<unknown>, now = Date.now()): Promise<unknown> {
-  const hit = readCache.get(key);
-  if (hit && now - hit.at < RESULTS_CACHE_MS) return hit.promise;
-  const promise = load();
-  readCache.set(key, { at: now, promise });
-  // A failed read is not cached, so the next request tries again.
-  promise.catch(() => {
-    if (readCache.get(key)?.promise === promise) readCache.delete(key);
+/** The ids we can answer for, so a made-up one is a 404 from memory. */
+let contestIds: { at: number; promise: Promise<Set<string>> } | null = null;
+function knownContestIds(now = Date.now()): Promise<Set<string>> {
+  if (contestIds && now - contestIds.at < RESULTS_CACHE_MS) return contestIds.promise;
+  const read = { at: now, promise: dbContestIds(prisma, readModelConfig()) };
+  contestIds = read;
+  read.promise.catch(() => {
+    if (contestIds === read) contestIds = null;
   });
-  if (readCache.size > 1000) readCache.clear();
-  return promise;
+  return read.promise;
 }
 
 export function clearResultsCache() {
-  readCache.clear();
+  overview.clear();
+  contests.clear();
+  contestIds = null;
 }
 
 export function etagFor(body: unknown) {
   return `"${createHash('sha256').update(JSON.stringify(body)).digest('hex')}"`;
-}
-
-/** ETag that ignores per-request generatedAt stamps, so unchanged DB results still revalidate. */
-export function stableEtagFor(body: unknown) {
-  const stable = JSON.stringify(body, (key, value) => (key === 'generatedAt' ? undefined : value));
-  return `"${createHash('sha256').update(stable).digest('hex')}"`;
 }
 
 function respond(req: Request, res: Response, body: unknown, etag = etagFor(body)) {
@@ -103,30 +100,19 @@ export function mockBootstrapPayload() {
   };
 }
 
-const NO_SOURCE = { error: 'No results source is available' };
-
-async function respondFromDatabase(
-  req: Request,
-  res: Response,
-  load: () => Promise<unknown>,
-  missing: { status: number; body: { error: string } }
-) {
-  try {
-    const body = await load();
-    if (!body) return res.status(missing.status).json(missing.body);
-    return respond(req, res, body, stableEtagFor(body));
-  } catch (error) {
-    console.error('[results] Failed to read results from the database:', error);
-    return res.status(503).json({ error: 'Results temporarily unavailable' });
-  }
-}
+/** The web app shows "switched off" for exactly this text. */
+const NO_SOURCE = { missing: 'No results source is available', missingStatus: 503 };
+const LIVE = { ttlMs: RESULTS_CACHE_MS, cache: 'live' } as const;
 
 // Live while results are counted: the CDN answers for at most ~10 seconds, and ETags let browsers skip the body.
 router.get('/bootstrap', cache('live'), (req, res) => {
   if (!fromDatabase()) return respond(req, res, mockBootstrapPayload());
   // `?units=none` leaves out counties, which come from /contests/:id/results/current for one race.
   const includeUnits = req.query.units !== 'none';
-  return respondFromDatabase(req, res, () => cachedRead(`bootstrap:${includeUnits}`, () => dbBootstrapPayload(prisma, readModelConfig(), new Date(), { includeUnits })), { status: 503, body: NO_SOURCE });
+  return respondV1(req, res, {
+    ...LIVE, ...NO_SOURCE, store: overview, key: `bootstrap:${includeUnits}`,
+    load: () => dbBootstrapPayload(prisma, readModelConfig(), new Date(), { includeUnits }),
+  });
 });
 
 export function mockCurrentResult(contestId: string) {
@@ -135,11 +121,16 @@ export function mockCurrentResult(contestId: string) {
   );
 }
 
-router.get('/contests/:id/results/current', cache('live'), (req, res) => {
+router.get('/contests/:id/results/current', cache('live'), async (req, res) => {
   if (fromDatabase()) {
-    return respondFromDatabase(req, res, () => cachedRead(`contest:${req.params.id}`, () => dbCurrentResult(prisma, readModelConfig(), req.params.id)), {
-      status: 404, body: { error: 'Contest not found' },
-    });
+    const { id } = req.params;
+    try {
+      if (!(await knownContestIds()).has(id)) return res.status(404).json({ error: 'Contest not found' });
+    } catch (error) {
+      console.error('[results] Failed to read the list of contests:', error instanceof Error ? error.message : error);
+      return res.status(503).json({ error: 'Temporarily unavailable' });
+    }
+    return respondV1(req, res, { ...LIVE, store: contests, key: id, load: () => dbCurrentResult(prisma, readModelConfig(), id), missing: 'Contest not found' });
   }
   const result = mockCurrentResult(req.params.id);
   if (!result) return res.status(404).json({ error: 'Contest not found in mock fixtures' });
@@ -153,7 +144,7 @@ export function mockSourceStatusPayload() {
 
 router.get('/sources/status', cache('live'), (req, res) => {
   if (!fromDatabase()) return respond(req, res, mockSourceStatusPayload());
-  return respondFromDatabase(req, res, () => cachedRead('sources', () => dbSourceStatusPayload(prisma, readModelConfig())), { status: 503, body: NO_SOURCE });
+  return respondV1(req, res, { ...LIVE, ...NO_SOURCE, store: overview, key: 'sources', load: () => dbSourceStatusPayload(prisma, readModelConfig()) });
 });
 
 export default router;
