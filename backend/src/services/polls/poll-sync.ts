@@ -335,6 +335,8 @@ export async function syncPolls(
 /** The most polls of one type that one run may hide: this share, or this many when the type has few. */
 const MAX_REMOVED_SHARE = 0.1;
 const MAX_REMOVED_FEW = 5;
+/** What was already alerted on: polls VoteHub dropped for good stay missing in every run. */
+const alerted = new Set<string>();
 
 /** Reject unreviewed polls of a fully fetched type that this run no longer saw. `kept` names the types with too many missing. */
 async function rejectRemoved(
@@ -362,6 +364,8 @@ async function rejectRemoved(
     removed += (await db.poll.updateMany({ where, data: { status: 'REJECTED', reviewReason: REMOVED_FROM_SOURCE } })).count;
   }
   if (removed > 0) log(`  ${removed} polls no longer on VoteHub were hidden`);
-  if (kept.length > 0) reportAlert('polls-missing-from-source', 'VoteHub no longer returns many of the polls we show. They were kept; check whether it retracted them', { types: kept.join('; ') });
+  const news = kept.filter((item) => !alerted.has(item));
+  for (const item of news) alerted.add(item);
+  if (news.length > 0) reportAlert('polls-missing-from-source', 'VoteHub no longer returns many of the polls we show. They were kept; check whether it retracted them', { types: news.join('; ') });
   return { removed, kept };
 }
