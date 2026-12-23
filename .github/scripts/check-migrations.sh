@@ -34,11 +34,16 @@ warn() {
   if [[ -n "${GITHUB_ACTIONS:-}" ]]; then echo "::warning file=$2::$1"; else echo "WARNING: $2: $1"; fi
 }
 
-# Drops the comments, then prints each statement on one line with single spaces. The first alternative keeps quoted
-# text whole, so a "--" inside it is not taken for a comment.
+# Drops the comments, then prints each statement on one line with single spaces. Quoted text is matched first and kept
+# whole, in each of the ways Postgres quotes: E'it\'s', 'text', "name" and $$body$$. So a "--" inside it is not taken for
+# a comment. A semicolon inside it becomes a space, because it does not end the statement. Comments can hold comments.
 one_statement_per_line() {
   perl -0777 -pe '
-    s{(\x27[^\x27]*\x27)|--[^\n]*|/\*.*?\*/}{$1 // " "}gse;
+    s{
+      (?<quoted> \b[eE]\x27(?:[^\x27\\]|\\.|\x27\x27)*\x27 | \x27(?:[^\x27]|\x27\x27)*\x27 | "(?:[^"]|"")*" | (?<tag>\$\w*\$).*?\k<tag> )
+      | --[^\n]*
+      | (?<comment> /\* (?: (?!/\*|\*/). | (?&comment) )* \*/ )
+    }{ my $kept = $+{quoted} // " "; $kept =~ tr/;/ / if $kept !~ /^\$/; $kept }gsex;
     s/\s+/ /g;
     s/ ?; ?/;\n/g;
   '
@@ -47,14 +52,16 @@ one_statement_per_line() {
 # Prints the statements that can lose stored values.
 #   - ALTER TABLE ... DROP is a column unless it names something else: the word COLUMN is optional.
 #   - UPDATE <table> SET counts anywhere, after a WITH too, but not in ON UPDATE, FOR UPDATE or DO UPDATE SET.
+#   - MERGE can update and delete.
 #   - A column given a new type is rewritten, and a smaller type can round or cut its values.
 removes_or_rewrites_data() {
   perl -ne '
     print if /\bDROP (?:TABLE|COLUMN|SCHEMA|TYPE|VIEW|MATERIALIZED)\b/i
       || /\bTRUNCATE /i
       || /\bDELETE FROM\b/i
+      || /\bMERGE INTO\b/i
       || /\bALTER TABLE\b.*\bDROP\b(?! ?(?:CONSTRAINT|DEFAULT|NOT NULL|IDENTITY|EXPRESSION)\b)/i
-      || /(?<!\bON )(?<!\bFOR )(?<!\bDO )\bUPDATE (?:\S+ ){1,4}SET\b/i
+      || /(?<!\bON )(?<!\bFOR )(?<!\bDO )\bUPDATE (?:(?:"[^"]*"|\S)+ ){1,4}SET\b/i
       || /\bALTER (?:COLUMN )?(?:"[^"]+"|\S+) (?:SET DATA )?TYPE\b/i;
   '
 }
