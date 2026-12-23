@@ -60,3 +60,15 @@ export async function signOut(): Promise<void> {
   const response = await authFetch("/logout", { method: "POST", body: "{}" });
   if (!response.ok) throw await failure(response, `Sign-out failed (HTTP ${response.status}).`);
 }
+
+/** Ends every session of this account, on every device. A 401 means this one had already ended. */
+export async function signOutEverywhere(): Promise<void> {
+  const response = await authFetch("/logout-all", { method: "POST", body: "{}" });
+  if (!response.ok && response.status !== 401) throw await failure(response, `Sign-out failed (HTTP ${response.status}).`);
+}
+
+/** Deletes the account and everything kept with it. */
+export async function deleteAccount(): Promise<void> {
+  const response = await authFetch("/me", { method: "DELETE", body: "{}" });
+  if (!response.ok) throw await failure(response, `The account wasn't deleted (HTTP ${response.status}).`);
+}

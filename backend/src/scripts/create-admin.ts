@@ -1,56 +1,29 @@
 #!/usr/bin/env tsx
 /**
- * Create Admin User Script
- * Usage: npm run admin:create
+ * Creates an admin, or resets an existing one's password and ends their open sessions.
+ * Usage: npm run admin:create [-- --reactivate]
+ * Reads ADMIN_USERNAME (default admin), ADMIN_PASSWORD and ADMIN_EMAIL. A disabled account needs --reactivate.
  */
 
 import { prisma } from '../config/database.js';
-import bcrypt from 'bcrypt';
+import { saveAdmin } from '../services/staff-accounts.js';
 
-async function createAdminUser() {
-  try {
-    console.log('🔐 Creating admin user...');
+async function main() {
+  const admin = await saveAdmin(prisma, {
+    username: process.env.ADMIN_USERNAME?.trim() || 'admin',
+    password: process.env.ADMIN_PASSWORD,
+    email: process.env.ADMIN_EMAIL?.trim() || undefined,
+  }, { reactivate: process.argv.includes('--reactivate') });
 
-    const username = process.env.ADMIN_USERNAME?.trim() || 'admin';
-    const password = process.env.ADMIN_PASSWORD;
-    const email = process.env.ADMIN_EMAIL?.trim() || undefined;
-
-    if (!password || password.length < 16) {
-      throw new Error('ADMIN_PASSWORD must be set and contain at least 16 characters');
-    }
-    
-    // Hash the password
-    const passwordHash = await bcrypt.hash(password, 10);
-    
-    // Create or update admin user
-    const admin = await prisma.adminUser.upsert({
-      where: { username },
-      update: { 
-        passwordHash, 
-        isActive: true,
-        updatedAt: new Date()
-      },
-      create: {
-        username,
-        passwordHash,
-        email,
-        isActive: true
-      }
-    });
-    
-    console.log('✅ Admin user created/updated successfully!');
-    console.log('   Username:', username);
-    console.log('   User ID:', admin.id);
-    console.log('   Active:', admin.isActive);
-    console.log('\n📝 The password was read from ADMIN_PASSWORD and was not logged.');
-    
-    await prisma.$disconnect();
-    process.exit(0);
-  } catch (error) {
-    console.error('❌ Error creating admin user:', error);
-    await prisma.$disconnect();
-    process.exit(1);
-  }
+  console.log('✅ Admin saved. Any earlier sessions were ended.');
+  console.log('   Username:', admin.username);
+  console.log('   User ID:', admin.id);
+  console.log('📝 The password was read from ADMIN_PASSWORD and was not logged.');
 }
 
-createAdminUser();
+main()
+  .catch((error) => {
+    console.error('❌ Admin not saved:', error instanceof Error ? error.message : error);
+    process.exitCode = 1;
+  })
+  .finally(() => prisma.$disconnect());

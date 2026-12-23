@@ -1,5 +1,26 @@
 import { timingSafeEqual } from 'crypto';
 import { NextFunction, Request, Response } from 'express';
+import rateLimit from 'express-rate-limit';
+import { env } from '../config/env.js';
+import { isPlaceholder } from '../config/placeholders.js';
+import { logSignIn } from '../services/sign-in-log.js';
+
+const MIN_KEY_LENGTH = 32;
+if (env.SYNC_API_KEY && !isPlaceholder(env.SYNC_API_KEY) && env.SYNC_API_KEY.length < MIN_KEY_LENGTH) {
+  console.warn(`⚠️  SYNC_API_KEY is shorter than ${MIN_KEY_LENGTH} characters. Replace it with a random one (openssl rand -hex 32).`);
+}
+
+/** Wrong keys per address. Checked before the key, so an address that keeps guessing can't tell when it is right. */
+const wrongKeyLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  // Only a wrong key counts. The sync routes' own errors don't.
+  requestWasSuccessful: (_req, res) => res.statusCode !== 401,
+  skipSuccessfulRequests: true,
+  message: { error: 'Too many requests with a wrong sync key. Please try again later.' },
+});
 
 function safeEqual(left: string, right: string): boolean {
   const leftBuffer = Buffer.from(left);
@@ -15,8 +36,9 @@ function safeEqual(left: string, right: string): boolean {
  * expose write-heavy FEC synchronization endpoints to the public internet.
  */
 export function verifySyncAuth(req: Request, res: Response, next: NextFunction): void {
-  const expectedKey = process.env.SYNC_API_KEY;
-  if (!expectedKey) {
+  const expectedKey = env.SYNC_API_KEY;
+  // The example value is public, so it counts as no key at all.
+  if (!expectedKey || isPlaceholder(expectedKey)) {
     res.status(503).json({
       error: 'Sync API is not configured',
       message: 'Set SYNC_API_KEY before using synchronization endpoints.',
@@ -24,11 +46,18 @@ export function verifySyncAuth(req: Request, res: Response, next: NextFunction):
     return;
   }
 
-  const providedKey = req.header('x-sync-key');
-  if (!providedKey || !safeEqual(providedKey, expectedKey)) {
-    res.status(401).json({ error: 'Unauthorized', message: 'Invalid sync key' });
-    return;
-  }
+  void wrongKeyLimiter(req, res, (error?: unknown) => {
+    if (error) {
+      next(error);
+      return;
+    }
+    const providedKey = req.header('x-sync-key');
+    if (!providedKey || !safeEqual(providedKey, expectedKey)) {
+      logSignIn('sync_key', 'failed', { address: req.ip });
+      res.status(401).json({ error: 'Unauthorized', message: 'Invalid sync key' });
+      return;
+    }
 
-  next();
+    next();
+  });
 }

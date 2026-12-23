@@ -1,5 +1,5 @@
 import { prisma } from '../config/database.js';
-import { parseCalendarDate } from '../utils/calendar-date.js';
+import { generalElectionDay, parseCalendarDate } from '../utils/calendar-date.js';
 import { HOUSE_SEATS } from '../utils/house-seats.js';
 import { ballotRaces, raceKey, raceLabel, type Race } from '../utils/races.js';
 import { normalizePagination } from '../utils/pagination.js';
@@ -369,7 +369,7 @@ export class ElectionService {
       console.log(`  🏛️  Found ${Object.keys(races).length} unique races with candidates`);
 
       // General election date: First Tuesday after first Monday in November
-      const generalElectionDate = parseCalendarDate(`${cycle}-11-03`);
+      const generalElectionDate = parseCalendarDate(generalElectionDay(cycle));
 
       const existing = await prisma.election.findMany({
         where: { cycle, electionType: 'GENERAL' },

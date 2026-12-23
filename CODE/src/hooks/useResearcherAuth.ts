@@ -3,6 +3,7 @@ import {
   fetchMe,
   getResearcherToken,
   loginResearcher,
+  logoutResearcher,
   setResearcherToken,
 } from '@/lib/researcherAuth';
 import type { ResearcherUser } from '@/types/research';
@@ -40,8 +41,12 @@ export function useResearcherAuth() {
     }
   }, []);
 
-  const logout = useCallback(() => {
-    setResearcherToken(null);
+  const logout = useCallback(async () => {
+    try {
+      await logoutResearcher();
+    } catch {
+      // The token is gone from this browser; the server's copy ends within 24 hours.
+    }
     setUser(null);
   }, []);
 

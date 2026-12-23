@@ -1,7 +1,9 @@
+import { randomBytes } from 'node:crypto';
 import { config } from 'dotenv';
 import { z } from 'zod';
 import { deployedMode } from './deployed-mode.js';
 import { settingProblems } from './env-problems.js';
+import { isPlaceholder } from './placeholders.js';
 
 config();
 
@@ -131,7 +133,10 @@ const envSchema = z.object({
   ITEMIZED_MAX_PAGES: z.string().default('5'),
   ITEMIZED_REFRESH_HOURS: z.string().default('72'),
   ADMIN_PASSWORD: z.string().optional(),
-  RESEARCHER_JWT_SECRET: z.string().default('dev-researcher-secret-change-me'),
+  // Signs researcher tokens. Required in production; elsewhere a blank one is made up at each start.
+  RESEARCHER_JWT_SECRET: z.string().default(''),
+  // The key for /api/sync. Unset, or left at the example value, those routes answer 503.
+  SYNC_API_KEY: z.string().trim().optional(),
   // Sign in with Google before Whitehall opens (specs/015-google-sign-in). Off until both are set: until then
   // /api/auth/google, /logout and /me answer 503 and write nothing. The client ID is public; there is no secret.
   ACCOUNTS_ENABLED: z.enum(['true', 'false']).default('false'),
@@ -247,10 +252,9 @@ if (!parsed.success) {
 
 if (
   parsed.data.NODE_ENV === 'production' &&
-  (parsed.data.RESEARCHER_JWT_SECRET === 'dev-researcher-secret-change-me' ||
-    parsed.data.RESEARCHER_JWT_SECRET.length < 32)
+  (isPlaceholder(parsed.data.RESEARCHER_JWT_SECRET) || parsed.data.RESEARCHER_JWT_SECRET.length < 32)
 ) {
-  throw new Error('RESEARCHER_JWT_SECRET must be explicitly set to at least 32 characters in production');
+  throw new Error('RESEARCHER_JWT_SECRET must be explicitly set to at least 32 characters in production, and not to the example value');
 }
 
 const { warnings, ...deployed } = deployedMode(process.env, parsed.data.RESEARCHER_JWT_SECRET);
@@ -259,6 +263,9 @@ for (const warning of warnings) console.warn(`⚠️  ${warning}`);
 export const env = {
   ...parsed.data,
   ...deployed,
+  RESEARCHER_JWT_SECRET: parsed.data.RESEARCHER_JWT_SECRET && !isPlaceholder(parsed.data.RESEARCHER_JWT_SECRET)
+    ? parsed.data.RESEARCHER_JWT_SECRET
+    : randomBytes(32).toString('hex'),
   PORT: parseInt(parsed.data.PORT, 10),
   FEC_API_MAX_REQUESTS_PER_HOUR: parseInt(parsed.data.FEC_API_MAX_REQUESTS_PER_HOUR, 10),
   ITEMIZED_COMMITTEES_PER_RUN: parseInt(parsed.data.ITEMIZED_COMMITTEES_PER_RUN, 10),
