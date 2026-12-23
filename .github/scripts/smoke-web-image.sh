@@ -69,6 +69,9 @@ done
 check "nginx does not advertise its version" test "$(header / server)" = nginx
 
 if [[ "$kind" == "public" ]]; then
+  check "unused browser features are switched off" has "$(header / permissions-policy)" "camera=()"
+  # Anything stricter breaks the Google sign-in pop-up.
+  check "the opener policy lets the sign-in pop-up answer" is "$(header / cross-origin-opener-policy)" same-origin-allow-popups
   # CODE/nginx.conf: hashed assets are cached for a year, the page is revalidated, a missing asset
   # is 404 (never the fallback page, which a browser would try to run as a script), and text is gzipped.
   if [[ -n "$script" ]]; then
