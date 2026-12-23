@@ -1,13 +1,39 @@
 import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { prisma } from '../config/database.js';
-import { researcherAuth } from '../controllers/researcher-auth.controller.js';
+import { researcherAuth, type ResearcherRequest } from '../controllers/researcher-auth.controller.js';
 import { countyService } from '../services/county.service.js';
 import { simulationService } from '../services/simulation.service.js';
+import { LoadCache } from '../utils/load-cache.js';
+import { cycleNumber, cycleText, electionsQuery, queryProblem, stateText } from '../utils/query-params.js';
 
 const router = Router();
 
 router.use(researcherAuth);
+
+// Per researcher, not per address. The simulator asks once each time a slider comes to rest.
+router.use(rateLimit({
+  windowMs: 60 * 1000,
+  max: 60,
+  keyGenerator: (req) => (req as ResearcherRequest).researcher!.id,
+  message: { error: 'Too many requests, please wait a minute and try again.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+}));
+
+const racesQuery = electionsQuery.pick({ state: true, officeType: true, cycle: true });
+const historyQuery = electionsQuery.pick({ officeType: true, cycle: true });
+const raceParams = z.object({
+  state: stateText,
+  officeType: z.string().regex(/^[A-Za-z]{1,20}$/, 'Unknown office').transform((value) => value.toUpperCase()),
+  district: z.string().regex(/^\w{1,10}$/, 'Unknown district').transform((value) => (value === 'AT_LARGE' ? '' : value)),
+  cycle: cycleText,
+});
+
+type RaceRow = { state: string; officeType: string; district: string; cycle: number; _sum: { votes: number | null } };
+// With no filter this adds up the whole county table, which changes only when a results file is imported.
+const raceLists = new LoadCache<RaceRow[]>({ ttlMs: 10 * 60 * 1000, maxKeys: 200, maxConcurrent: 2 });
 
 /**
  * GET /api/research/races
@@ -15,20 +41,27 @@ router.use(researcherAuth);
  * Lists distinct races that have county-level results available, with a baseline rollup.
  */
 router.get('/races', async (req, res) => {
+  const query = racesQuery.safeParse(req.query);
+  if (!query.success) {
+    res.status(400).json({ error: queryProblem(query.error) });
+    return;
+  }
   try {
-    const state = typeof req.query.state === 'string' ? req.query.state.toUpperCase() : undefined;
-    const officeType = typeof req.query.officeType === 'string' ? req.query.officeType.toUpperCase() : undefined;
-    const cycle = req.query.cycle ? parseInt(String(req.query.cycle), 10) : undefined;
+    const { state, cycle } = query.data;
+    const officeType = query.data.officeType?.toUpperCase();
 
-    const rows = await prisma.countyResult.groupBy({
-      by: ['state', 'officeType', 'district', 'cycle'],
-      where: {
-        ...(state ? { state } : {}),
-        ...(officeType ? { officeType } : {}),
-        ...(cycle ? { cycle } : {}),
-      },
-      _sum: { votes: true },
-      orderBy: [{ state: 'asc' }, { officeType: 'asc' }, { district: 'asc' }, { cycle: 'desc' }],
+    const rows = await raceLists.get(JSON.stringify([state, officeType, cycle]), async () => {
+      const found = await prisma.countyResult.groupBy({
+        by: ['state', 'officeType', 'district', 'cycle'],
+        where: {
+          ...(state ? { state } : {}),
+          ...(officeType ? { officeType } : {}),
+          ...(cycle ? { cycle } : {}),
+        },
+        _sum: { votes: true },
+        orderBy: [{ state: 'asc' }, { officeType: 'asc' }, { district: 'asc' }, { cycle: 'desc' }],
+      });
+      return found;
     });
 
     res.json({
@@ -53,14 +86,17 @@ router.get('/races', async (req, res) => {
  * Use district = "AT_LARGE" for Senate / single-district states.
  */
 router.get('/races/:state/:officeType/:district/:cycle', async (req, res) => {
+  const params = raceParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: queryProblem(params.error) });
+    return;
+  }
   try {
-    const { state, officeType } = req.params;
-    const cycle = parseInt(req.params.cycle, 10);
-    const district = req.params.district === 'AT_LARGE' ? '' : req.params.district;
+    const { state, officeType, district, cycle } = params.data;
 
     const counties = await countyService.getRaceBreakdown({
-      state: state.toUpperCase(),
-      officeType: officeType.toUpperCase() as 'HOUSE' | 'SENATE',
+      state,
+      officeType: officeType as 'HOUSE' | 'SENATE',
       district,
       cycle,
     });
@@ -78,7 +114,7 @@ router.get('/races/:state/:officeType/:district/:cycle', async (req, res) => {
     );
 
     res.json({
-      race: { state: state.toUpperCase(), officeType: officeType.toUpperCase(), district: district || null, cycle },
+      race: { state, officeType, district: district || null, cycle },
       counties,
       rollup: {
         totalVotes: totals.totalVotes,
@@ -96,10 +132,13 @@ router.get('/races/:state/:officeType/:district/:cycle', async (req, res) => {
  * GET /api/research/counties/:fips/history
  */
 router.get('/counties/:fips/history', async (req, res) => {
+  const query = historyQuery.safeParse(req.query);
+  if (!query.success || !/^\d{5}$/.test(req.params.fips)) {
+    res.status(400).json({ error: query.success ? 'Give a 5-digit county code' : queryProblem(query.error) });
+    return;
+  }
   try {
-    const officeType = typeof req.query.officeType === 'string' ? req.query.officeType.toUpperCase() : undefined;
-    const cycle = req.query.cycle ? parseInt(String(req.query.cycle), 10) : undefined;
-    const rows = await countyService.getCountyHistory(req.params.fips, officeType, cycle);
+    const rows = await countyService.getCountyHistory(req.params.fips, query.data.officeType?.toUpperCase(), query.data.cycle);
     res.json({ fips: req.params.fips, results: rows });
   } catch (err: any) {
     res.status(500).json({ error: 'Failed to fetch county history' });
@@ -108,12 +147,13 @@ router.get('/counties/:fips/history', async (req, res) => {
 
 const swingSchema = z.object({ D: z.number(), R: z.number() });
 const simulateSchema = z.object({
-  baselineCycle: z.number().int(),
-  state: z.string().length(2).optional(),
+  baselineCycle: cycleNumber,
+  state: stateText.optional(),
   officeType: z.enum(['HOUSE', 'SENATE']).optional(),
   swings: z.object({
     statewide: swingSchema.optional(),
-    perRace: z.record(z.string(), swingSchema).optional(),
+    // More than there are House and Senate races in a cycle.
+    perRace: z.record(z.string(), swingSchema).refine((races) => Object.keys(races).length <= 600, 'Too many races').optional(),
   }),
 });
 
