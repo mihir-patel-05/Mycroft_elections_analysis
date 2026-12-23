@@ -39,6 +39,13 @@ only by the bucket's own access. To encrypt it before it leaves the container, w
 
 Backups made before that stay unencrypted. Delete them once the encrypted ones cover the period you need.
 
+### Knowing when a backup stops
+
+A failed run only writes to its own log. To be told, create a check in an uptime monitor that alerts when it is *not*
+called (Healthchecks.io, Better Stack heartbeats and similar), expecting one call a day with a few hours of grace, and set
+`BACKUP_HEARTBEAT_URL` to its address on the service. The job calls it only after the upload is checked. Use one check per
+backup service. The address is a secret: anyone who has it can report a backup that did not happen.
+
 ### The polls database
 
 Polls, and the admins' review decisions about them, are in a second database (`POLLS_DATABASE_URL`). To back it up, create

@@ -14,6 +14,7 @@
 # Upload:    BUCKET, ACCESS_KEY_ID, SECRET_ACCESS_KEY, ENDPOINT, REGION (Railway bucket variables)
 # Optional:  BACKUP_PREFIX (default "db-backups/main"), BACKUP_SKIP_UPLOAD=true (local test runs)
 #            BACKUP_AGE_RECIPIENT: an age public key. The dump is encrypted to it before it leaves the container.
+#            BACKUP_HEARTBEAT_URL: fetched after a finished upload, so an outside monitor can alert when it stops.
 set -Eeuo pipefail
 
 log() { printf '[db-backup] %s\n' "$*"; }
@@ -178,4 +179,11 @@ done
 REMOTE_BYTES="$(aws --endpoint-url "$ENDPOINT" s3api head-object --bucket "$BUCKET" --key "$PREFIX/$STAMP/$KEPT_NAME" --query ContentLength --output text)"
 [[ "$REMOTE_BYTES" == "$KEPT_BYTES" ]] || fail "uploaded size $REMOTE_BYTES does not match $KEPT_BYTES"
 log "uploaded to $PREFIX/$STAMP/ ($KEPT_NAME, source-counts.tsv, manifest.json); size checked"
+
+# The monitor alerts when this call does not come, which covers a failed run, a run that never started and a deleted
+# service alike. The backup is already safe here, so a monitor that is down does not fail the job.
+if [[ -n "${BACKUP_HEARTBEAT_URL:-}" ]]; then
+  if curl -fsS --max-time 20 --retry 3 -o /dev/null "$BACKUP_HEARTBEAT_URL" 2> /dev/null; then log "monitor told"
+  else log "WARNING: the monitor at BACKUP_HEARTBEAT_URL did not answer"; fi
+fi
 log "done"
