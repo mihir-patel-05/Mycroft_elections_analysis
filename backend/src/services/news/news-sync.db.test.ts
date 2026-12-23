@@ -5,7 +5,7 @@ import { PrismaClient } from '@prisma/client';
 import { ApifyApiError } from 'apify-client';
 import type { PickerClient } from '../../agents/top-stories.js';
 import { NewsSearchError, type NewsSearchClient, type NewsSearchRequest } from './apify-client.js';
-import { pruneAgentRuns, syncNews, type NewsSyncOptions } from './news-sync.js';
+import { NEWS_LEASE_MS, pruneAgentRuns, syncNews, type NewsSyncOptions } from './news-sync.js';
 import { apifyItems, NEWS_NOW } from './test-fixtures.js';
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
@@ -26,6 +26,42 @@ function fakeSearch(result: unknown[] | Error, costUsd: number | null = 0.05) {
   return { client, requests };
 }
 
+test('a run counts its cap from the start, and the higher price at the end; one that died is closed and stays counted', { skip: !testDatabaseUrl }, async () => {
+  const db = new PrismaClient({ datasources: { db: { url: testDatabaseUrl } } });
+  const sourceKey = `${SOURCE_KEY}-cost`;
+  const cleanup = async () => {
+    await db.newsStory.deleteMany({ where: { ingestionRun: { source: { key: sourceKey } } } });
+    await db.ingestionRun.deleteMany({ where: { source: { key: sourceKey } } });
+    await db.dataSource.deleteMany({ where: { key: sourceKey } });
+  };
+  const costs = async () => (await db.ingestionRun.findMany({ where: { source: { key: sourceKey } }, orderBy: { startedAt: 'asc' } }))
+    .map(({ status, metadata }) => [status, (metadata as Record<string, unknown>).costUsd]);
+  const sync = (search: NewsSearchClient, now = NEWS_NOW) => syncNews(db, {
+    search, picker: null, pickerModel: MODEL, pickerDailyBudgetUsd: 1000, limit: 12, resultsPerQuery: 25, pricePer1000Usd: 2, budget: { dailyUsd: 10, totalUsd: 180 }, now, sourceKey, log: () => {},
+  });
+  try {
+    await cleanup();
+    const { client } = fakeSearch(apifyItems(), 0.001);
+    let during: unknown;
+    const stats = await sync({ ...client, search: async (request) => {
+      during = await costs();
+      return client.search(request);
+    } });
+    assert.deepEqual(during, [['RUNNING', 0.48]]);
+    assert.equal(stats.costUsd, 0.014, 'seven results at $2 per 1,000 is more than Apify reported');
+
+    // The process dies during the next run.
+    await db.ingestionRun.updateMany({ where: { id: stats.ingestionRunId }, data: { status: 'RUNNING', completedAt: null } });
+    await sync(client, new Date(NEWS_NOW.getTime() + NEWS_LEASE_MS - 1000));
+    assert.equal((await costs())[0][0], 'RUNNING', 'it may still be going');
+    await sync(client, new Date(NEWS_NOW.getTime() + NEWS_LEASE_MS + 1000));
+    assert.deepEqual(await costs(), [['FAILED', 0.014], ['SUCCEEDED', 0.014], ['SUCCEEDED', 0.014]]);
+  } finally {
+    await cleanup();
+    await db.$disconnect();
+  }
+});
+
 test('a news run stores only the top stories, replaces them, and keeps them through failures', { skip: !testDatabaseUrl }, async () => {
   const db = new PrismaClient({ datasources: { db: { url: testDatabaseUrl } } });
   const cleanup = async () => {
@@ -38,7 +74,7 @@ test('a news run stores only the top stories, replaces them, and keeps them thro
   const base = (search: NewsSearchClient, overrides: Partial<NewsSyncOptions> = {}): NewsSyncOptions => ({
     search,
     picker: null,
-    pickerModel: MODEL,
+    pickerModel: MODEL, pickerDailyBudgetUsd: 1000,
     limit: 12,
     resultsPerQuery: 25,
     pricePer1000Usd: 2,
@@ -81,7 +117,7 @@ test('a news run stores only the top stories, replaces them, and keeps them thro
     const candidates = ['c1', 'c2'];
     const picker: PickerClient = {
       async pick() {
-        return { output: { picks: candidates.map((id) => ({ id, topic: 'CONGRESS', stateCode: 'pa', sameStoryAs: [] })) }, model: MODEL, inputTokens: 10, outputTokens: 5 };
+        return { output: { picks: candidates.map((id) => ({ id, topic: 'CONGRESS', stateCode: 'pa', sameStoryAs: [] })) }, model: MODEL, inputTokens: 10, outputTokens: 5, costUsd: 0.01 };
       },
     };
     const picked = await syncNews(db, base(fakeSearch(apifyItems()).client, { picker }));
@@ -96,6 +132,9 @@ test('a news run stores only the top stories, replaces them, and keeps them thro
     assert.equal(failed.costUsd, 0.48, 'a started run counts its cap against the budget');
     const lost = await syncNews(db, base(fakeSearch(new Error('socket hang up')).client));
     assert.equal(((await db.ingestionRun.findUniqueOrThrow({ where: { id: lost.ingestionRunId } })).metadata as Record<string, unknown>).costUsd, 0.48, 'the reply to the start was lost, so a run may be going');
+    const quoted = await syncNews(db, base(fakeSearch(new Error('GET https://api.apify.com/v2/x?token=made-up-1 failed')).client));
+    const stored = await db.ingestionRun.findUniqueOrThrow({ where: { id: quoted.ingestionRunId } });
+    assert.deepEqual([quoted.reason, stored.errorSummary], Array(2).fill('GET https://api.apify.com/v2/x?token=[redacted] failed'));
     const refusal = new ApifyApiError({ status: 401, data: { error: { type: 'user-or-token-not-found', message: 'User was not found' } }, config: { url: 'https://api.apify.com/v2/acts/x/runs', method: 'post' } } as never, 1);
     assert.equal((await syncNews(db, base(fakeSearch(refusal).client))).costUsd, 0, 'Apify refused, so nothing ran');
     const empty = await syncNews(db, base(fakeSearch([]).client));

@@ -12,9 +12,10 @@
 
 import { prisma } from '../config/database.js';
 import { env } from '../config/env.js';
-import { electionNewsProblem, electionNewsSettings, electionNewsStore, runElectionNews, withoutSecrets } from '../features/election-news/run.js';
+import { electionNewsProblem, electionNewsSettings, electionNewsStore, runElectionNews } from '../features/election-news/run.js';
 import { ensureElectionNewsSource, planElectionNews } from '../features/election-news/sync.js';
 import { SyncAlreadyRunningError } from '../services/sync-lock.service.js';
+import { safeErrorText } from '../utils/safe-error.js';
 
 async function dryRun(): Promise<void> {
   const settings = electionNewsSettings();
@@ -61,7 +62,7 @@ async function main(): Promise<void> {
       await prisma.$disconnect();
       process.exit(0);
     }
-    console.error('❌ 2028 news run failed:', withoutSecrets(error instanceof Error ? error.message : String(error)));
+    console.error('❌ 2028 news run failed:', safeErrorText(error));
     await prisma.$disconnect();
     process.exit(1);
   }

@@ -87,6 +87,8 @@ const envSchema = z.object({
   APIFY_TOKEN: z.string().trim().optional(),
   // Google News actor chosen by the bake-off, e.g. "someone/google-news-scraper".
   APIFY_NEWS_ACTOR_ID: z.string().trim().optional(),
+  // The actor's build number to run, e.g. "1.2.345", so its author can't change what runs. Unset, its newest build runs.
+  APIFY_NEWS_ACTOR_BUILD: z.string().trim().optional(),
   // JSON object merged over the default actor input; null removes a field and "$QUERIES" is the query list.
   APIFY_NEWS_INPUT_JSON: z.string().optional(),
   // All-in price per 1,000 results, for the estimate that caps each run.
@@ -98,6 +100,8 @@ const envSchema = z.object({
   NEWS_AGENTS_ENABLED: z.enum(['true', 'false']).default('false'),
   ANTHROPIC_API_KEY: z.string().trim().optional(),
   NEWS_PICKER_MODEL: z.string().trim().default('claude-opus-5-5'),
+  // What Agent 10 may spend in 24 hours; past it, code ranks the stories.
+  NEWS_AI_DAILY_BUDGET_USD: z.string().regex(/^\d+(\.\d+)?$/).default('3'),
   NEWS_TOP_STORIES_LIMIT: z.string().regex(/^[1-9]\d*$/).default('12'),
   // Run the news sync inside the API process with node-cron (Testing, until the cron-news service exists).
   NEWS_SCHEDULER_IN_PROCESS: z.enum(['true', 'false']).default('false'),
@@ -297,6 +301,7 @@ export const env = {
   NEWS_RESULTS_PER_QUERY: parseInt(parsed.data.NEWS_RESULTS_PER_QUERY, 10),
   NEWS_DAILY_BUDGET_USD: parseFloat(parsed.data.NEWS_DAILY_BUDGET_USD),
   NEWS_TOTAL_BUDGET_USD: parseFloat(parsed.data.NEWS_TOTAL_BUDGET_USD),
+  NEWS_AI_DAILY_BUDGET_USD: parseFloat(parsed.data.NEWS_AI_DAILY_BUDGET_USD),
   NEWS_AGENTS_ENABLED: parsed.data.NEWS_AGENTS_ENABLED === 'true',
   NEWS_SCHEDULER_IN_PROCESS: parsed.data.NEWS_SCHEDULER_IN_PROCESS === 'true',
   NEWS_2028_ENABLED: parsed.data.NEWS_2028_ENABLED === 'true',

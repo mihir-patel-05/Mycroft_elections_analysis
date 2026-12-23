@@ -6,6 +6,7 @@
  * Express's error handler are passed to `reportError` there. Alerts (the stale-data check) use `reportAlert`.
  * No tracing: `tracesSampleRate` is left unset.
  */
+import { safeErrorText } from '../../utils/safe-error.js';
 import type { MonitoringConfig } from './config.js';
 import { scrubBreadcrumb, scrubEvent, type ScrubbableEvent } from './scrub.js';
 
@@ -57,7 +58,7 @@ export async function initSentry(
     console.log(`🛰️  Sentry on (environment ${settings.environment}, release ${settings.release ?? 'not set'})`);
     return true;
   } catch (error) {
-    console.warn('⚠️  Sentry could not start; continuing without it:', error instanceof Error ? error.message : error);
+    console.warn('⚠️  Sentry could not start; continuing without it:', safeErrorText(error));
     sentry = null;
     return false;
   }

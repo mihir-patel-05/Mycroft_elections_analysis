@@ -9,6 +9,7 @@
  * names of the first market it cannot read, so a different shape shows in the logs instead of as wrong data.
  */
 import type { MarketSettlementResult, Prisma, PrismaClient } from '@prisma/client';
+import { safeErrorText } from '../../utils/safe-error.js';
 import { KALSHI_SOURCE_KEY } from './snapshots.js';
 
 export interface KalshiMarketSettlementFields {
@@ -89,7 +90,7 @@ export async function syncSettlements(db: PrismaClient, restUrl: string, fetchJs
     try {
       body = await fetchJson(`${restUrl}/events/${encodeURIComponent(eventTicker)}?with_nested_markets=true`);
     } catch (error) {
-      report.failedEvents.push(`${eventTicker}: ${error instanceof Error ? error.message : error}`);
+      report.failedEvents.push(`${eventTicker}: ${safeErrorText(error)}`);
       continue;
     }
     const found = new Map((body?.event?.markets ?? body?.markets ?? []).map((market) => [market.ticker, market]));

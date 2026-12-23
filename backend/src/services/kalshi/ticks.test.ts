@@ -22,6 +22,16 @@ test('a tick keeps Kalshi\'s time and prices as numbers; 0 and 1 are "no quote",
   assert.equal(tickRow({}, 'X', received), null);
 });
 
+test('a time that cannot be right is replaced: by the seconds field, else by ours', () => {
+  const ts = (more: object) => tickRow({ market_ticker: 'X-1', ...more }, 'X', received)!.ts.getTime();
+  for (const bad of [NaN, Infinity, 9e15, -9e15, 0, received.getTime() + 2 * 86_400_000, 'abc', null]) {
+    assert.equal(ts({ ts_ms: bad }), received.getTime(), String(bad));
+    assert.equal(ts({ ts_ms: bad, ts: 1_766_329_200 }), 1_766_329_200_000, String(bad));
+    assert.equal(ts({ ts: bad }), received.getTime(), `${bad} seconds`);
+  }
+  assert.equal(ts({ ts_ms: received.getTime() + 60_000 }), received.getTime() + 60_000, 'clocks differ a little');
+});
+
 test('the buffer numbers ticks in the same millisecond and skips ones with no price change', () => {
   const buffer = new TickBuffer(async () => 0);
   const row = tickRow(message, 'CONTROLH-2028', received)!;
@@ -66,9 +76,15 @@ test('a failed write is logged and kept for the next flush, never thrown', async
   assert.ok(errors.length >= 2);
 });
 
+test('an amount too large for the database is left empty', () => {
+  const row = tickRow({ ...message, volume_fp: '1000000000000000000', open_interest_fp: '999999999999999000.00', dollar_volume: 1e300 }, 'CONTROLH-2028', received)!;
+  assert.deepEqual([row.volume, row.openInterest, row.dollarVolume], [null, 999999999999999000, null]);
+});
+
 test('the live feed queues a tick for every price change on a followed market, and nothing else', async () => {
   const { KalshiLiveFeed } = await import('./live-feed.js');
   const { followedEventMarkets } = await import('./catalog.js');
+  const now = received.getTime();
   const written: TickRow[] = [];
   const ticks = new TickBuffer(async (rows) => { written.push(...rows); return rows.length; });
   const feed = new KalshiLiveFeed(null, async () => new Map(), ticks);
@@ -77,12 +93,12 @@ test('the live feed queues a tick for every price change on a followed market, a
     markets: [{ ticker: 'CONTROLH-2028-D', yes_sub_title: 'Democratic party', status: 'active', yes_bid_dollars: '0.7800', yes_ask_dollars: '0.8100' }],
   }), 0);
 
-  feed.applyTicker(message, 1);
-  feed.applyTicker({ ...message, volume_fp: '127100.00' }, 2); // Volume only: no new row.
-  feed.applyTicker({ ...message, yes_ask_dollars: '0.8000', ts_ms: message.ts_ms + 5 }, 3);
-  feed.applyTicker({ ...message, market_ticker: 'NOT-FOLLOWED' }, 4);
+  feed.applyTicker(message, now + 1);
+  feed.applyTicker({ ...message, volume_fp: '127100.00' }, now + 2); // Volume only: no new row.
+  feed.applyTicker({ ...message, yes_ask_dollars: '0.8000', ts_ms: message.ts_ms + 5 }, now + 3);
+  feed.applyTicker({ ...message, market_ticker: 'NOT-FOLLOWED' }, now + 4);
   assert.equal(await feed.flushTicks(), 2);
-  assert.deepEqual(written.map((tick) => [tick.marketTicker, tick.eventTicker, tick.yesAsk, tick.receivedAt.getTime()]), [
+  assert.deepEqual(written.map((tick) => [tick.marketTicker, tick.eventTicker, tick.yesAsk, tick.receivedAt.getTime() - now]), [
     ['CONTROLH-2028-D', 'CONTROLH-2028', 0.81, 1],
     ['CONTROLH-2028-D', 'CONTROLH-2028', 0.8, 3],
   ]);

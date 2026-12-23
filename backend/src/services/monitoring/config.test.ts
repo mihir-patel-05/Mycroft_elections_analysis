@@ -63,6 +63,6 @@ test('monitoring: a bad value turns off only its own check and is reported', () 
   assert.equal(config.staleData.dbSizeAlertBytes, 100 * 1024 * 1024);
   assert.equal(config.staleData.enabled, true);
   assert.equal(config.problems.length, 2);
-  assert.match(config.problems[0], /^STALE_TICKS_MAX_HOURS/);
+  assert.equal(config.problems[0], 'STALE_TICKS_MAX_HOURS: expected a number or "off"', 'named, never quoted');
   assert.match(config.problems[1], /^SIGNAL_ARCHIVE_DUE_HOUR_ET/);
 });
