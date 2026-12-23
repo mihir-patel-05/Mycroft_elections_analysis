@@ -120,6 +120,9 @@ describe('admin sign-in and sessions', { skip: !testDatabaseUrl }, () => {
     await db.adminSession.updateMany({ where: { adminUser: { username } }, data: { lastUsedAt: unusedSince(55) } });
     assert.equal(await progress(), 200);
     assert.ok((await db.adminSession.findFirstOrThrow({ where: { adminUser: { username } } })).lastUsedAt < unusedSince(54));
+    // A change is someone's work, whatever its header says.
+    await api.send('PUT', '/api/admin/live-streams/no-such-outlet', {}, { headers: { 'x-admin-key': token, 'x-admin-background': '1' } });
+    assert.ok((await db.adminSession.findFirstOrThrow({ where: { adminUser: { username } } })).lastUsedAt > unusedSince(1));
     await db.adminSession.updateMany({ where: { adminUser: { username } }, data: { lastUsedAt: unusedSince(61) } });
     assert.equal(await progress(), 401);
   });
