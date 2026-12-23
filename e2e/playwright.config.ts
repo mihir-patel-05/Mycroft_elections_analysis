@@ -69,6 +69,8 @@ export default defineConfig({
         // Serve the fictional fixture through the results API.
         FEATURE_ELECTION_DASHBOARD: 'true',
         RESULTS_PROVIDER_MOCK_ENABLED: 'true',
+        // Production refuses made-up results unless a test site asks for them by name.
+        ALLOW_MADE_UP_RESULTS: 'true',
         // No background jobs that write to the database or call a provider on a timer.
         BALLOT_SYNC_ENABLED: 'false',
         KALSHI_SETTLEMENTS_ENABLED: 'false',
