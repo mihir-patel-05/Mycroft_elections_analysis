@@ -73,3 +73,26 @@ test('the national and primary routes answer from the polls database, with VoteH
     await db.$disconnect();
   }
 });
+
+test('a failed read of the polls database logs what went wrong, without a login in the error', { skip: !testDatabaseUrl }, async (t) => {
+  const express = (await import('express')).default;
+  const { getPollsDb } = await import('../config/polls-database.js');
+  const { default: router } = await import('./polls.routes.js');
+  const db = getPollsDb()!;
+  const failing = async () => { throw new Error('connection refused: postgresql://made-up-user:made-up-login@polls.example:5432/polls'); };
+  const averages = db.voteHubAverage;
+  Object.assign(db, { voteHubAverage: { findMany: failing, aggregate: failing } });
+  const logged = t.mock.method(console, 'error', () => {});
+  const app = express();
+  app.use('/api/polls', router);
+  const server = app.listen(0);
+  try {
+    const answer = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/polls/national/trends`);
+    assert.equal(answer.status, 503);
+    assert.deepEqual(await answer.json(), { error: 'Polls are unavailable', code: 'UNAVAILABLE' });
+    assert.deepEqual(logged.mock.calls.map((call) => call.arguments.join(' ')), ['Polls lookup failed: connection refused: postgresql://[redacted]@polls.example:5432/polls']);
+  } finally {
+    Object.assign(db, { voteHubAverage: averages });
+    server.close();
+  }
+});
