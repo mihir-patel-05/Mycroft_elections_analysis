@@ -684,7 +684,8 @@ test('final rounds, runoffs, deadlines and the overview; wrong input writes noth
   await undoEntry(db, { state: 'AK', entryId: current.entryId }, await entryContext('2026-12-01T15:16:00Z'));
   assert.deepEqual(await loaded(), shown);
   // Two saves at the same moment: one is kept whole, and undoing it gives back what it replaced.
-  const both = await Promise.allSettled([171_000, 172_000].map(async (votes) => recordFinalRound(db, round(votes, 150_000), await entryContext('2026-12-01T15:17:00Z'), shown)));
+  const at = await entryContext('2026-12-01T15:17:00Z');
+  const both = await Promise.allSettled([171_000, 172_000].map((votes) => recordFinalRound(db, round(votes, 150_000), at, shown)));
   const saved = both.filter((result) => result.status === 'fulfilled');
   assert.equal(saved.length, 1, JSON.stringify(both.map((result) => (result.status === 'rejected' ? String(result.reason) : result.status))));
   await undoEntry(db, { state: 'AK', entryId: saved[0].value.entryId }, await entryContext('2026-12-01T15:18:00Z'));
