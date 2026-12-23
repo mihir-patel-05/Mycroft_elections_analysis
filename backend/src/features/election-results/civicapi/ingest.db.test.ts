@@ -912,12 +912,13 @@ test('a certified race left with the wrong winner takes the one its certified co
   [first.votes, second.votes] = [second.votes, first.votes];
   Object.assign(first, { winner: false });
   Object.assign(second, { winner: true });
-  for (let index = 0; index < 3; index++) await refresh();
+  for (let index = 0; index < 3; index++) assert.deepEqual((await refresh()).callsHeld, [`GA-SEN: winner call for ${second.name} held back; another candidate is also marked as the winner`]);
   assert.deepEqual(await standingCalls(db, ga.id), [`WINNER ${first.name}`]);
 
   await recordEntry(db, { state: 'GA', type: 'CERTIFIED', races: ['GA-SEN'], effectiveAt: '2026-11-20', sourceUrl: GA_PAGE }, await entryContext('2026-12-01T15:00:00Z'));
   const certified = (await contest('GA')).currentSnapshotId;
-  assert.deepEqual((await refresh()).calls, [`GA-SEN called for ${second.name}`, 'GA-SEN winner call retracted']);
+  const moved = await refresh();
+  assert.deepEqual([moved.calls, moved.callsHeld], [[`GA-SEN called for ${second.name}`, 'GA-SEN winner call retracted'], []]);
   assert.deepEqual(await standingCalls(db, ga.id), [`WINNER ${second.name}`]);
   // Kept as history, not deleted.
   assert.equal(await db.raceCall.count({ where: { contestId: ga.id, retractedAt: { not: null } } }), 1);
@@ -925,7 +926,11 @@ test('a certified race left with the wrong winner takes the one its certified co
   // The feed goes back to the candidate who lost the certified count: refused, however often.
   Object.assign(first, { winner: true });
   Object.assign(second, { winner: false });
-  for (let index = 0; index < 3; index++) assert.deepEqual((await refresh()).calls, []);
+  for (let index = 0; index < 3; index++) {
+    const refused = await refresh();
+    assert.deepEqual([refused.calls, refused.callsHeld.length], [[], 1]);
+    assert(refused.callsHeld[0].startsWith(`GA-SEN: certified; civicAPI now calls ${first.name}`), refused.callsHeld[0]);
+  }
   assert.deepEqual(await standingCalls(db, ga.id), [`WINNER ${second.name}`]);
   assert.equal((await contest('GA')).currentSnapshotId, certified);
 }));

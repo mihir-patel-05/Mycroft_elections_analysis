@@ -85,6 +85,8 @@ export interface IngestOutcome {
   rejected: Array<{ label: string; reason: string }>;
   callsMade: string[];
   callsRetracted: string[];
+  /** Calls and changes to calls the feed sent that were not taken, each in a sentence. */
+  callsHeld: string[];
   /** Races whose new call has no civicAPI call time yet; a detail fetch can supply it. */
   needCallTime: string[];
   warnings: string[];
@@ -504,6 +506,7 @@ async function syncCalls(
       }).join(', ');
       const difference = [added.length > 0 ? `now calls ${describe(added)}` : '', dropped.length > 0 ? `no longer calls ${describe(dropped)}` : ''].filter(Boolean).join(' and ');
       const warning = `${contest.label}: certified; civicAPI ${difference}. Its calls were left as they are; compare them with the state's page`;
+      outcome.callsHeld.push(warning);
       if (!memory.certifiedCallWarnings.has(warning)) outcome.warnings.push(warning);
       memory.certifiedCallWarnings.add(warning);
       return;
@@ -539,7 +542,9 @@ async function syncCalls(
   for (const call of added) {
     if (call.kind === 'WINNER' && winners.size > 1) {
       const name = update.candidates.find((candidate) => candidate.sourceCandidateId === call.sourceCandidateId)?.name ?? 'a candidate';
-      outcome.warnings.push(`${contest.label}: winner call for ${name} held back; another candidate is also marked as the winner`);
+      const warning = `${contest.label}: winner call for ${name} held back; another candidate is also marked as the winner`;
+      outcome.callsHeld.push(warning);
+      outcome.warnings.push(warning);
       if (new Set(wanted.filter((item) => item.kind === 'WINNER').map((item) => nameOf(item.candidacyId))).size > 1) alertHeld(memory, 'call', contest.label, 'more than one winner in one document');
       continue;
     }
@@ -581,7 +586,7 @@ export async function ingestDocument(
   options: IngestOptions & { runId: string; snapshotRaces: (update: RaceUpdate) => boolean; now?: Date },
 ): Promise<IngestOutcome> {
   const now = options.now ?? new Date();
-  const outcome: IngestOutcome = { published: [], unchanged: 0, rejected: [], callsMade: [], callsRetracted: [], needCallTime: [], warnings: [], recheck: false };
+  const outcome: IngestOutcome = { published: [], unchanged: 0, rejected: [], callsMade: [], callsRetracted: [], callsHeld: [], needCallTime: [], warnings: [], recheck: false };
   const known = parsed.races.filter((update) => {
     if (ctx.contests.has(update.sourceContestId)) return true;
     outcome.rejected.push({ label: update.label, reason: `election_id ${update.sourceContestId} is not in the catalog; run the ballot sync (npm run sync:ballot -- --apply)` });

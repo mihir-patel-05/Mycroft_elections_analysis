@@ -60,6 +60,8 @@ export interface FinalsReport extends CycleReport {
   /** Races read in this pass, and races skipped because their state certified. */
   races: number;
   certifiedSkipped: number;
+  /** Calls the feed sent that were not taken, each in a sentence. */
+  callsHeld: string[];
   failures: Array<{ label: string; reason: string }>;
 }
 
@@ -144,6 +146,7 @@ export class CivicApiIngestor {
     total.rejected.push(...next.rejected);
     total.callsMade.push(...next.callsMade);
     total.callsRetracted.push(...next.callsRetracted);
+    total.callsHeld.push(...next.callsHeld);
     total.needCallTime.push(...next.needCallTime);
     total.warnings.push(...next.warnings);
   }
@@ -224,7 +227,7 @@ export class CivicApiIngestor {
       const ctx = await loadCycleContext(this.db, source.id);
       await this.chooseTiers(ctx);
       const tierA = this.tierA!;
-      const total: IngestOutcome = { published: [], unchanged: 0, rejected: [], callsMade: [], callsRetracted: [], needCallTime: [], warnings: [], recheck: false };
+      const total: IngestOutcome = { published: [], unchanged: 0, rejected: [], callsMade: [], callsRetracted: [], callsHeld: [], needCallTime: [], warnings: [], recheck: false };
       for (const { doc, parsed } of docs) {
         if (doc.notModified) continue;
         for (const update of parsed.races) {
@@ -268,7 +271,7 @@ export class CivicApiIngestor {
     const report = (status: CycleReport['status'], message: string, outcome?: IngestOutcome, races = 0, certifiedSkipped = 0): FinalsReport => ({
       status, message, published: outcome?.published.length ?? 0, unchanged: outcome?.unchanged ?? 0, rejected: outcome?.rejected.length ?? 0,
       calls: [...(outcome?.callsMade ?? []), ...(outcome?.callsRetracted ?? [])], details: races, durationMs: Date.now() - started,
-      races, certifiedSkipped, failures,
+      races, certifiedSkipped, callsHeld: outcome?.callsHeld ?? [], failures,
     });
     const leaseToken = await acquireSyncLease(LEASE_NAME, FINALS_LEASE_MS, this.db);
     if (!leaseToken) return report('skipped', 'another ingestor holds the results-civicapi lease');
@@ -286,7 +289,7 @@ export class CivicApiIngestor {
         .filter(([, contest]) => !states || (contest.stateCode !== null && states.includes(contest.stateCode)))
         .sort((a, b) => a[1].label.localeCompare(b[1].label));
       const due = races.filter(([, contest]) => !certified.has(contest.id));
-      const total: IngestOutcome = { published: [], unchanged: 0, rejected: [], callsMade: [], callsRetracted: [], needCallTime: [], warnings: [], recheck: false };
+      const total: IngestOutcome = { published: [], unchanged: 0, rejected: [], callsMade: [], callsRetracted: [], callsHeld: [], needCallTime: [], warnings: [], recheck: false };
       const { detailRps } = this.options.tierA;
       let fetched = 0;
       for (const [id, contest] of due) {
