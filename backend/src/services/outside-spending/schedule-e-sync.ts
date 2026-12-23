@@ -16,7 +16,7 @@
  */
 import type { PrismaClient, Prisma } from '@prisma/client';
 import type { FECKeysetBatch, FECKeysetCursor } from '../../config/fec-client.js';
-import { scheduleERow, type FECScheduleE } from './schedule-e.js';
+import { hasImplausibleAmount, scheduleERow, scheduleESubId, type FECScheduleE } from './schedule-e.js';
 
 export const SCHEDULE_E_ENDPOINT = '/schedules/schedule_e/';
 const PAGES_PER_BATCH = 10;
@@ -59,6 +59,12 @@ async function storeLines(db: Db, lines: FECScheduleE[], cycle: number, fetchedA
       create: row,
       update: row,
     })));
+  }
+  // A line with an impossible amount is still on file: mark it seen, so its stored version is kept and not deleted as withdrawn.
+  const broken = lines.filter(hasImplausibleAmount).map(scheduleESubId).filter((subId): subId is string => subId !== null);
+  if (broken.length > 0) {
+    console.error(`❌ Schedule E: ${broken.length} line(s) with an amount out of range; kept what was stored`);
+    await db.independentExpenditure.updateMany({ where: { subId: { in: broken } }, data: { fetchedAt } });
   }
   return { stored: rows.length, skipped: lines.length - rows.length };
 }

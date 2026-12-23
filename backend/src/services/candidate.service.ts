@@ -3,6 +3,7 @@ import { Candidate, Committee } from '@prisma/client';
 import { fecApiService, FECCandidate, FECCommittee } from './fec-api.service.js';
 import { getPaginationParams, createPaginationResult, normalizePagination, PaginationResult } from '../utils/pagination.js';
 import { bulkTotalsData } from './finance.service.js';
+import { refuseTotals } from '../utils/money-bounds.js';
 import { findPrimaryLosers } from './primary-pruning.service.js';
 
 const publicCommitteeSelect = {
@@ -183,11 +184,16 @@ export class CandidateService {
     const batchSize = 100;
     for (let i = 0; i < rows.length; i += batchSize) {
       const batch = rows.slice(i, i + batchSize);
+      let outOfRange = 0;
       try {
         await prisma.$transaction(
           batch.flatMap((row) => {
             const financial = bulkTotalsData(row, syncedAt);
             const rowCycle = row.cycle ?? cycle;
+            if (refuseTotals(row.candidate_id, financial)) {
+              outOfRange++;
+              return [this.upsertCandidate(row)];
+            }
             return [
               this.upsertCandidate(row),
               prisma.candidateFinancial.upsert({
@@ -198,7 +204,8 @@ export class CandidateService {
             ];
           }),
         );
-        synced += batch.length;
+        synced += batch.length - outOfRange;
+        errors += outOfRange;
       } catch (error) {
         console.error(`❌ ${office} candidates ${i + 1}-${i + batch.length} failed to save:`, error);
         errors += batch.length;

@@ -12,6 +12,7 @@
  * Both are stored. Which to count is decided when totals are computed.
  */
 import type { Prisma } from '@prisma/client';
+import { isPlausibleAmount, MAX_LINE_USD } from '../../utils/money-bounds.js';
 
 /** The subset of an OpenFEC /schedules/schedule_e/ result this app reads. All fields are optional on the wire. */
 export interface FECScheduleE {
@@ -108,22 +109,29 @@ export function normalizeIeDistrict(office: string | null, district: string | nu
   return text.padStart(2, '0');
 }
 
-/**
- * One Schedule E line as a database row, or null when it cannot be counted
- * (no ID, committee, amount, or for/against indicator).
- */
-export function scheduleERow(raw: FECScheduleE, cycle: number, fetchedAt: Date): Prisma.IndependentExpenditureCreateInput | null {
+/** The line's stable ID, or null when it has none. */
+export function scheduleESubId(raw: FECScheduleE): string | null {
   // OpenFEC sends sub_id as a string. A 19-digit ID parsed as a number has lost
   // precision and could collide with another line, so key it on the filing instead.
-  const subId = typeof raw.sub_id === 'string' && raw.sub_id.trim()
-    ? raw.sub_id.trim()
-    : typeof raw.sub_id === 'number' && Number.isSafeInteger(raw.sub_id)
-      ? String(raw.sub_id)
-      : raw.file_number && raw.transaction_id ? `f${raw.file_number}:${raw.transaction_id}` : null;
+  if (typeof raw.sub_id === 'string' && raw.sub_id.trim()) return raw.sub_id.trim();
+  if (typeof raw.sub_id === 'number' && Number.isSafeInteger(raw.sub_id)) return String(raw.sub_id);
+  return raw.file_number && raw.transaction_id ? `f${raw.file_number}:${raw.transaction_id}` : null;
+}
+
+/** A line whose amount cannot be right. What is stored for it stays. */
+export const hasImplausibleAmount = (raw: FECScheduleE) =>
+  raw.expenditure_amount != null && !isPlausibleAmount(Number(raw.expenditure_amount), MAX_LINE_USD);
+
+/**
+ * One Schedule E line as a database row, or null when it cannot be counted
+ * (no ID, committee, plausible amount, or for/against indicator).
+ */
+export function scheduleERow(raw: FECScheduleE, cycle: number, fetchedAt: Date): Prisma.IndependentExpenditureCreateInput | null {
+  const subId = scheduleESubId(raw);
   const committeeId = clean(raw.committee_id);
   const amount = Number(raw.expenditure_amount);
   const supportOppose = clean(raw.support_oppose_indicator)?.toUpperCase();
-  if (!subId || !committeeId || !Number.isFinite(amount) || (supportOppose !== 'S' && supportOppose !== 'O')) return null;
+  if (!subId || !committeeId || !isPlausibleAmount(amount, MAX_LINE_USD) || (supportOppose !== 'S' && supportOppose !== 'O')) return null;
 
   const office = clean(raw.candidate_office)?.toUpperCase() ?? null;
   const fileNumber = Number(raw.file_number);

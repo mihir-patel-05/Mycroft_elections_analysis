@@ -133,3 +133,14 @@ test('an unfinished window deletes nothing', { skip: !testDatabaseUrl }, async (
   assert.equal(stats.window.deleted, 0);
   assert.deepEqual(await stored(), ['e1', 'e2', 'e3', 'o1', 'o2', 'o3', 'o4']);
 });
+
+test('an impossible amount keeps the stored line instead of replacing or deleting it', { skip: !testDatabaseUrl }, async () => {
+  let data = dataset;
+  const { client } = fakeFec(() => data);
+  await syncScheduleE(db, client, options());
+  data = [...dataset.filter((item) => item.sub_id !== 'e2'), line('e2', '2026-09-20', { expenditure_amount: 9e15 }), line('new', '2026-10-02', { expenditure_amount: 9e15 })];
+  const stats = await syncScheduleE(db, client, options({ now: new Date(NOW.getTime() + 1000) }));
+  assert.deepEqual([stats.window.deleted, stats.window.skipped], [0, 3]);
+  assert.deepEqual(await stored(), ['e1', 'e2', 'e3', 'o1', 'o2', 'o3', 'o4']);
+  assert.equal(Number((await db.independentExpenditure.findUniqueOrThrow({ where: { subId: 'e2' } })).amount), 1000);
+});
