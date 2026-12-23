@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { classifyCommunication, normalizeIeDistrict, scheduleERow, type FECScheduleE } from './schedule-e.js';
+import { classifyCommunication, fecFilingUrl, normalizeIeDistrict, scheduleERow, type FECScheduleE } from './schedule-e.js';
 
 test('descriptions are classified by medium, specific media before generic words', () => {
   const cases: Array<[string | null, string]> = [
@@ -84,4 +84,13 @@ test('memo lines are flagged, and lines that cannot be counted are dropped', () 
   assert.equal(scheduleERow({ ...line, committee_id: '' }, 2026, new Date()), null);
   assert.equal(scheduleERow({ ...line, expenditure_amount: 'n/a' }, 2026, new Date()), null);
   assert.equal(scheduleERow({ ...line, support_oppose_indicator: null }, 2026, new Date()), null);
+});
+
+test('a filing link is kept only when it is on fec.gov', () => {
+  assert.equal(fecFilingUrl(' https://docquery.fec.gov/pdf/1/2/2.pdf '), 'https://docquery.fec.gov/pdf/1/2/2.pdf');
+  assert.equal(fecFilingUrl('http://docquery.fec.gov/cgi-bin/fecimg/?123'), 'https://docquery.fec.gov/cgi-bin/fecimg/?123');
+  assert.equal(fecFilingUrl('https://www.fec.gov/x'), 'https://www.fec.gov/x');
+  for (const other of [null, '', 'nonsense', 'javascript:alert(1)', 'data:text/html,x', 'https://notfec.gov/a.pdf', 'https://fec.gov.example.com/a.pdf', 'https://fec.gov@example.com/', 'https://user@fec.gov/', 'https://fec.gov:8443/x']) {
+    assert.equal(fecFilingUrl(other), null, String(other));
+  }
 });

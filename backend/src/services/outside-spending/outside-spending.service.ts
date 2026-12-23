@@ -11,7 +11,7 @@
  * Support and opposition are always shown separately and never netted.
  */
 import type { IndependentExpenditure, PrismaClient } from '@prisma/client';
-import { COMMUNICATION_TYPES } from './schedule-e.js';
+import { COMMUNICATION_TYPES, fecFilingUrl } from './schedule-e.js';
 
 export interface SpendingSplit {
   support: number;
@@ -162,7 +162,8 @@ export async function getCandidateOutsideSpending(db: Db, fecCandidateId: string
       description: row.description,
       type: row.communicationType,
       isNotice: row.isNotice,
-      pdfUrl: row.pdfUrl,
+      // Checked again for rows stored before the sync checked it.
+      pdfUrl: fecFilingUrl(row.pdfUrl),
     })),
     coverage: await coverage(db, cycle, rows),
   };

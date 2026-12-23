@@ -90,6 +90,16 @@ const clean = (value: string | null | undefined): string | null => {
   return text ? text : null;
 };
 
+/** The filing's address when it is on fec.gov, as https; anything else is no link, since the page calls it an FEC filing. */
+export function fecFilingUrl(value: string | null | undefined): string | null {
+  const text = clean(value);
+  if (!text || !URL.canParse(text)) return null;
+  const url = new URL(text);
+  if (url.protocol === 'http:' && !url.port) url.protocol = 'https:';
+  const onFec = url.hostname === 'fec.gov' || url.hostname.endsWith('.fec.gov');
+  return url.protocol === 'https:' && onFec && !url.port && !url.username && !url.password ? url.href : null;
+}
+
 /** "7" and "07" become "07"; Senate and presidential rows carry no district. */
 export function normalizeIeDistrict(office: string | null, district: string | null | undefined): string | null {
   if (office !== 'H') return null;
@@ -139,7 +149,7 @@ export function scheduleERow(raw: FECScheduleE, cycle: number, fetchedAt: Date):
     filingForm: clean(raw.filing_form),
     transactionId: clean(raw.transaction_id),
     fileNumber: Number.isInteger(fileNumber) ? fileNumber : null,
-    pdfUrl: clean(raw.pdf_url),
+    pdfUrl: fecFilingUrl(raw.pdf_url),
     fetchedAt,
   };
 }

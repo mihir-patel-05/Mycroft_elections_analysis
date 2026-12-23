@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { AlertCircle, Database, ExternalLink, Loader2, Megaphone, Users } from "lucide-react";
 import { fecIndependentExpendituresUrl, getCandidateOutsideSpending, type SpendingSplit } from "@/lib/api";
 import { committeeName, formatShortDate } from "@/features/election-monitor/constants";
+import { webLink } from "@/features/whitehall/hub2028/field";
 
 const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 const compact = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 1 });
@@ -148,8 +149,8 @@ export function OutsideSpendingPanel({ candidateId, fecCandidateId, cycle = 2026
                   <td className="py-2 pr-3 whitespace-nowrap text-muted-foreground">{item.type}</td>
                   <td className="py-2 pr-3 text-right font-medium tabular-nums text-foreground">{currency.format(item.amount)}</td>
                   <td className="py-2">
-                    {item.pdfUrl && (
-                      <a href={item.pdfUrl} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline" aria-label={`Filing for ${currency.format(item.amount)} by ${committeeName(item.committeeName)}`}>
+                    {webLink(item.pdfUrl) && (
+                      <a href={webLink(item.pdfUrl)!} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline" aria-label={`Filing for ${currency.format(item.amount)} by ${committeeName(item.committeeName)}`}>
                         <ExternalLink className="h-4 w-4" />
                       </a>
                     )}
