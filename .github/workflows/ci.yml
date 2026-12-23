@@ -235,8 +235,14 @@ jobs:
           TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ci_main
           TEST_POLLS_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ci_polls
         run: |
-          npm test 2>&1 | tee "$RUNNER_TEMP/backend-tests.log"
-          # The summary line is "# skipped N" (TAP, Node 20) or "ℹ skipped N" (Node 22 and later).
+          status=0
+          npm test 2>&1 | tee "$RUNNER_TEMP/backend-tests.log" || status=$?
+          if [[ "$status" -ne 0 ]]; then
+            # Names the failed tests on the run's page, which can be read without the log.
+            node ../.github/scripts/report-failed-tests.mjs "$RUNNER_TEMP/backend-tests.log" || true
+            exit "$status"
+          fi
+          # The summary line is "# skipped N" (TAP, Node 22) or "ℹ skipped N" (later versions).
           skipped="$(grep -E '^(#|ℹ) skipped [0-9]+$' "$RUNNER_TEMP/backend-tests.log" | tail -n 1 | grep -oE '[0-9]+$' || true)"
           if [[ "$skipped" != "0" ]]; then
             echo "::error::${skipped:-An unknown number of} backend tests were skipped. CI has both databases, so none should be: a skipped test checks nothing."
