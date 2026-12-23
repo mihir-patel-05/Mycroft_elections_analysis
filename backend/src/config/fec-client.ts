@@ -1,5 +1,6 @@
 import axios, { AxiosInstance, AxiosRequestConfig, AxiosResponse } from 'axios';
 import { env } from './env.js';
+import { providerAxiosLimits } from '../utils/provider-fetch.js';
 import {
   assertFecNotRateLimited,
   fecRateLimiter,
@@ -57,6 +58,7 @@ export class FECClient {
         api_key: env.FEC_API_KEY,
       },
       timeout: 30000,
+      ...providerAxiosLimits(env.FEC_API_BASE_URL),
       // OpenFEC takes repeated keys for multi-value filters (designation=P&designation=A).
       paramsSerializer: { indexes: null },
     });
