@@ -113,6 +113,20 @@ describe('admin sign-in and sessions', { skip: !testDatabaseUrl }, () => {
     assert.equal(await db.adminSession.count({ where: { adminUser: { username } } }), 0);
   });
 
+  test('a sign-in under way during a password reset does not get a session with the old password', async () => {
+    const passwordHash = await hashPassword(`${PASSWORD} again`);
+    let signingIn: ReturnType<typeof verify> | undefined;
+    await db.$transaction(async (tx) => {
+      await tx.adminUser.update({ where: { username }, data: { passwordHash } });
+      await tx.adminSession.deleteMany({ where: { adminUser: { username } } });
+      // It reads the old password, because the reset isn't saved yet, and has time to check it.
+      signingIn = verify(PASSWORD, '203.0.113.80');
+      await new Promise((resolve) => setTimeout(resolve, 800));
+    });
+    assert.equal((await signingIn!).status, 401);
+    assert.equal(await db.adminSession.count({ where: { adminUser: { username } } }), 0);
+  });
+
   test('good sign-ins do not use up an address\'s attempts', async () => {
     for (let i = 0; i < 12; i += 1) assert.equal((await verify(PASSWORD, '203.0.113.40')).status, 200);
   });

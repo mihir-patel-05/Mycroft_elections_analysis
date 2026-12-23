@@ -109,28 +109,31 @@ export class AdminController {
         return;
       }
 
-      await clearLoginFailures(prisma, 'admin', username, req.ip);
-
       const sessionToken = randomBytes(32).toString('base64url');
       const expiresAt = new Date(Date.now() + ADMIN_SESSION_TTL_MS);
 
       // Opportunistically remove expired sessions, then store only the token hash.
-      await prisma.$transaction([
-        prisma.adminSession.deleteMany({ where: { expiresAt: { lt: new Date() } } }),
-        prisma.adminSession.create({
-          data: {
-            tokenHash: hashSessionToken(sessionToken),
-            adminUserId: adminUser.id,
-            expiresAt,
-          },
-        }),
-      ]);
-
-      // Update last login
-      await prisma.adminUser.update({
-        where: { id: adminUser.id },
-        data: { lastLoginAt: new Date() }
+      await prisma.adminSession.deleteMany({ where: { expiresAt: { lt: new Date() } } });
+      const signedIn = await prisma.$transaction(async (tx) => {
+        // A password reset or removal may have finished since the password was checked. This also locks the row, so one
+        // that comes next waits, and then ends this session too.
+        const { count } = await tx.adminUser.updateMany({
+          where: { id: adminUser.id, passwordHash: adminUser.passwordHash, isActive: true },
+          data: { lastLoginAt: new Date() },
+        });
+        if (count === 0) return false;
+        await tx.adminSession.create({
+          data: { tokenHash: hashSessionToken(sessionToken), adminUserId: adminUser.id, expiresAt },
+        });
+        return true;
       });
+      if (!signedIn) {
+        logSignIn('admin_sign_in', 'failed', { accountId: adminUser.id, address: req.ip, failures: attempt.failures });
+        res.status(401).json({ error: 'Invalid credentials' });
+        return;
+      }
+
+      await clearLoginFailures(prisma, 'admin', username, req.ip);
 
       logSignIn('admin_sign_in', 'ok', { accountId: adminUser.id, address: req.ip });
 
