@@ -55,6 +55,15 @@ export async function loginResearcher(email: string, password: string): Promise<
   return res.json();
 }
 
+/** Ends this researcher's tokens on the server, then forgets the one here even if the server couldn't be reached. */
+export async function logoutResearcher(): Promise<void> {
+  try {
+    if (getResearcherToken()) await researchFetch('/auth/researcher/logout', { method: 'POST', body: '{}' });
+  } finally {
+    setResearcherToken(null);
+  }
+}
+
 export async function fetchMe(): Promise<ResearcherUser> {
   const data = await researchFetch<{ user: ResearcherUser }>('/auth/researcher/me');
   return data.user;
