@@ -18,6 +18,7 @@ import { ListPanel } from "../yourMap/ListPanel";
 import { peopleFor } from "../yourMap/lists";
 import { NomineePickers } from "../yourMap/NomineePickers";
 import { clearMode, isNomination, isUnit, type Mode, paint, PARTY_OF, unitName } from "../yourMap/picks";
+import { useSavedMaps } from "../yourMap/saved";
 import { SeatTable } from "../yourMap/SeatTable";
 import { StateGrid } from "../yourMap/StateGrid";
 import { useYourMap } from "../yourMap/useYourMap";
@@ -45,7 +46,8 @@ const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_Yo
 
 /** Fill in the 2028 map yourself (F-99, specs/018-your-map). */
 export default function YourMapScreen() {
-  const { map, mode, setMode, change, undo, undoes } = useYourMap();
+  const maps = useSavedMaps();
+  const { map, mode, fromLink, setMode, change, undo, undoes } = useYourMap(maps.saved);
   const read = useField();
   const field = read.data?.data.candidates ?? null;
   const past = usePastYear<PresidentYear>("president", mode === "president" ? 2024 : null);
@@ -88,6 +90,7 @@ export default function YourMapScreen() {
   return (
     <div className="ym">
       <ScreenHead title="Your 2028 map" lede="Call every state your own way: who wins each party's nomination there, who wins it in November, and who wins each Senate seat. A pick is your prediction of the result, never how you plan to vote." />
+      {fromLink ? <p className="small" role="note">This map came from a link. Names were typed by whoever made it.</p> : null}
       <div className="seg ym-modes" role="group" aria-label="What to fill in">
         {TABS.map((tab) => (
           <button key={tab.mode} type="button" className="btn" aria-pressed={mode === tab.mode} onClick={() => open(tab.mode)}>
@@ -148,7 +151,7 @@ export default function YourMapScreen() {
               : <NominationPane map={map} mode={mode} brushes={brushes} onPresident={() => open("president")}
                   onNominee={(person) => change(`making ${person.label} the nominee`, (now) => ({ ...now, nominees: { ...now.nominees, [PARTY_OF[mode]]: person.id } }))} />}
           <Pane title={SOON[mode]}><ComingSoon /></Pane>
-          <KeepPanel text={text} onOpen={(saved) => { change("opening a saved map", () => mapFromText(saved)); setLast(null); }} />
+          <KeepPanel text={text} maps={maps} onOpen={(saved) => { change("opening a saved map", () => mapFromText(saved)); setLast(null); }} />
         </div>
       </div>
     </div>

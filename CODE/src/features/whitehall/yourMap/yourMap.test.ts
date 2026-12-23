@@ -7,6 +7,7 @@ import { SENATE_NOT_UP_2028, SENATE_SEAT_NOTES, SENATE_SEATS_2028 } from "../sea
 import { isOldLink, mapFromText, mapText, readAddress, readMap, readMode, writeAddress, writeMap, writeMode } from "./address";
 import { brushesFor, brushesOfResult, initials, nomineeName } from "./brushes";
 import { countElectoral, countSenate, countStates, electoralVerdict, electoralWinner, isResult, isTie, leaders, picksFrom2024, senateMajority, senateVerdict } from "./count";
+import { cameFromLink, readMine, rememberMine } from "./origin";
 import { clearMode, EMPTY_MAP, paint, UNITS, unitVotes, type YourMap } from "./picks";
 import { addSaved, readSaved, removeSaved, SAVED_LIMIT, savedSummary } from "./saved";
 import { buildYourLayer, unitLabel } from "./yourMapLayer";
@@ -214,6 +215,26 @@ describe("the map layer", () => {
     expect(view.tags?.get("OH")).toBe("R");
     expect(view.describe("OH").lines).toEqual(["Sherrod Brown's seat, held by a Democrat.", "Your pick: Republican wins."]);
     expect(view.describe("TX").lines).toEqual(["No Senate seat up in 2028."]);
+  });
+});
+
+describe("where a map came from", () => {
+  const link = "dadd=Someone+Else&pres=D_CA";
+  it("says a map came from a link unless it was made in this tab or is saved here", () => {
+    expect(cameFromLink(link, null, [])).toBe(true);
+    expect(cameFromLink(link, "pres=D_CA", [])).toBe(true);
+    expect(cameFromLink(link, link, [])).toBe(false);
+    expect(cameFromLink(link, null, [{ savedAt: "2026-12-01T00:00:00.000Z", map: link }])).toBe(false);
+    expect(cameFromLink("", null, [])).toBe(false);
+  });
+  it("remembers this tab's own map, with or without storage", () => {
+    const kept = new Map<string, string>();
+    const store = () => ({ getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) });
+    rememberMine("pres=D_CA", store);
+    expect(readMine(store)).toBe("pres=D_CA");
+    const blocked = () => { throw new Error("blocked"); };
+    rememberMine("sen=R_OH", blocked);
+    expect(readMine(blocked)).toBe("sen=R_OH");
   });
 });
 
