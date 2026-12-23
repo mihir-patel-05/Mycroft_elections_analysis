@@ -1,15 +1,11 @@
 import { Request, Response } from 'express';
 import { prisma } from '../config/database.js';
-import { candidateService } from '../services/candidate.service.js';
-import { electionService } from '../services/election.service.js';
-import { financeService } from '../services/finance.service.js';
-import { isFecFatalError } from '../config/fec-client.js';
+import { env } from '../config/env.js';
+import { triggerManualSync } from '../jobs/scheduler.js';
 import { createHash, randomBytes } from 'crypto';
-import {
-  acquireSyncLease,
-  recoverStaleSyncLogs,
-  releaseSyncLease,
-} from '../services/sync-lock.service.js';
+import { SyncAlreadyRunningError } from '../services/sync-lock.service.js';
+import { failWithReference, safeJobError } from '../utils/error-answers.js';
+import { answerGenerateElections } from './generate-elections.js';
 import { auditChange } from '../services/admin-audit.js';
 import { claimLoginAttempt, clearLoginFailures } from '../services/login-throttle.service.js';
 import { passwordMatches } from '../services/passwords.js';
@@ -20,6 +16,8 @@ console.log('🔐 Admin authentication configured: Database-based authentication
 const ADMIN_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 // An unused session ends sooner, so a copied token or a dashboard left open is no use for the rest of the day.
 const ADMIN_SESSION_IDLE_MS = 60 * 60 * 1000;
+/** A full sync takes hours of the shared FEC allowance, so one can't be started again right after another. */
+const SYNC_AGAIN_AFTER_MS = 60 * 60 * 1000;
 
 function hashSessionToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
@@ -205,8 +203,7 @@ export class AdminController {
         } : null,
       });
     } catch (error: any) {
-      console.error('Error getting admin stats:', error);
-      res.status(500).json({ error: 'Failed to get stats', message: error.message });
+      failWithReference(res, 'Failed to get stats', error);
     }
   }
 
@@ -246,180 +243,40 @@ export class AdminController {
           recordsProcessed: log.recordsProcessed,
           recordsErrors: log.recordsErrors,
           duration: log.duration,
-          errorMessage: log.errorMessage,
+          errorMessage: safeJobError(log.errorMessage),
         })),
       });
     } catch (error: any) {
-      console.error('Error getting sync status:', error);
-      res.status(500).json({ error: 'Failed to get sync status', message: error.message });
+      failWithReference(res, 'Failed to get sync status', error);
     }
   }
 
   /**
    * POST /api/admin/sync
-   * Trigger a full FEC data sync
+   * Start the same full FEC sync the schedule runs. It continues in the background.
    */
-  async triggerSync(req: Request, res: Response): Promise<void> {
-    let leaseToken: string | null = null;
+  async triggerSync(_req: Request, res: Response): Promise<void> {
+    if (!env.FEC_API_KEY) {
+      res.status(503).json({ error: 'The FEC sync is not set up: FEC_API_KEY is missing' });
+      return;
+    }
     try {
-      await recoverStaleSyncLogs();
-
-      // Check if a sync is already running
-      const runningSync = await prisma.syncLog.findFirst({
-        where: { status: { in: ['started', 'running'] } },
+      const recent = await prisma.syncLog.findFirst({
+        where: { syncType: 'full', status: 'completed', completedAt: { gt: new Date(Date.now() - SYNC_AGAIN_AFTER_MS) } },
       });
-
-      if (runningSync) {
-        res.status(409).json({
-          error: 'Sync already in progress',
-          syncId: runningSync.id,
-          startedAt: runningSync.startedAt,
-        });
+      if (recent) {
+        res.status(409).json({ error: 'A full sync finished less than an hour ago. Try again later.' });
         return;
       }
 
-      leaseToken = await acquireSyncLease('fec-full');
-      if (!leaseToken) {
+      await triggerManualSync();
+      res.status(202).json({ message: 'Sync started', status: 'started' });
+    } catch (error) {
+      if (error instanceof SyncAlreadyRunningError) {
         res.status(409).json({ error: 'Sync already in progress' });
         return;
       }
-
-      // Create a new sync log entry
-      const syncLog = await prisma.syncLog.create({
-        data: {
-          syncType: 'full',
-          status: 'started',
-          metadata: { triggeredBy: 'admin', triggeredAt: new Date().toISOString() },
-        },
-      });
-
-      // Start sync in background (don't await)
-      this.runSyncInBackground(syncLog.id, leaseToken);
-      leaseToken = null; // Background task now owns lease cleanup.
-
-      res.status(202).json({
-        message: 'Sync started',
-        syncId: syncLog.id,
-        status: 'started',
-      });
-    } catch (error: any) {
-      if (leaseToken) await releaseSyncLease('fec-full', leaseToken);
-      console.error('Error triggering sync:', error);
-      res.status(500).json({ error: 'Failed to start sync', message: error.message });
-    }
-  }
-
-  /**
-   * Run sync in background
-   */
-  private async runSyncInBackground(syncLogId: string, leaseToken: string): Promise<void> {
-    const startTime = Date.now();
-    let recordsProcessed = 0;
-    let recordsErrors = 0;
-
-    try {
-      // Update status to running
-      await prisma.syncLog.update({
-        where: { id: syncLogId },
-        data: { status: 'running' },
-      });
-
-      // All 50 states
-      const states = [
-        'AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'FL', 'GA',
-        'HI', 'ID', 'IL', 'IN', 'IA', 'KS', 'KY', 'LA', 'ME', 'MD',
-        'MA', 'MI', 'MN', 'MS', 'MO', 'MT', 'NE', 'NV', 'NH', 'NJ',
-        'NM', 'NY', 'NC', 'ND', 'OH', 'OK', 'OR', 'PA', 'RI', 'SC',
-        'SD', 'TN', 'TX', 'UT', 'VT', 'VA', 'WA', 'WV', 'WI', 'WY',
-      ];
-
-      // Sync candidates for each state
-      for (const state of states) {
-        for (const office of ['S', 'H']) {
-          try {
-            const result = await candidateService.syncCandidates({
-              state,
-              office,
-              cycle: 2026,
-              maxPages: 3,
-            });
-            recordsProcessed += result.synced;
-            recordsErrors += result.errors;
-
-            // Update progress
-            await prisma.syncLog.update({
-              where: { id: syncLogId },
-              data: { recordsProcessed, recordsErrors },
-            });
-          } catch (error: any) {
-            if (isFecFatalError(error)) throw error;
-            console.error(`Error syncing ${state} ${office}:`, error.message);
-            recordsErrors++;
-          }
-        }
-      }
-
-      // Committees and detailed totals for every funded candidate, in bulk.
-      const committees = await candidateService.syncHouseSenateCommittees(2026);
-      const finances = await financeService.syncDetailedTotalsBulk(2026, committees.committees);
-      recordsProcessed += committees.synced + finances.synced;
-      recordsErrors += committees.errors + finances.errors;
-      await prisma.syncLog.update({
-        where: { id: syncLogId },
-        data: { recordsProcessed, recordsErrors },
-      });
-
-      // Refresh a bounded batch of itemized finance data.
-      try {
-        const itemized = await financeService.syncItemizedBatch(2026);
-        recordsProcessed += itemized.receiptsSynced + itemized.disbursementsSynced;
-        recordsErrors += itemized.errors;
-      } catch (error: any) {
-        if (isFecFatalError(error)) throw error;
-        console.error('Error syncing itemized finance data:', error.message);
-        recordsErrors++;
-      }
-
-      // Generate elections
-      try {
-        const electionResult = await electionService.generateElections(2026);
-        recordsProcessed += electionResult.electionsCreated + electionResult.candidateLinksCreated;
-      } catch (error: any) {
-        console.error('Error generating elections:', error.message);
-        recordsErrors++;
-      }
-
-      // Mark as completed
-      const duration = Date.now() - startTime;
-      await prisma.syncLog.update({
-        where: { id: syncLogId },
-        data: {
-          status: 'completed',
-          completedAt: new Date(),
-          recordsProcessed,
-          recordsErrors,
-          duration,
-        },
-      });
-
-      console.log(`✅ Admin-triggered sync completed in ${(duration / 1000 / 60).toFixed(2)} minutes`);
-    } catch (error: any) {
-      // Mark as failed
-      await prisma.syncLog.update({
-        where: { id: syncLogId },
-        data: {
-          status: 'failed',
-          completedAt: new Date(),
-          recordsProcessed,
-          recordsErrors,
-          errorMessage: error.message,
-          duration: Date.now() - startTime,
-        },
-      });
-
-      console.error('❌ Admin-triggered sync failed:', error.message);
-    } finally {
-      await releaseSyncLease('fec-full', leaseToken);
+      failWithReference(res, 'Failed to start sync', error);
     }
   }
 
@@ -428,21 +285,7 @@ export class AdminController {
    * Trigger election generation
    */
   async triggerGenerateElections(req: Request, res: Response): Promise<void> {
-    try {
-      const { cycle = 2026 } = req.query;
-      const cycleNum = typeof cycle === 'string' ? parseInt(cycle) : 2026;
-
-      const result = await electionService.generateElections(cycleNum);
-
-      res.json({
-        message: 'Elections generated successfully',
-        cycle: cycleNum,
-        ...result,
-      });
-    } catch (error: any) {
-      console.error('Error generating elections:', error);
-      res.status(500).json({ error: 'Failed to generate elections', message: error.message });
-    }
+    await answerGenerateElections(req, res);
   }
 }
 

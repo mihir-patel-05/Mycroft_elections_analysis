@@ -9,3 +9,9 @@ export function parseCalendarDate(value: string | Date): Date {
   if (Number.isNaN(date.getTime())) throw new Error('Invalid calendar date');
   return date;
 }
+
+/** The federal general election: the Tuesday after the first Monday in November. */
+export function generalElectionDay(year: number): string {
+  const weekday = new Date(Date.UTC(year, 10, 1)).getUTCDay();
+  return `${year}-11-${String(2 + ((8 - weekday) % 7)).padStart(2, '0')}`;
+}

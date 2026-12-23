@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { electionService } from '../services/election.service.js';
 import { parseCalendarDate } from '../utils/calendar-date.js';
+import { answerGenerateElections } from './generate-elections.js';
 
 export class ElectionController {
   /**
@@ -197,23 +198,7 @@ export class ElectionController {
    * Creates Election records for each unique race and links candidates
    */
   async generateElections(req: Request, res: Response): Promise<void> {
-    try {
-      const { cycle } = req.query;
-      const cycleNum = cycle ? parseInt(cycle as string) : 2026;
-
-      console.log(`🗳️  Starting election generation for cycle ${cycleNum}...`);
-
-      const result = await electionService.generateElections(cycleNum);
-
-      res.json({
-        message: `Successfully generated elections for cycle ${cycleNum}`,
-        cycle: cycleNum,
-        ...result,
-      });
-    } catch (error: any) {
-      console.error('Error generating elections:', error);
-      res.status(500).json({ error: 'Failed to generate elections' });
-    }
+    await answerGenerateElections(req, res);
   }
 }
 

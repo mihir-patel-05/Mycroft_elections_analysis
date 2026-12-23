@@ -343,13 +343,13 @@ export default function Dashboard({ onLogout }: DashboardProps) {
 
   // Both rewrite candidate data for every state, so neither runs on a stray click.
   const handleSync = async () => {
-    if (!window.confirm('Sync every state from the FEC now? This job reads at most 300 candidates per state and office. The scheduled sync reads them all.')) return;
+    if (!window.confirm('Sync every state from the FEC now? This is the same full sync the schedule runs. It takes hours and uses the shared FEC allowance.')) return;
     setIsSyncing(true);
     setMessage(null);
 
     try {
-      const result = await adminAPI.triggerSync();
-      setMessage({ type: 'success', text: `Sync started! ID: ${result.syncId}` });
+      await adminAPI.triggerSync();
+      setMessage({ type: 'success', text: 'Sync started' });
       loadData();
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : 'Failed to start sync';
@@ -500,7 +500,7 @@ export default function Dashboard({ onLogout }: DashboardProps) {
             </h2>
             <p className="text-slate-400 text-sm mb-4">
               Sync candidate and financial data from the FEC API for all 50 states.
-              This process may take 15-30 minutes.
+              This takes hours; it continues if you close this page.
             </p>
             {stats?.lastSync && (
               <p className="text-slate-500 text-sm mb-4">

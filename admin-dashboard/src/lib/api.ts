@@ -45,7 +45,6 @@ interface SyncStatus {
 
 interface SyncResult {
   message: string;
-  syncId: string;
   status: string;
 }
 
