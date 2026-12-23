@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { candidateController } from '../controllers/candidate.controller.js';
 import { verifySyncAuth } from '../middleware/sync-auth.js';
+import { oneFecSync } from './sync.routes.js';
 import { candidateOutsideSpendingHandler, outsideSpendingCache } from './outside-spending.routes.js';
 import { cache } from '../utils/v1-http.js';
 
@@ -36,6 +37,6 @@ router.get('/:id/receipts', synced, (req, res) => candidateController.getCandida
 router.get('/:id/disbursements', synced, (req, res) => candidateController.getCandidateDisbursements(req, res));
 
 // Manually sync candidate data from FEC API (for refreshing stale data)
-router.post('/:id/sync', verifySyncAuth, (req, res) => candidateController.syncCandidateData(req, res));
+router.post('/:id/sync', verifySyncAuth, oneFecSync((req, res) => candidateController.syncCandidateData(req, res)));
 
 export default router;

@@ -11,6 +11,7 @@
 
 import { prisma } from '../config/database.js';
 import { financeService } from '../services/finance.service.js';
+import { acquireSyncLease, releaseSyncLease, SyncAlreadyRunningError } from '../services/sync-lock.service.js';
 
 // Configuration - OPTIMIZED FOR SPEED
 const CONFIG = {
@@ -256,7 +257,14 @@ async function main() {
     console.log('✅ Database connected\n');
 
     // Run sync
-    const stats = await syncFinancialsOnly();
+    // The full sync writes the same rows and uses the same FEC allowance.
+    const lease = await acquireSyncLease('fec-full');
+    if (!lease) throw new SyncAlreadyRunningError();
+    try {
+      await syncFinancialsOnly();
+    } finally {
+      await releaseSyncLease('fec-full', lease);
+    }
 
     // Disconnect
     await prisma.$disconnect();
