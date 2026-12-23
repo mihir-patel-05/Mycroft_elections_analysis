@@ -8,6 +8,7 @@ import { removeSkin, useTheme, wearSkin } from "../theme";
 import { addAppHead } from "./appHead";
 import { AppBar, TabStrip } from "./AppBar";
 import { testDataNote } from "./feeds";
+import { hashId } from "./hashId";
 import { StalePrices, StatusBar, StatusBar2028 } from "./StatusBar";
 import { viewOf } from "./tabs";
 import "../whitehall.css";
@@ -42,10 +43,11 @@ function useScreenChange(main: RefObject<HTMLElement>) {
   }, [pathname]);
   // "#polls" scrolls once its panel has rendered, and once more after the data above it has loaded and moved it down.
   useEffect(() => {
-    if (!hash) return;
-    const scroll = () => document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView({ block: "start" });
-    const ids = [0, 900].map((delay) => window.setTimeout(scroll, delay));
-    return () => ids.forEach((id) => window.clearTimeout(id));
+    const id = hashId(hash);
+    if (!id) return;
+    const scroll = () => document.getElementById(id)?.scrollIntoView({ block: "start" });
+    const timers = [0, 900].map((delay) => window.setTimeout(scroll, delay));
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
   }, [hash, pathname]);
 }
 
