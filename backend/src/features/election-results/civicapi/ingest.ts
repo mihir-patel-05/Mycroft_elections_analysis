@@ -21,7 +21,7 @@ import { CIVICAPI_SOURCE_KEY } from '../../../services/ballot/ballot-sync.js';
 import { normalizedName } from '../../../services/ballot/civicapi-ballot.js';
 import { reportAlert } from '../../../services/monitoring/sentry.js';
 import { nameParts } from '../../../utils/person-name.js';
-import { certifiedSelect, isCertified } from '../final-status.js';
+import { certifiedSelect, electedOnVotes, isCertified } from '../final-status.js';
 import { publishSnapshot } from '../publication.js';
 import type { ResultsParseIssue } from '../parser.js';
 import { diskArtifactStore, type ArtifactStore } from '../artifact-store.js';
@@ -433,10 +433,40 @@ async function publishRace(
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 30_000 });
 }
 
+/** The candidacies of the candidate a race's certified votes elect; empty when they do not settle it. */
+async function certifiedWinner(db: PrismaClient, contestId: string): Promise<Set<string>> {
+  const contest = await db.contest.findUniqueOrThrow({
+    where: { id: contestId },
+    select: {
+      stateCode: true,
+      candidacies: { select: { id: true, ballotName: true, person: { select: { displayName: true } } } },
+      raceCalls: { where: { retractedAt: null, kind: 'ADVANCED' }, select: { id: true }, take: 1 },
+      rankedChoiceRounds: { select: { id: true }, take: 1 },
+      currentSnapshot: {
+        select: {
+          certification: true,
+          candidateVotes: { where: { voteType: 'TOTAL', reportingUnit: { parentId: null } }, select: { candidacyId: true, votes: true } },
+          contestMetrics: { where: { reportingUnit: { parentId: null } }, select: { votesCounted: true } },
+        },
+      },
+    },
+  });
+  const snapshot = contest.currentSnapshot;
+  if (snapshot?.certification !== 'CERTIFIED') return new Set();
+  const names = new Map(contest.candidacies.map((candidacy) => [candidacy.id, candidacy.ballotName ?? candidacy.person.displayName]));
+  const votes = snapshot.candidateVotes.map((vote) => ({ name: names.get(vote.candidacyId) ?? vote.candidacyId, votes: Number(vote.votes) }));
+  const elected = electedOnVotes({
+    stateCode: contest.stateCode, hasAdvancedCall: contest.raceCalls.length > 0, hasFinalRound: contest.rankedChoiceRounds.length > 0, votes,
+    totalVotes: Number(snapshot.contestMetrics[0]?.votesCounted ?? votes.reduce((sum, row) => sum + row.votes, 0)),
+  });
+  return new Set([...names].filter(([, name]) => normalizedName(name) === elected).map(([id]) => id));
+}
+
 /**
  * Records civicAPI's calls for one race: new ones are added, ones missing from
  * `RETRACT_AFTER_MISSES` documents in a row are retracted. A detail document's `called_at`
- * replaces a first-seen time. A certified race keeps its calls; a difference is a warning.
+ * replaces a first-seen time. A certified race takes a winner call only for the candidate its certified
+ * votes elect, in place of any other; it keeps its calls through every other difference, which is a warning.
  */
 async function syncCalls(
   db: PrismaClient,
@@ -454,10 +484,20 @@ async function syncCalls(
   const same = (a: { candidacyId: string; kind: string }, b: { candidacyId: string; kind: string }) => a.candidacyId === b.candidacyId && a.kind === b.kind;
   const dropped = active.filter((call) => !wanted.some((item) => same(item, call)));
   const added = wanted.filter((call) => !active.some((item) => same(item, call)));
+  // The certified count confirms the feed's winner, so a call for someone else goes at once.
+  let confirmed = false;
   if (dropped.length > 0 || added.length > 0) {
     // Read here, not from the cycle's context: an editor may certify the race while a pass is running.
     const current = await db.contest.findUnique({ where: { id: contest.id }, select: certifiedSelect });
     if (current && isCertified(current)) {
+      const called = calledCandidates(update);
+      const winnerNames = new Set(update.candidates.filter((candidate) => candidate.winner).map((candidate) => normalizedName(candidate.name)));
+      if (!meta.testData && winnerNames.size === 1 && called.every((call) => call.kind === 'WINNER') && wanted.length === called.length) {
+        const elected = await certifiedWinner(db, contest.id);
+        confirmed = wanted.every((call) => elected.has(call.candidacyId));
+      }
+    }
+    if (current && isCertified(current) && !confirmed) {
       const describe = (calls: Array<{ candidacyId: string; kind: string }>) => calls.map((call) => {
         const sourceId = [...contest.candidacies].find(([, id]) => id === call.candidacyId)?.[0];
         return `${update.candidates.find((candidate) => candidate.sourceCandidateId === sourceId)?.name ?? 'a candidate it no longer lists'} (${call.kind.toLowerCase()})`;
@@ -480,7 +520,7 @@ async function syncCalls(
     }
     const misses = (memory.callMisses.get(call.id) ?? 0) + 1;
     memory.callMisses.set(call.id, misses);
-    if (misses < RETRACT_AFTER_MISSES) {
+    if (misses < RETRACT_AFTER_MISSES && !confirmed) {
       outcome.recheck = true;
       continue;
     }
