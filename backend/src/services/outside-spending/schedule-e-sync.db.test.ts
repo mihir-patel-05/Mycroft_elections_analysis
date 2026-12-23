@@ -209,3 +209,20 @@ test("an amended report in a quiet month replaces its old lines when OpenFEC's c
   assert.equal(cut.window.deleted, 0);
   assert.match(cut.deleteRefused ?? '', /read 5 lines but not 12 others/);
 });
+
+test('an empty answer with a count of 0 deletes nothing when a backfill resumes', { skip: !testDatabaseUrl }, async () => {
+  const old = Array.from({ length: 100 }, (_, index) => line(`r${String(index).padStart(3, '0')}`, '2026-06-01'));
+  let data = old;
+  const { client } = fakeFec(() => data, () => data.length);
+  await syncScheduleE(db, client, options());
+  assert.equal((await stored()).length, 100);
+
+  // The weekly backfill reads 80 of the 100 lines, then OpenFEC answers with nothing.
+  const later = (minutes: number) => new Date(NOW.getTime() + 8 * 24 * 60 * 60 * 1000 + minutes * 60_000);
+  assert.equal((await syncScheduleE(db, client, options({ now: later(0), maxPages: 41 }))).backfill.rows, 80);
+  data = [];
+  const resumed = await syncScheduleE(db, client, options({ now: later(1), maxPages: 41 }));
+  assert.deepEqual([resumed.backfill.deleted, resumed.backfill.complete], [0, false]);
+  assert.match(resumed.deleteRefused ?? '', /backfill read 80 lines but not 20 others/);
+  assert.equal((await stored()).length, 100);
+});

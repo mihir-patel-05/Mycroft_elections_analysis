@@ -134,7 +134,8 @@ async function deleteUnseen(
   if (scope.total !== null && seen + scope.skipped < scope.total * MIN_SHARE_OF_COUNT) {
     return { deleted: 0, refused: `read ${seen + scope.skipped} of the ${scope.total} lines OpenFEC counts; kept ${gone} stored lines it did not return` };
   }
-  const mostDeleted = seen === 0 ? 0 : scope.total ? seen : Math.max(MAX_DELETE_FEW, seen * MAX_DELETE_SHARE);
+  // A count of 0 while lines are stored is no count, so it never allows a delete.
+  const mostDeleted = scope.total === 0 || seen === 0 ? 0 : scope.total !== null ? seen : Math.max(MAX_DELETE_FEW, seen * MAX_DELETE_SHARE);
   if (gone > mostDeleted) {
     return { deleted: 0, refused: `read ${seen} lines but not ${gone} others that are stored; kept them` };
   }
