@@ -2,6 +2,13 @@ import { Request, Response } from 'express';
 import { candidateService } from '../services/candidate.service.js';
 import { financeService } from '../services/finance.service.js';
 import { lobbyService } from '../services/lobby.service.js';
+import { LoadCache } from '../utils/load-cache.js';
+
+/**
+ * The two breakdowns read a candidate's itemized receipts and disbursements, which the FEC sync adds to a few times a
+ * week. Kept 15 minutes per candidate and cycle; at most two are worked out at once, so they can't fill the database pool.
+ */
+const breakdowns = new LoadCache<unknown>({ ttlMs: 15 * 60 * 1000, maxKeys: 2000, maxConcurrent: 2 });
 
 export class CandidateController {
   /**
@@ -142,7 +149,7 @@ export class CandidateController {
 
       const cycleNum = cycle ? parseInt(cycle as string) : 2026;
 
-      const detailedFinances = await financeService.getOrFetchDetailedFinances(id, cycleNum);
+      const detailedFinances = await breakdowns.get(`finances:${cycleNum}:${id}`, () => financeService.getOrFetchDetailedFinances(id, cycleNum));
 
       res.json(detailedFinances);
     } catch (error: any) {
@@ -168,7 +175,7 @@ export class CandidateController {
       const { cycle } = req.query;
       const cycleNum = cycle ? parseInt(cycle as string) : 2026;
 
-      const breakdown = await lobbyService.getLobbyBreakdown(id, cycleNum);
+      const breakdown = await breakdowns.get(`lobbies:${cycleNum}:${id}`, () => lobbyService.getLobbyBreakdown(id, cycleNum));
       res.json(breakdown);
     } catch (error: any) {
       console.error('Error getting lobby breakdown:', error);
@@ -304,6 +311,8 @@ export class CandidateController {
 
       // Sync committees
       const committeeResult = await candidateService.syncCandidateCommittees(candidate.candidateId);
+      // So whoever asked for the refresh sees it.
+      breakdowns.clear();
 
       res.json({
         message: `Synced data for ${candidate.name}`,

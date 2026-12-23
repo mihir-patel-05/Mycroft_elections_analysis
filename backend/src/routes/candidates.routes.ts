@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
 import { candidateController } from '../controllers/candidate.controller.js';
 import { verifySyncAuth } from '../middleware/sync-auth.js';
 import { candidateOutsideSpendingHandler, outsideSpendingCache } from './outside-spending.routes.js';
@@ -7,6 +8,16 @@ import { cache } from '../utils/v1-http.js';
 const router = Router();
 // FEC data is synced daily.
 const synced = cache('standard');
+
+// The two breakdowns below read far more rows than any other page, so they get a tenth of the public allowance. A
+// candidate page asks for each once: 150 candidates per address every 15 minutes.
+const breakdownLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 300,
+  message: { error: 'Too many finance requests, please try again later.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
 
 // Get candidates with filters and pagination
 router.get('/', synced, (req, res) => candidateController.getCandidates(req, res));
@@ -18,10 +29,10 @@ router.get('/fec/:candidateId', synced, (req, res) => candidateController.getCan
 router.get('/:id', synced, (req, res) => candidateController.getCandidateById(req, res));
 
 // Get detailed candidate finances (funding sources, top donors, spending categories)
-router.get('/:id/finances/detailed', synced, (req, res) => candidateController.getCandidateDetailedFinances(req, res));
+router.get('/:id/finances/detailed', synced, breakdownLimiter, (req, res) => candidateController.getCandidateDetailedFinances(req, res));
 
 // Get lobby/industry breakdown of donations for this candidate
-router.get('/:id/lobby-breakdown', synced, (req, res) => candidateController.getCandidateLobbyBreakdown(req, res));
+router.get('/:id/lobby-breakdown', synced, breakdownLimiter, (req, res) => candidateController.getCandidateLobbyBreakdown(req, res));
 
 // Independent expenditures (FEC Schedule E) for and against this candidate
 router.get('/:id/outside-spending', outsideSpendingCache, candidateOutsideSpendingHandler);
