@@ -57,7 +57,8 @@ the container's disk and are lost on the next deploy; the entries themselves are
 ## 4. The first admin user
 
 There's no sign-up page. A script in `api` creates the user and stores only a bcrypt hash of the password. Make a random
-password of 20 or more characters in a password manager first. The script refuses fewer than 16.
+password of 20 or more characters in a password manager first. The script refuses fewer than 16 characters, more than 72 bytes,
+and the example value from `.env.example`.
 
 With the Railway CLI, linked to the Mycroft project:
 
@@ -75,12 +76,11 @@ exit
 Don't put the password in a Railway variable or on the command line: variables stay visible to everyone in the project, and
 commands stay in the shell's history. Use one username per editor, because each entry records who made it.
 
-Running the script again for the same username changes that user's password. It doesn't end their open sessions, which last up
-to 24 hours. To end them, or to remove someone, run this against the database:
+Running the script again for the same username changes that user's password and ends their open sessions. It refuses an account
+that was disabled, unless you add `--reactivate`. To remove someone, which also ends their access at the next request:
 
 ```sql
-DELETE FROM admin_sessions WHERE admin_user_id = (SELECT id FROM admin_users WHERE username = '<username>');
-UPDATE admin_users SET is_active = false WHERE username = '<username>';  -- only to remove them
+UPDATE admin_users SET is_active = false WHERE username = '<username>';
 ```
 
 ## 5. Check it
