@@ -19,11 +19,11 @@
  * env (IDEOLOGY_GOVTRACK_BASE_URL, IDEOLOGY_LEGISLATORS_URL).
  */
 
-import axios from 'axios';
 import { parse as parseCsv } from 'csv-parse/sync';
 import { parse as parseYaml } from 'yaml';
 import { prisma } from '../config/database.js';
 import { env } from '../config/env.js';
+import { providerFetch } from '../utils/provider-fetch.js';
 
 /**
  * Map of FEC candidate ID -> GovTrack person ID, built from the
@@ -42,6 +42,23 @@ interface LegislatorEntry {
 }
 
 /**
+ * Fewer rows than these means a cut-off or changed file, and the run stops before it writes. Congress has 435 House
+ * and 100 Senate seats; GovTrack leaves out members with too little cosponsorship to score.
+ */
+const MIN_LEGISLATORS = 400;
+const MIN_SCORES = { house: 300, senate: 70 };
+/** A run that moves many stored scores (at least 10, and over a fifth of them) by 25 points of 100 is refused: a month of new cosponsors should not. */
+const BIG_MOVE = 25;
+const MAX_MOVED_SHARE = 0.2;
+const MAX_MOVED_FEW = 10;
+
+async function fetchText(url: string): Promise<string> {
+  const response = await providerFetch(url, { signal: AbortSignal.timeout(30_000) });
+  if (!response.ok) throw new Error(`${new URL(url).host} returned ${response.status}`);
+  return response.text();
+}
+
+/**
  * Fetch and parse the congress-legislators crosswalk, returning a lookup from
  * FEC candidate ID to GovTrack person ID.
  */
@@ -49,24 +66,29 @@ export async function fetchFecToGovtrackCrosswalk(): Promise<FecToGovtrackMap> {
   const url = env.IDEOLOGY_LEGISLATORS_URL;
   console.log(`🔗 Fetching FEC↔GovTrack crosswalk: ${url}`);
 
-  const response = await axios.get<string>(url, {
-    timeout: 30000,
-    responseType: 'text',
-  });
+  return parseCrosswalk(await fetchText(url));
+}
 
-  const legislators = parseYaml(response.data) as LegislatorEntry[];
+/** The crosswalk file as a map. Throws when it holds too few members to be the whole list. */
+export function parseCrosswalk(text: string): FecToGovtrackMap {
+  const legislators = parseYaml(text) as LegislatorEntry[];
   if (!Array.isArray(legislators)) {
     throw new Error('Unexpected congress-legislators format: expected a list');
   }
 
   const map: FecToGovtrackMap = new Map();
+  let members = 0;
   for (const leg of legislators) {
-    const govtrackId = leg.id?.govtrack;
-    const fecIds = leg.id?.fec;
-    if (govtrackId == null || !Array.isArray(fecIds)) continue;
+    const govtrackId = leg?.id?.govtrack;
+    const fecIds = leg?.id?.fec;
+    if (!Number.isInteger(govtrackId) || !Array.isArray(fecIds)) continue;
+    members++;
     for (const fecId of fecIds) {
-      if (fecId) map.set(fecId, govtrackId);
+      if (fecId) map.set(fecId, govtrackId!);
     }
+  }
+  if (members < MIN_LEGISLATORS) {
+    throw new Error(`The congress-legislators list has ${members} members with FEC and GovTrack IDs, fewer than ${MIN_LEGISLATORS}; nothing written`);
   }
 
   console.log(
@@ -114,32 +136,38 @@ async function fetchGovtrackChamber(
   const url = `${env.IDEOLOGY_GOVTRACK_BASE_URL}/${congress}/${CHAMBER_FILES[chamber]}`;
   console.log(`📥 Fetching GovTrack ${chamber} ideology analysis: ${url}`);
 
-  const response = await axios.get<string>(url, {
-    timeout: 30000,
-    responseType: 'text',
-  });
+  return parseGovtrackScores(await fetchText(url), congress, chamber);
+}
 
-  const rows = parseCsv(response.data, {
+/** One chamber's file as scores. A score outside 0 to 1 is left out; too few rows stop the run. */
+export function parseGovtrackScores(text: string, congress: number, chamber: 'house' | 'senate'): GovtrackScore[] {
+  const rows = parseCsv(text, {
     columns: (header: string[]) => header.map((h) => h.trim().toLowerCase()),
     skip_empty_lines: true,
     trim: true,
   }) as Record<string, string>[];
 
   const scores: GovtrackScore[] = [];
+  let outOfRange = 0;
   for (const row of rows) {
     const govtrackId = toFiniteNumber(row.id);
     if (govtrackId == null) continue;
+    const ideology = toFiniteNumber(row.ideology);
+    const inRange = ideology === undefined || (ideology >= 0 && ideology <= 1);
+    if (!inRange) outOfRange++;
     scores.push({
       govtrackId,
-      ideology: toFiniteNumber(row.ideology),
+      ideology: inRange ? ideology : undefined,
       leadership: toFiniteNumber(row.leadership),
     });
   }
 
-  if (scores.length === 0) {
+  if (outOfRange > 0) console.warn(`⚠️  GovTrack ${chamber}: left out ${outOfRange} ideology score(s) outside 0 to 1`);
+  const usable = scores.filter((score) => score.ideology !== undefined).length;
+  if (usable < MIN_SCORES[chamber]) {
     throw new Error(
-      `GovTrack ${chamber} analysis for Congress ${congress} parsed 0 rows — ` +
-        `the file format may have changed (expected CSV with id/ideology/leadership columns).`
+      `GovTrack ${chamber} analysis for Congress ${congress} has ${usable} usable rows, fewer than ${MIN_SCORES[chamber]}; nothing written. ` +
+        `The file format may have changed (expected CSV with id/ideology/leadership columns).`
     );
   }
 
@@ -188,6 +216,18 @@ function toStoredIdeology(ideology: number): number {
   return Math.round(ideology * 100 * 100) / 100;
 }
 
+/** Throws when a run would move many stored scores a long way at once: the sign of a wrong file or mapping. */
+export function checkScoreMoves(stored: ReadonlyMap<string, number>, next: ReadonlyMap<string, number>): void {
+  const both = [...next].filter(([candidateId]) => stored.has(candidateId));
+  const moved = both.filter(([candidateId, score]) => Math.abs(score - stored.get(candidateId)!) >= BIG_MOVE).length;
+  if (moved >= MAX_MOVED_FEW && moved > both.length * MAX_MOVED_SHARE) {
+    throw new Error(
+      `${moved} of ${both.length} stored ideology scores would move by ${BIG_MOVE} points or more; nothing written. ` +
+        'Check the GovTrack and congress-legislators files, or delete this Congress\'s rows to accept the new ones.',
+    );
+  }
+}
+
 /**
  * Sync GovTrack ideology + leadership scores into the IdeologyScore table.
  *
@@ -220,6 +260,7 @@ export async function syncIdeologyScores(
     durationMs: 0,
   };
 
+  const planned = new Map<string, { ideologyScore: number; leadershipScore: number | null }>();
   for (const candidate of candidates) {
     const govtrackId = crosswalk.get(candidate.candidateId);
     if (govtrackId == null) {
@@ -234,19 +275,29 @@ export async function syncIdeologyScores(
       continue;
     }
 
-    const ideologyScore = toStoredIdeology(score.ideology);
-    const leadershipScore = score.leadership ?? null;
+    planned.set(candidate.candidateId, { ideologyScore: toStoredIdeology(score.ideology), leadershipScore: score.leadership ?? null });
+  }
 
+  const stored = await prisma.ideologyScore.findMany({
+    where: { congressSession: congress, ideologyScore: { not: null } },
+    select: { candidateId: true, ideologyScore: true },
+  });
+  checkScoreMoves(
+    new Map(stored.map((row) => [row.candidateId, row.ideologyScore!])),
+    new Map([...planned].map(([candidateId, row]) => [candidateId, row.ideologyScore])),
+  );
+
+  for (const [candidateId, { ideologyScore, leadershipScore }] of planned) {
     await prisma.ideologyScore.upsert({
       where: {
         candidateId_congressSession: {
-          candidateId: candidate.candidateId,
+          candidateId,
           congressSession: congress,
         },
       },
       update: { ideologyScore, leadershipScore, calculatedAt: new Date() },
       create: {
-        candidateId: candidate.candidateId,
+        candidateId,
         congressSession: congress,
         ideologyScore,
         leadershipScore,
