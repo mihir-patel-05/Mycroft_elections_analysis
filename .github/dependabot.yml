@@ -1,0 +1,41 @@
+# Weekly pull requests that move the pinned versions: action commits, image digests and npm packages.
+# GitHub reads this file from the default branch only, so it must also be on `main`.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: Mycroft_post_election_branch
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
+
+  - package-ecosystem: docker
+    directories: [/backend, /CODE, /admin-dashboard, /ops/db-backup]
+    target-branch: Mycroft_post_election_branch
+    schedule:
+      interval: weekly
+    ignore:
+      # Moving to another Node or Postgres version is a decision, made with CI and Railway together.
+      - dependency-name: node
+        update-types: ['version-update:semver-major']
+      - dependency-name: postgres
+        update-types: ['version-update:semver-major']
+    groups:
+      images:
+        patterns: ['*']
+
+  - package-ecosystem: npm
+    directories: [/backend, /CODE, /admin-dashboard, /e2e]
+    target-branch: Mycroft_post_election_branch
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    ignore:
+      # Major versions are upgraded by hand.
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
+    groups:
+      npm:
+        patterns: ['*']
