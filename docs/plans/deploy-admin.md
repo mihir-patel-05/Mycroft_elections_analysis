@@ -95,7 +95,7 @@ UPDATE admin_users SET is_active = false WHERE username = '<username>';
 | If | Then |
 |---|---|
 | "Cannot connect to server" at sign-in | `ADMIN_URL` on `api` doesn't match the address in the browser (look for `[CORS] Rejected origin` in `api`'s log), or `VITE_API_URL` was missing when `admin` was built (the browser console shows requests to `localhost`) |
-| "Too many login attempts" | 10 sign-ins from one address in 15 minutes, good or bad. Wait |
+| "Too many login attempts" | Either 10 failed sign-ins from this address in 15 minutes, or 5 or more in a row on this username from anywhere. The second wait is at most 5 minutes and never applies at the address of your last good sign-in. If someone keeps guessing at your username while you are somewhere new, make yourself a second username with the script in section 4 |
 | The health check fails | Look at `admin`'s deploy log. nginx prints the line of the config it refused |
 
 ## 6. Rolling back
@@ -112,9 +112,14 @@ UPDATE admin_users SET is_active = false WHERE username = '<username>';
 
 **In place**
 
-- Sign-in: bcrypt password hashes, and a random 256-bit session token stored only as a SHA-256 hash. Sessions end after 24 hours
-  or at sign-out.
-- 10 sign-in attempts per address per 15 minutes, and 500 admin requests per address per 15 minutes.
+- Sign-in: bcrypt password hashes, and a random 256-bit session token stored only as a SHA-256 hash. Sessions end after 24 hours,
+  after 1 hour without use, at sign-out, or when the password is reset.
+- 10 failed sign-ins per address per 15 minutes, a growing wait per username (up to 5 minutes, counted in the database), and 500
+  admin requests per address per 15 minutes.
+- Each sign-in attempt logs one line with the account's id and the address, never what was typed. Ten failures in a row on a
+  real account raise an alert.
+- Every change made here adds a row to `admin_audit`: who, when, from which address, what was sent, and what it replaced. To
+  read the latest: `SELECT at, username, address, method, path, status, before, sent FROM admin_audit ORDER BY id DESC LIMIT 50;`
 - Every admin endpoint checks the session. The API answers only the listed addresses, and the token travels in a header rather
   than a cookie, so another site can't use an editor's session.
 - The page runs scripts only from its own files, can send data only to the API, can't be framed, is HTTPS-only, and asks search
@@ -122,12 +127,11 @@ UPDATE admin_users SET is_active = false WHERE username = '<username>';
 
 **Weak, in order of importance**
 
-1. **No second factor and no lockout per account.** The limit is per address, so guesses from many addresses aren't slowed. A long
-   random password is the protection today. Better: put the site behind Cloudflare Access, or add TOTP.
+1. **No second factor.** Whoever has the password is in. A long random password is the protection today. Better: put both the
+   site and the API's `/api/admin` behind Cloudflare Access, or add TOTP.
 2. **The session token is in `sessionStorage`** (L1 in the security review). A script injected into the page could read it. The
    script policy now blocks injected scripts; an `HttpOnly` cookie would remove the risk, and needs `admin` and `api` on one domain.
-3. **Attempt counters are in memory.** They start again when `api` restarts, and each replica counts separately.
-4. **Sign-in logs the typed username** (L3), so a password typed in the wrong box ends up in the logs.
-5. **All admins have the same rights,** and creating or removing one needs database or shell access.
-6. **Sync FEC Data** can miss candidates (M1) and **Generate Elections** can remove links (L6). Both now ask first. Prefer the
-   scheduled sync.
+3. **The per-address counters are in memory.** They start again when `api` restarts, and each replica counts separately. The wait
+   per username is in the database.
+4. **All admins have the same rights,** and creating or removing one needs database or shell access.
+5. **Generate Elections** can remove links (L6). It asks first. Prefer the scheduled sync.
