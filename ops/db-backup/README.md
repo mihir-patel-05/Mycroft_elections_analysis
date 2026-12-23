@@ -9,7 +9,8 @@ Each run (`backup.sh`):
 2. Runs `pg_dump` on that same snapshot, so the counts describe exactly what the dump holds even while the
    results ingestor and the Kalshi snapshots keep writing.
 3. Restores the dump into a throwaway Postgres inside the container and counts every table again.
-4. Uploads `main.dump`, `source-counts.tsv` and `manifest.json` (size, SHA-256, row totals) to
+4. Encrypts the dump when `BACKUP_AGE_RECIPIENT` is set (see below).
+5. Uploads `main.dump` (`main.dump.age` when encrypted), `source-counts.tsv` and `manifest.json` (size, SHA-256, row totals) to
    `db-backups/main/<UTC time>/` in the bucket, only if every count matched. Any failure exits non-zero and
    uploads nothing.
 
@@ -24,6 +25,19 @@ For the main database, the log ends with the row counts of the election-night ta
 | Cron | `30 8 * * *` (08:30 UTC: 3:30 AM ET in winter, 4:30 AM in summer), restart policy `NEVER`, rebuilds only on changes under `/ops/db-backup/**` |
 | `DATABASE_URL` | `${{Testing_database.DATABASE_URL}}` (a reference, never pasted) |
 | `BUCKET`, `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY`, `ENDPOINT`, `REGION` | references to the bucket's variables |
+
+### Encrypting the dumps
+
+A dump holds password hashes, session hashes, and account emails and names. Without a key it is stored as it is, protected
+only by the bucket's own access. To encrypt it before it leaves the container, with [age](https://age-encryption.org):
+
+1. On your own computer, run `age-keygen -o mycroft-backup.key`. It prints the public key (`age1...`).
+2. Keep `mycroft-backup.key` in the password manager, and a second copy offline. **Never put it on Railway or in this
+   repository. Without it, no encrypted backup can be read.**
+3. Set `BACKUP_AGE_RECIPIENT` to the public key on each backup service, run the job once, and restore that backup
+   (below) before relying on it.
+
+Backups made before that stay unencrypted. Delete them once the encrypted ones cover the period you need.
 
 ### The polls database
 
@@ -42,6 +56,8 @@ The image is `postgres:18`, because `pg_dump` must be at least the server's majo
 ## Restoring
 
 ```bash
+age --decrypt --identity mycroft-backup.key --output main.dump main.dump.age   # encrypted backups only
+sha256sum main.dump                                                            # must equal dump_sha256 in manifest.json
 pg_restore --no-owner --no-privileges --dbname "$TARGET_DATABASE_URL" main.dump
 ```
 
@@ -49,5 +65,6 @@ Then compare the target's row counts with `source-counts.tsv`.
 
 ## Testing locally
 
-`BACKUP_SKIP_UPLOAD=true` skips the upload, and `BACKUP_KEEP_DIR=<dir>` keeps the dump, counts and manifest.
+`BACKUP_SKIP_UPLOAD=true` skips the upload, and `BACKUP_KEEP_DIR=<dir>` keeps the dump (encrypted if a key is set),
+counts and manifest.
 `BACKUP_S3_ADDRESSING=path` is for S3 emulators that don't support virtual-hosted URLs.

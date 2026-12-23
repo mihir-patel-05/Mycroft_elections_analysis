@@ -2,7 +2,7 @@
 # source server's (Railway's postgres-ssl:18), or pg_dump refuses to run.
 FROM postgres:18-bookworm
 RUN apt-get update \
- && apt-get install -y --no-install-recommends awscli ca-certificates \
+ && apt-get install -y --no-install-recommends age awscli ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 COPY backup.sh /usr/local/bin/db-backup
 # Not a server: run the backup once and exit (Railway runs it as a cron service).

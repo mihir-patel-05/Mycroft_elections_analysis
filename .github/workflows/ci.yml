@@ -520,6 +520,24 @@ jobs:
             -e BACKUP_SKIP_UPLOAD=true \
             db-backup:ci
 
+      - name: An encrypted backup decrypts to the same dump
+        run: |
+          mkdir --mode=777 "$RUNNER_TEMP/kept"
+          # A key for this run only.
+          docker run --rm db-backup:ci age-keygen > "$RUNNER_TEMP/backup.key" 2> /dev/null
+          recipient="$(sed -n 's/^# public key: //p' "$RUNNER_TEMP/backup.key")"
+          docker run --rm --network host \
+            -v "$RUNNER_TEMP/kept:/kept" \
+            -e DATABASE_URL="$DATABASE_URL" \
+            -e BACKUP_SKIP_UPLOAD=true \
+            -e BACKUP_KEEP_DIR=/kept \
+            -e BACKUP_AGE_RECIPIENT="$recipient" \
+            db-backup:ci > /dev/null
+          test ! -e "$RUNNER_TEMP/kept/main.dump"
+          decrypted="$(docker run --rm -i -v "$RUNNER_TEMP/backup.key:/backup.key:ro" db-backup:ci \
+            age --decrypt --identity /backup.key < "$RUNNER_TEMP/kept/main.dump.age" | sha256sum | cut -d' ' -f1)"
+          test "$decrypted" = "$(jq -r .dump_sha256 "$RUNNER_TEMP/kept/manifest.json")"
+
   # ---------------------------------------------------------------------------------------------
   audit:
     name: Dependencies (${{ matrix.package }})

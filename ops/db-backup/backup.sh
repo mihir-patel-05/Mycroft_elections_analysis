@@ -5,13 +5,15 @@
 #  2. Counts every table's rows inside that transaction, then runs pg_dump on the same snapshot,
 #     so the counts describe exactly what the dump holds, even while the results ingestor writes.
 #  3. Restores the dump into a throwaway Postgres inside this container and counts again.
-#  4. Uploads the dump, the counts and a manifest to the bucket only if every table matches.
+#  4. Uploads the dump (encrypted first, when a key is set), the counts and a manifest to the bucket only if
+#     every table matches.
 #
 # Exits non-zero on any failure; nothing is uploaded unless the restore check passed.
 #
 # Required:  DATABASE_URL (the main database, or the polls database with its own BACKUP_PREFIX)
 # Upload:    BUCKET, ACCESS_KEY_ID, SECRET_ACCESS_KEY, ENDPOINT, REGION (Railway bucket variables)
 # Optional:  BACKUP_PREFIX (default "db-backups/main"), BACKUP_SKIP_UPLOAD=true (local test runs)
+#            BACKUP_AGE_RECIPIENT: an age public key. The dump is encrypted to it before it leaves the container.
 set -Eeuo pipefail
 
 log() { printf '[db-backup] %s\n' "$*"; }
@@ -25,6 +27,13 @@ if [[ "$SKIP_UPLOAD" != "true" ]]; then
   for name in BUCKET ACCESS_KEY_ID SECRET_ACCESS_KEY ENDPOINT; do
     [[ -n "${!name:-}" ]] || fail "$name is not set (set BACKUP_SKIP_UPLOAD=true for a local test run)"
   done
+  # Plain http would send the dump in the clear. An S3 emulator on this machine is the one exception.
+  [[ "$ENDPOINT" =~ ^(https://|http://(localhost|127\.0\.0\.1)(:|/|$)) ]] || fail "ENDPOINT must start with https://"
+fi
+RECIPIENT="${BACKUP_AGE_RECIPIENT:-}"
+if [[ -n "$RECIPIENT" ]]; then
+  # Find a mistyped key now, not after the dump.
+  age --encrypt --recipient "$RECIPIENT" < /dev/null > /dev/null || fail "BACKUP_AGE_RECIPIENT is not an age public key"
 fi
 
 # Command lines can be read by every process on the machine, so psql and pg_dump get the URL without its password
@@ -125,7 +134,19 @@ fi
 log "per-table counts:"
 sed 's/^/[db-backup]   /' "$SRC_COUNTS"
 
-# --- 4: upload ---------------------------------------------------------------------------------
+# --- 4: encrypt and upload ---------------------------------------------------------------------------------
+# What is kept: the dump itself, or its encrypted copy. The manifest's size and SHA-256 are always the dump's own.
+KEPT="$DUMP"
+if [[ -n "$RECIPIENT" ]]; then
+  KEPT="$DUMP.age"
+  age --encrypt --recipient "$RECIPIENT" --output "$KEPT" "$DUMP"
+  log "dump encrypted"
+else
+  log "WARNING: BACKUP_AGE_RECIPIENT is not set, so the dump is kept unencrypted"
+fi
+KEPT_NAME="$(basename "$KEPT")"
+KEPT_BYTES="$(stat -c %s "$KEPT")"
+
 cat > "$WORK/manifest.json" <<JSON
 {
   "created_at": "$STAMP",
@@ -133,6 +154,7 @@ cat > "$WORK/manifest.json" <<JSON
   "source": "$(printf '%s' "$SOURCE_DESC" | sed 's/"/\\"/g')",
   "pg_dump": "$(pg_dump --version)",
   "format": "custom (pg_restore --no-owner --no-privileges -d <db> main.dump)",
+  "file": "$KEPT_NAME",
   "dump_bytes": $DUMP_BYTES,
   "dump_sha256": "$DUMP_SHA",
   "tables": $(wc -l < "$SRC_COUNTS"),
@@ -143,17 +165,17 @@ JSON
 
 if [[ "$SKIP_UPLOAD" == "true" ]]; then
   log "BACKUP_SKIP_UPLOAD=true: not uploading"
-  if [[ -n "${BACKUP_KEEP_DIR:-}" ]]; then cp "$DUMP" "$SRC_COUNTS" "$WORK/manifest.json" "$BACKUP_KEEP_DIR"/; log "kept copies in $BACKUP_KEEP_DIR"; fi
+  if [[ -n "${BACKUP_KEEP_DIR:-}" ]]; then cp "$KEPT" "$SRC_COUNTS" "$WORK/manifest.json" "$BACKUP_KEEP_DIR"/; log "kept copies in $BACKUP_KEEP_DIR"; fi
   log "done"; exit 0
 fi
 
 export AWS_ACCESS_KEY_ID="$ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$SECRET_ACCESS_KEY" AWS_DEFAULT_REGION="${REGION:-auto}"
 aws configure set default.s3.addressing_style "${BACKUP_S3_ADDRESSING:-virtual}"
 DEST="s3://$BUCKET/$PREFIX/$STAMP"
-for file in "$DUMP" "$SRC_COUNTS" "$WORK/manifest.json"; do
+for file in "$KEPT" "$SRC_COUNTS" "$WORK/manifest.json"; do
   aws --endpoint-url "$ENDPOINT" s3 cp --only-show-errors "$file" "$DEST/$(basename "$file")"
 done
-REMOTE_BYTES="$(aws --endpoint-url "$ENDPOINT" s3api head-object --bucket "$BUCKET" --key "$PREFIX/$STAMP/main.dump" --query ContentLength --output text)"
-[[ "$REMOTE_BYTES" == "$DUMP_BYTES" ]] || fail "uploaded size $REMOTE_BYTES does not match $DUMP_BYTES"
-log "uploaded to $PREFIX/$STAMP/ (main.dump, source-counts.tsv, manifest.json); size checked"
+REMOTE_BYTES="$(aws --endpoint-url "$ENDPOINT" s3api head-object --bucket "$BUCKET" --key "$PREFIX/$STAMP/$KEPT_NAME" --query ContentLength --output text)"
+[[ "$REMOTE_BYTES" == "$KEPT_BYTES" ]] || fail "uploaded size $REMOTE_BYTES does not match $KEPT_BYTES"
+log "uploaded to $PREFIX/$STAMP/ ($KEPT_NAME, source-counts.tsv, manifest.json); size checked"
 log "done"
