@@ -7,6 +7,7 @@ import { triggerManualSync } from '../jobs/scheduler.js';
 import { startScheduleESync } from '../services/outside-spending/run-schedule-e-sync.js';
 import { verifySyncAuth } from '../middleware/sync-auth.js';
 import { SyncAlreadyRunningError } from '../services/sync-lock.service.js';
+import { failWithReference, safeJobError } from '../utils/error-answers.js';
 
 const router = Router();
 
@@ -34,15 +35,11 @@ const runFullSync = async (_req: Request, res: Response) => {
       note: 'A full sync runs for hours. Track it with GET /api/sync/status.',
     });
   } catch (error: any) {
-    console.error('Error in full sync:', error);
     if (error instanceof SyncAlreadyRunningError) {
       res.status(409).json({ error: error.message });
       return;
     }
-    res.status(500).json({ 
-      error: 'Failed to start sync', 
-      message: error.message 
-    });
+    failWithReference(res, 'Failed to start sync', error);
   }
 };
 
@@ -69,7 +66,8 @@ router.post('/outside-spending', async (_req, res) => {
       res.status(409).json({ error: 'An outside spending sync is already running' });
       return;
     }
-    res.status(503).json({ error: error instanceof Error ? error.message : 'Outside spending sync is unavailable' });
+    console.error('❌ Outside spending sync did not start:', error instanceof Error ? error.message : error);
+    res.status(503).json({ error: 'Outside spending sync is unavailable' });
   }
 });
 
@@ -90,8 +88,7 @@ router.post('/committees/:candidateId', async (req, res) => {
       ...result,
     });
   } catch (error: any) {
-    console.error('Error syncing committees:', error);
-    res.status(500).json({ error: 'Failed to sync committees', message: error.message });
+    failWithReference(res, 'Failed to sync committees', error);
   }
 });
 
@@ -113,8 +110,7 @@ router.post('/finances/:committeeId', async (req, res) => {
       ...result,
     });
   } catch (error: any) {
-    console.error('Error syncing financial summary:', error);
-    res.status(500).json({ error: 'Failed to sync financial summary', message: error.message });
+    failWithReference(res, 'Failed to sync financial summary', error);
   }
 });
 
@@ -141,8 +137,7 @@ router.post('/receipts/:committeeId', async (req, res) => {
       ...result,
     });
   } catch (error: any) {
-    console.error('Error syncing receipts:', error);
-    res.status(500).json({ error: 'Failed to sync receipts', message: error.message });
+    failWithReference(res, 'Failed to sync receipts', error);
   }
 });
 
@@ -169,8 +164,7 @@ router.post('/disbursements/:committeeId', async (req, res) => {
       ...result,
     });
   } catch (error: any) {
-    console.error('Error syncing disbursements:', error);
-    res.status(500).json({ error: 'Failed to sync disbursements', message: error.message });
+    failWithReference(res, 'Failed to sync disbursements', error);
   }
 });
 
@@ -179,12 +173,12 @@ router.post('/disbursements/:committeeId', async (req, res) => {
  * Get the status of recent sync jobs
  * 
  * Query params:
- *   - limit: Number of sync logs to return (default: 10)
+ *   - limit: Number of sync logs to return (default: 10, at most 100)
  *   - syncType: Filter by sync type (candidates, finance, full, committees)
  */
 router.get('/status', async (req, res) => {
   try {
-    const limit = parseInt(req.query.limit as string) || 10;
+    const limit = Math.min(Math.max(parseInt(req.query.limit as string) || 10, 1), 100);
     const syncType = req.query.syncType as string;
 
     const syncLogs = await prisma.syncLog.findMany({
@@ -234,14 +228,10 @@ router.get('/status', async (req, res) => {
         failedSyncs,
         lastSuccessfulSync,
       },
-      recentSyncs: syncLogs,
+      recentSyncs: syncLogs.map((log) => ({ ...log, errorMessage: safeJobError(log.errorMessage) })),
     });
   } catch (error: any) {
-    console.error('Error fetching sync status:', error);
-    res.status(500).json({ 
-      error: 'Failed to fetch sync status', 
-      message: error.message 
-    });
+    failWithReference(res, 'Failed to fetch sync status', error);
   }
 });
 
@@ -262,13 +252,9 @@ router.get('/logs/:id', async (req, res) => {
       return;
     }
 
-    res.json(syncLog);
+    res.json({ ...syncLog, errorMessage: safeJobError(syncLog.errorMessage) });
   } catch (error: any) {
-    console.error('Error fetching sync log:', error);
-    res.status(500).json({ 
-      error: 'Failed to fetch sync log', 
-      message: error.message 
-    });
+    failWithReference(res, 'Failed to fetch sync log', error);
   }
 });
 
