@@ -40,7 +40,7 @@ check() {
 }
 
 status() { curl -s -o /dev/null -w '%{http_code}' "$base$1"; }
-header() { curl -s -D - -o /dev/null "$base$1" | tr -d '\r' | awk -F': ' -v name="$2" 'tolower($1) == tolower(name) {print $2}' | tail -n 1; }
+header() { curl -s -D - -o /dev/null "$base$1" | tr -d '\r' | awk -F': ' -v name="$2" 'tolower($1) == tolower(name) {print substr($0, length($1) + 3)}' | tail -n 1; }
 is() { [[ "$1" == "$2" ]]; }
 has() { [[ "$1" == *"$2"* ]]; }
 
@@ -63,6 +63,7 @@ fi
 for path in / /a/deep/link; do
   check "$path sets X-Content-Type-Options" is "$(header "$path" x-content-type-options)" nosniff
   check "$path sets X-Frame-Options" is "$(header "$path" x-frame-options)" DENY
+  check "$path tells browsers to use https" has "$(header "$path" strict-transport-security)" "max-age="
   check "$path forbids framing in its Content-Security-Policy" has "$(header "$path" content-security-policy)" "frame-ancestors 'none'"
 done
 check "nginx does not advertise its version" test "$(header / server)" = nginx

@@ -76,6 +76,8 @@ app.use((_req: Request, res: Response, next: NextFunction) => {
     'X-Frame-Options': 'DENY',
     'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
     'Referrer-Policy': 'no-referrer',
+    // Browsers ignore this over plain http, so local development is not affected.
+    'Strict-Transport-Security': 'max-age=31536000',
   });
   next();
 });
