@@ -6,8 +6,9 @@ import { acquirePollsLease, releasePollsLease } from './run-poll-sync.js';
 import { REMOVED_FROM_SOURCE, syncPolls } from './poll-sync.js';
 import { CANDIDATES, fakeVoteHubFetch, votehubPoll } from './test-fixtures.js';
 import { RACE_POLL_TYPES, VoteHubClient } from './votehub-client.js';
+import { testDatabase } from '../../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_POLLS_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_POLLS_DATABASE_URL');
 // A source no real sync uses, so the test never touches real rows.
 const SOURCE = 'votehub-test';
 const NOW = new Date('2026-10-28T12:00:00Z');

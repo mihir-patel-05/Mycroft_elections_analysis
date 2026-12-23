@@ -16,8 +16,9 @@ import { CivicApiIngestor, type IngestorOptions } from './ingestor.js';
 import { chooseTierA } from './tiers.js';
 import { CertificationInputError, certificationOverview, parseCounts, parseDeadlines, setDeadlines, stateTotals } from '../certification.js';
 import { entryHistory, previewEntry, recordEntry, recordFinalRound, undoEntry, type EntryContext } from '../certification-entry.js';
+import { testDatabase } from '../../../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
 
 async function reset(db: PrismaClient) {
