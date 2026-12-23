@@ -35,12 +35,15 @@ const deadlinesBody = z.object({
   deadlines: z.array(z.object({ state: z.string().max(2), deadline: z.string().max(10), sourceUrl: link, notes }).strict()).min(1).max(60).optional(),
   text: z.string().max(50_000).optional(),
 }).strict();
+const roundRow = z.object({ candidacyId: z.string().min(1).max(100), votes, isWinner: z.boolean() }).strict();
 const roundBody = z.object({
+  // The final round the form loaded (empty when there was none): saving is refused when another editor changed it since.
+  expected: z.array(roundRow.extend({ round: z.number().int() }).strict()).max(20),
   round: z.number().int(),
   sourceUrl: link,
   certifiedAt: z.string().max(40).nullable().optional(),
   tieNote: notes,
-  results: z.array(z.object({ candidacyId: z.string().min(1).max(100), votes, isWinner: z.boolean() }).strict()).max(20),
+  results: z.array(roundRow).max(20),
 }).strict();
 
 const contextFor = (res: import('express').Response): EntryContext => {
@@ -93,5 +96,7 @@ adminCertificationRouter.put('/deadlines', handle(async (req) => {
   if (deadlines.length === 0) throw new CertificationInputError('Paste at least one line: the state, the date and the link');
   return { saved: await setDeadlines(prisma, deadlines) };
 }, true));
-adminCertificationRouter.put('/races/:contestId/final-round', handle(async (req, res) =>
-  recordFinalRound(prisma, { contestId: String(req.params.contestId), ...roundBody.parse(req.body) }, contextFor(res)), true));
+adminCertificationRouter.put('/races/:contestId/final-round', handle(async (req, res) => {
+  const { expected, ...input } = roundBody.parse(req.body);
+  return recordFinalRound(prisma, { contestId: String(req.params.contestId), ...input }, contextFor(res), expected);
+}, true));

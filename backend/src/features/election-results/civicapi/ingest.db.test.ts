@@ -674,12 +674,27 @@ test('final rounds, runoffs, deadlines and the overview; wrong input writes noth
   assert.equal(rcv?.data?.finalStatus?.rankedChoiceFinalRound?.round, 3);
   assert.equal(rcv?.data?.finalStatus?.rankedChoiceFinalRound?.results[0].votes, 160_000);
   await assert.rejects(recordFinalRound(db, { ...round(1, 1), results: round(1, 1).results.map((result) => ({ ...result, isWinner: true })) }, await entryContext('2026-12-01T15:15:00Z')), /exactly one winner/);
+  // A form that loaded before another editor's save is refused, and what is stored stays; one that is up to date is saved.
+  const loaded = () => stateTotals(db, 'AK').then((races) => races.find((race) => race.race === 'AK-SEN')!.rankedChoice);
+  const shown = await loaded();
+  await assert.rejects(recordFinalRound(db, round(170_000, 150_000), await entryContext('2026-12-01T15:15:00Z'), []), /changed since this page loaded/);
+  await assert.rejects(recordFinalRound(db, round(170_000, 150_000), await entryContext('2026-12-01T15:15:00Z'), shown.map((row) => ({ ...row, votes: row.votes + 1 }))), /changed since this page loaded/);
+  assert.deepEqual(await loaded(), shown);
+  const current = await recordFinalRound(db, round(170_000, 150_000), await entryContext('2026-12-01T15:15:00Z'), shown);
+  await undoEntry(db, { state: 'AK', entryId: current.entryId }, await entryContext('2026-12-01T15:16:00Z'));
+  assert.deepEqual(await loaded(), shown);
+  // Two saves at the same moment: one is kept whole, and undoing it gives back what it replaced.
+  const both = await Promise.allSettled([171_000, 172_000].map(async (votes) => recordFinalRound(db, round(votes, 150_000), await entryContext('2026-12-01T15:17:00Z'), shown)));
+  const saved = both.filter((result) => result.status === 'fulfilled');
+  assert.equal(saved.length, 1, JSON.stringify(both.map((result) => (result.status === 'rejected' ? String(result.reason) : result.status))));
+  await undoEntry(db, { state: 'AK', entryId: saved[0].value.entryId }, await entryContext('2026-12-01T15:18:00Z'));
+  assert.deepEqual(await loaded(), shown);
   // The marked winner needs the most votes; an exact tie needs a note on how the state decided it.
   const entries = await db.ingestionRun.count({ where: { sourceId: source.id } });
   await assert.rejects(recordFinalRound(db, round(150_000, 160_000), await entryContext('2026-12-01T15:15:00Z')), /fewer votes than another/);
   await assert.rejects(recordFinalRound(db, round(150_000, 150_000), await entryContext('2026-12-01T15:15:00Z')), /tied/);
   assert.equal(await db.ingestionRun.count({ where: { sourceId: source.id } }), entries);
-  const byLot = await recordFinalRound(db, { ...round(150_000, 150_000), tieNote: 'Decided by a coin toss on Dec 1' }, await entryContext('2026-12-01T15:15:00Z'));
+  const byLot = await recordFinalRound(db, { ...round(150_000, 150_000), tieNote: 'Decided by a coin toss on Dec 1' }, await entryContext('2026-12-01T15:19:00Z'));
   assert.equal((await entryHistory(db, 'AK'))[0].notes, 'Decided by a coin toss on Dec 1');
   await undoEntry(db, { state: 'AK', entryId: byLot.entryId }, await entryContext('2026-12-01T15:20:00Z'));
 
