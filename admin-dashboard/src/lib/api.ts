@@ -331,7 +331,7 @@ export const certificationAPI = {
   undo: (state: string, body: { entryId: string; race: string | null }) => send<{ races: string[] }>(`${stateUrl(state)}/entries/undo`, 'POST', body),
   setDeadlines: (body: { text: string } | { deadlines: Array<{ state: string; deadline: string; sourceUrl: string; notes: string | null }> }) =>
     send<{ saved: string[] }>('/certification/deadlines', 'PUT', body),
-  setFinalRound: (contestId: string, body: { round: number; sourceUrl: string; certifiedAt: string | null; results: Array<{ candidacyId: string; votes: number; isWinner: boolean }> }) =>
+  setFinalRound: (contestId: string, body: { round: number; sourceUrl: string; certifiedAt: string | null; tieNote: string | null; results: Array<{ candidacyId: string; votes: number; isWinner: boolean }> }) =>
     send<{ saved: number }>(`/certification/races/${encodeURIComponent(contestId)}/final-round`, 'PUT', body),
   settlementDisagreements: () => adminAPI.request<{ settled: number; disagreements: Array<{ race: string; market: string; settledOutcome: string; winner: string }> }>('/certification/settlements/disagreements'),
 };

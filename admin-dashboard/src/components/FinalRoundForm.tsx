@@ -14,7 +14,10 @@ export function FinalRoundForm({ race, runoff, busy, run }: {
   const [certifiedAt, setCertifiedAt] = useState('');
   const [typed, setTyped] = useState<Record<string, string>>(Object.fromEntries(race.rankedChoice.map((row) => [row.candidacyId, String(row.votes)])));
   const [winner, setWinner] = useState(race.rankedChoice.find((row) => row.isWinner)?.candidacyId ?? '');
+  const [tieNote, setTieNote] = useState('');
   const candidates = runoff ? race.candidates.filter((candidate) => race.advanced.includes(candidate.candidacyId)) : race.candidates;
+  const count = (candidacyId: string) => Number((typed[candidacyId] ?? '').trim().replace(/,/g, '') || NaN);
+  const tied = candidates.some((candidate) => candidate.candidacyId !== winner && count(candidate.candidacyId) === count(winner));
 
   return (
     <details className="border-t border-slate-700" open={runoff && race.rankedChoice.length === 0}>
@@ -38,10 +41,11 @@ export function FinalRoundForm({ race, runoff, busy, run }: {
             </div>
           ))}
         </fieldset>
+        {tied && <Field label={`The votes are tied. How did the state decide the winner? (${runoff ? 'shown with the result' : 'kept with the entry'})`}><input className={`${input} w-full`} maxLength={1000} value={tieNote} onChange={(event) => setTieNote(event.target.value)} /></Field>}
         <button type="button" className={`${button} ${primary}`} disabled={busy || !sourceUrl || !winner || (runoff && !certifiedAt)} onClick={() => void run(async () => {
           const results = candidates.filter((candidate) => runoff || typed[candidate.candidacyId]?.trim())
             .map((candidate) => ({ candidacyId: candidate.candidacyId, votes: readVotes(typed[candidate.candidacyId], candidate.name), isWinner: candidate.candidacyId === winner }));
-          await certificationAPI.setFinalRound(race.contestId, { round: readVotes(round, 'Round'), sourceUrl, certifiedAt: certifiedAt || null, results });
+          await certificationAPI.setFinalRound(race.contestId, { round: readVotes(round, 'Round'), sourceUrl, certifiedAt: certifiedAt || null, tieNote: tieNote.trim() || null, results });
           return `${race.race}: ${runoff ? 'runoff' : 'final round'} saved. The public results are updated`;
         })}>Save and publish</button>
       </div>

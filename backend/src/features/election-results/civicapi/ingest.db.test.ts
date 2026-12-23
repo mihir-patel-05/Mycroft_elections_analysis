@@ -674,6 +674,14 @@ test('final rounds, runoffs, deadlines and the overview; wrong input writes noth
   assert.equal(rcv?.data?.finalStatus?.rankedChoiceFinalRound?.round, 3);
   assert.equal(rcv?.data?.finalStatus?.rankedChoiceFinalRound?.results[0].votes, 160_000);
   await assert.rejects(recordFinalRound(db, { ...round(1, 1), results: round(1, 1).results.map((result) => ({ ...result, isWinner: true })) }, await entryContext('2026-12-01T15:15:00Z')), /exactly one winner/);
+  // The marked winner needs the most votes; an exact tie needs a note on how the state decided it.
+  const entries = await db.ingestionRun.count({ where: { sourceId: source.id } });
+  await assert.rejects(recordFinalRound(db, round(150_000, 160_000), await entryContext('2026-12-01T15:15:00Z')), /fewer votes than another/);
+  await assert.rejects(recordFinalRound(db, round(150_000, 150_000), await entryContext('2026-12-01T15:15:00Z')), /tied/);
+  assert.equal(await db.ingestionRun.count({ where: { sourceId: source.id } }), entries);
+  const byLot = await recordFinalRound(db, { ...round(150_000, 150_000), tieNote: 'Decided by a coin toss on Dec 1' }, await entryContext('2026-12-01T15:15:00Z'));
+  assert.equal((await entryHistory(db, 'AK'))[0].notes, 'Decided by a coin toss on Dec 1');
+  await undoEntry(db, { state: 'AK', entryId: byLot.entryId }, await entryContext('2026-12-01T15:20:00Z'));
 
   // A race that went to a runoff: the first round is certified, then the runoff's own result.
   const fl = await contest('FL');

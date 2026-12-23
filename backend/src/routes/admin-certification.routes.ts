@@ -39,6 +39,7 @@ const roundBody = z.object({
   round: z.number().int(),
   sourceUrl: link,
   certifiedAt: z.string().max(40).nullable().optional(),
+  tieNote: notes,
   results: z.array(z.object({ candidacyId: z.string().min(1).max(100), votes, isWinner: z.boolean() }).strict()).max(20),
 }).strict();
 

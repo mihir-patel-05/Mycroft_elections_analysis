@@ -370,6 +370,8 @@ export async function recordEntry(db: PrismaClient, input: EntryInput, context: 
  */
 export async function recordFinalRound(db: PrismaClient, input: {
   contestId: string; round: number; sourceUrl: string; certifiedAt?: string | null; results: Array<{ candidacyId: string; votes: number; isWinner: boolean }>;
+  /** How the state decided an exact tie. Required for one, and used for nothing else. */
+  tieNote?: string | null;
 }, context: EntryContext): Promise<{ entryId: string; saved: number }> {
   const now = context.now ?? new Date();
   if (!Number.isInteger(input.round) || input.round < 1) throw new CertificationInputError('The round is a whole number, 1 or more');
@@ -396,12 +398,18 @@ export async function recordFinalRound(db: PrismaClient, input: {
     if (standing && effectiveAt < standing.effectiveAt) throw new CertificationInputError(`The runoff’s date is before this race’s last entry (${dateLabel.format(standing.effectiveAt)})`);
     if (effectiveAt <= contest.electionEvent.electionDate) throw new CertificationInputError('The date is before the election');
   }
+  // The winner is marked apart from the votes, so a wrong click must not publish the loser.
+  const winner = input.results.find((result) => result.isWinner)!;
+  if (input.results.some((result) => result.votes > winner.votes)) throw new CertificationInputError('The candidate marked as the winner has fewer votes than another. Check the votes and the winner');
+  const tied = input.results.some((result) => result !== winner && result.votes === winner.votes);
+  const notes = tied ? input.tieNote?.trim() || null : null;
+  if (tied && !notes) throw new CertificationInputError('The top candidates are tied. Say how the state decided the winner');
   const snapshotId = contest.currentSnapshot?.id ?? null;
   if (runoff && (!snapshotId || !totals(contest))) throw new CertificationInputError(`${race}: no count is stored for this race yet`);
   const record = certificationRecord(contest.currentSnapshot?.rawArtifact?.metadata);
   const entryId = await commit(db, context, {
     mode: 'certification', action: 'FINAL_ROUND', state: contest.stateCode!, by: context.by, type: runoff ? 'CERTIFIED' : null,
-    effectiveAt: effectiveAt?.toISOString() ?? null, sourceUrl, notes: null, races: [race],
+    effectiveAt: effectiveAt?.toISOString() ?? null, sourceUrl, notes, races: [race],
     finalRound: {
       contestId: contest.id,
       before: contest.rankedChoiceRounds.map((row) => ({ ...row, votes: Number(row.votes) })),
@@ -409,7 +417,7 @@ export async function recordFinalRound(db: PrismaClient, input: {
     },
   }, [{
     contestId: contest.id, race, expectedSnapshotId: snapshotId,
-    event: effectiveAt && { type: 'CERTIFIED', certification: 'CERTIFIED', effectiveAt, notes: null },
+    event: effectiveAt && { type: 'CERTIFIED', certification: 'CERTIFIED', effectiveAt, notes },
     snapshot: effectiveAt && {
       baseId: snapshotId!, certification: 'CERTIFIED', counts: null,
       record: { countsFrom: record?.countsFrom ?? 'AS_COUNTED', replacedSnapshotId: snapshotId!, lastUnofficial: lastUnofficial(contest) },
