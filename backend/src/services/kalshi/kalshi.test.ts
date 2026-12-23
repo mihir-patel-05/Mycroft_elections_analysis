@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { constants, generateKeyPairSync, verify } from 'node:crypto';
+import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
+import { WebSocketServer } from 'ws';
+import { env } from '../../config/env.js';
 import { authHeaders, loadPrivateKey, signRequest } from './auth.js';
 import { assignParties, buildCatalog, eventMarkets, parseHouseEventTicker, parseStateElectionEvent, tickersTried, type JsonFetcher } from './catalog.js';
 import { KalshiLiveFeed, mergePartialCatalog, rateLimitDelay, RequestPacer } from './live-feed.js';
@@ -232,10 +235,10 @@ test('the live board seeds from REST, applies ticks, and only reports real moves
   const seeded = feed.snapshot().markets.find((market) => market.ticker === 'CONTROLH-2026-D');
   assert.equal(seeded?.pricePercent, 91.5);
 
-  const moved = feed.applyTicker({ market_ticker: 'CONTROLH-2026-D', yes_bid_dollars: '0.9000', yes_ask_dollars: '0.9100', ts_ms: 1_000 });
-  assert.deepEqual(moved, { ticker: 'CONTROLH-2026-D', pricePercent: 90.5, priceType: 'MIDPOINT', updatedAt: new Date(1_000).toISOString() });
+  const moved = feed.applyTicker({ market_ticker: 'CONTROLH-2026-D', yes_bid_dollars: '0.9000', yes_ask_dollars: '0.9100', ts_ms: 1_766_329_200_000 });
+  assert.deepEqual(moved, { ticker: 'CONTROLH-2026-D', pricePercent: 90.5, priceType: 'MIDPOINT', updatedAt: new Date(1_766_329_200_000).toISOString() });
   // A tick that only changes size leaves the shown price alone.
-  assert.equal(feed.applyTicker({ market_ticker: 'CONTROLH-2026-D', ts_ms: 2_000 }), null);
+  assert.equal(feed.applyTicker({ market_ticker: 'CONTROLH-2026-D', ts_ms: 1_766_329_201_000 }), null);
   assert.equal(feed.applyTicker({ market_ticker: 'NOT-TRACKED', price_dollars: '0.5' }), null);
   // The socket is not live, so REST callers fall back.
   assert.equal(feed.eventQuotes('CONTROLH-2026'), null);
@@ -298,4 +301,41 @@ test('a rate-limited request waits for Retry-After, or backs off for longer each
   assert.equal(rateLimitDelay('600', 0), 60_000);
   assert.deepEqual([0, 1, 2, 3].map((attempt) => rateLimitDelay(null, attempt)), [2000, 4000, 8000, 16_000]);
   assert.equal(rateLimitDelay('soon', 1), 4000);
+});
+
+/** The feed's own socket, connected to a server on this machine. */
+async function connectedFeed(send: (socket: import('ws').WebSocket) => void) {
+  const server = new WebSocketServer({ port: 0, host: '127.0.0.1' });
+  await new Promise((resolve) => { server.once('listening', resolve); });
+  server.on('connection', send);
+  const url = env.KALSHI_WS_URL;
+  env.KALSHI_WS_URL = `ws://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const feed = new KalshiLiveFeed(null, async () => new Map(), null);
+  feed.setCatalog(eventMarkets(control, 'NATIONAL_HOUSE', null, null), 0);
+  const inner = feed as unknown as { keyId: string; key: unknown; stopped: boolean; connect(): void };
+  Object.assign(inner, { keyId: 'test', key: generateKeyPairSync('ed25519').privateKey, stopped: false });
+  inner.connect();
+  return { feed, stop: () => { feed.stop(); env.KALSHI_WS_URL = url; for (const client of server.clients) client.terminate(); server.close(); } };
+}
+const until = async (ready: () => boolean) => {
+  for (let waited = 0; !ready() && waited < 3000; waited += 10) await new Promise((resolve) => setTimeout(resolve, 10));
+};
+
+test('messages of the wrong shape are skipped, and the next good one still counts', async (t) => {
+  t.mock.method(console, 'log', () => {});
+  const errors = t.mock.method(console, 'error', () => {});
+  const ticker = (more: object) => JSON.stringify({ type: 'ticker', msg: { market_ticker: 'CONTROLH-2026-D', ...more } });
+  const { feed, stop } = await connectedFeed((socket) => {
+    for (const bad of ['null', '7', '[]', '"ticker"', 'not json', '{"type":"ticker","msg":null}', '{"type":"error","msg":null}', '{"type":"ticker","msg":{"market_ticker":{}}}']) socket.send(bad);
+    for (const ts_ms of [9e15, -9e15, 'abc', null, {}]) socket.send(ticker({ ts_ms, ts: 'x', yes_bid_dollars: {}, price_dollars: [] }));
+    socket.send(ticker({ yes_bid_dollars: '0.6000', yes_ask_dollars: '0.6200', ts_ms: 1_766_329_200_000 }));
+  });
+  try {
+    const board = () => feed.snapshot().markets.find((market) => market.ticker === 'CONTROLH-2026-D')!;
+    await until(() => board().pricePercent === 61);
+    assert.deepEqual([board().pricePercent, board().updatedAt, feed.status], [61, '2025-12-21T15:00:00.000Z', 'live']);
+    assert.equal(errors.mock.callCount(), 1, 'one line for all of them');
+  } finally {
+    stop();
+  }
 });

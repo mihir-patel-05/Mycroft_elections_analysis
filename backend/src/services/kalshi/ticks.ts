@@ -50,17 +50,24 @@ const amount = (value: unknown) => {
   const number = Number(value);
   return value !== '' && Number.isFinite(number) && number >= 0 ? number : null;
 };
+/** No market is older than Kalshi itself, and its clock is never a day ahead of ours. */
+const OLDEST_TICK_MS = Date.UTC(2020, 0, 1);
+const FUTURE_SLACK_MS = 24 * 60 * 60 * 1000;
+/** Kalshi's time for a message, or the time it reached us when it sent none or one that can't be right. */
+export function tickTime(message: TickerFields, receivedAt: Date): Date {
+  for (const ms of [message.ts_ms, typeof message.ts === 'number' ? message.ts * 1000 : undefined]) {
+    if (typeof ms === 'number' && ms >= OLDEST_TICK_MS && ms <= receivedAt.getTime() + FUTURE_SLACK_MS) return new Date(ms);
+  }
+  return receivedAt;
+}
 const whole = (value: unknown) => (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? BigInt(value) : null);
 
 /** One row from one ticker message, before its `seq` is known. Kalshi's time, else the time it reached us. */
 export function tickRow(message: TickerFields, eventTicker: string, receivedAt: Date): Omit<TickRow, 'seq'> | null {
   if (!message.market_ticker) return null;
-  const ts = typeof message.ts_ms === 'number' && Number.isFinite(message.ts_ms) ? new Date(message.ts_ms)
-    : typeof message.ts === 'number' && Number.isFinite(message.ts) ? new Date(message.ts * 1000)
-      : receivedAt;
   return {
     marketTicker: message.market_ticker,
-    ts,
+    ts: tickTime(message, receivedAt),
     eventTicker,
     yesBid: price(message.yes_bid_dollars),
     yesAsk: price(message.yes_ask_dollars),

@@ -14,7 +14,7 @@ import { loadRaceCandidates } from './race-candidates.js';
 import { isStateCode, quotePrice, type PriceType } from './shared.js';
 import { ballotRaces } from '../../utils/races.js';
 import { hourStart, writeMarketSnapshots, type SnapshotWriter } from './snapshots.js';
-import { marketTickWriter, TickBuffer, tickRow, type TickerFields } from './ticks.js';
+import { marketTickWriter, TickBuffer, tickRow, tickTime, type TickerFields } from './ticks.js';
 
 export type FeedStatus = 'disabled' | 'connecting' | 'live' | 'degraded';
 
@@ -45,6 +45,7 @@ const SNAPSHOT_CHECK_MS = 5 * 60_000;
 // market_ticks is written this often, or sooner when a batch fills.
 const TICK_FLUSH_MS = 2_000;
 
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Wait before retrying a 429: Kalshi's Retry-After when it sends one, else 2, 4, 8, 16 seconds. */
@@ -112,6 +113,7 @@ export class KalshiLiveFeed extends EventEmitter {
   private nextCommandId = 1;
   private attempt = 0;
   private lastSeenAt = 0;
+  private badMessageLoggedAt = 0;
   private stopped = true;
   private timers = new Set<NodeJS.Timeout>();
   private capturedHour = 0;
@@ -188,7 +190,7 @@ export class KalshiLiveFeed extends EventEmitter {
   /** Applies one ticker update; exported for tests. Returns the change, if the shown price moved. */
   applyTicker(message: TickerMessage, now = Date.now()): PriceDelta | null {
     const ticker = message.market_ticker;
-    const market = ticker ? this.catalog.get(ticker) : undefined;
+    const market = typeof ticker === 'string' ? this.catalog.get(ticker) : undefined;
     if (!ticker || !market) return null;
     // Queued only: the socket never waits on the database.
     this.ticks?.push(tickRow(message, market.eventTicker, new Date(now)));
@@ -203,7 +205,7 @@ export class KalshiLiveFeed extends EventEmitter {
       ticker,
       pricePercent: quote?.pricePercent ?? null,
       priceType: quote?.priceType ?? null,
-      updatedAt: new Date(message.ts_ms ?? now).toISOString(),
+      updatedAt: tickTime(message, new Date(now)).toISOString(),
     };
     this.prices.set(ticker, { ...raw, delta });
     if (previous && previous.delta.pricePercent === delta.pricePercent && previous.delta.priceType === delta.priceType) return null;
@@ -335,13 +337,7 @@ export class KalshiLiveFeed extends EventEmitter {
       this.setStatus('live');
       console.log('📡 Kalshi WebSocket live');
     });
-    socket.on('message', (data) => {
-      this.lastSeenAt = Date.now();
-      let message: { type?: string; msg?: TickerMessage & { code?: number; msg?: string } };
-      try { message = JSON.parse(data.toString()); } catch { return; }
-      if (message.type === 'ticker' && message.msg) this.applyTicker(message.msg);
-      else if (message.type === 'error') console.error('⚠️  Kalshi WebSocket error:', message.msg?.code, message.msg?.msg);
-    });
+    socket.on('message', (data) => this.receive(data));
     socket.on('pong', () => { this.lastSeenAt = Date.now(); });
     socket.on('unexpected-response', (_request, response) => {
       console.error(`❌ Kalshi WebSocket handshake rejected (${response.statusCode}); check KALSHI_API_KEY_ID and the private key.`);
@@ -356,6 +352,23 @@ export class KalshiLiveFeed extends EventEmitter {
       const backoff = Math.min(MAX_BACKOFF_MS, 1000 * 2 ** this.attempt++);
       this.after(backoff / 2 + Math.random() * (backoff / 2), () => this.connect());
     });
+  }
+
+  /** One message from the socket. Never throws: an error inside a socket event would end the whole API process. */
+  private receive(data: WebSocket.RawData): void {
+    this.lastSeenAt = Date.now();
+    try {
+      const message: unknown = JSON.parse(data.toString());
+      if (!isObject(message) || !isObject(message.msg)) return;
+      // The ticker's own fields are checked where they are read, since each can be missing or odd by itself.
+      if (message.type === 'ticker') this.applyTicker(message.msg as TickerMessage);
+      else if (message.type === 'error') console.error('⚠️  Kalshi WebSocket error:', String(message.msg.code).slice(0, 20), String(message.msg.msg).slice(0, 200));
+    } catch (error) {
+      // Once a minute, so a run of bad messages can't fill the log.
+      if (Date.now() - this.badMessageLoggedAt < 60_000) return;
+      this.badMessageLoggedAt = Date.now();
+      console.error('⚠️  Kalshi WebSocket: skipped a message that could not be read:', error instanceof Error ? error.name : 'unknown error');
+    }
   }
 
   private subscribe(tickers: string[]): void {
