@@ -69,6 +69,28 @@ describe('researcher sign-in and tokens', { skip: !testDatabaseUrl }, () => {
     assert.equal(await me(await tokenOf(await login(PASSWORD))), 200);
   });
 
+  test('checking a session and signing out each have a limit per address, counted before the token is checked', async () => {
+    const headers = { Authorization: `Bearer ${await tokenOf(await login(PASSWORD))}` };
+    const statusOf = async (method: string, path: string, from: string, sent: Record<string, string> = {}) => {
+      const response = await api.send(method, `${ROOT}${path}`, method === 'POST' ? {} : undefined, { from, headers: sent });
+      await response.arrayBuffer();
+      return response.status;
+    };
+    const useUp = async (method: string, path: string, from: string) => {
+      const statuses: number[] = [];
+      for (let sent = 0; sent < 300; sent += 50) statuses.push(...await Promise.all(Array.from({ length: 50 }, () => statusOf(method, path, from))));
+      assert.deepEqual([...new Set(statuses)], [401]);
+    };
+    await useUp('GET', '/me', '203.0.113.70');
+    assert.equal(await statusOf('GET', '/me', '203.0.113.70', headers), 429);
+    assert.equal(await statusOf('GET', '/me', '203.0.113.71', headers), 200);
+    await useUp('POST', '/logout', '203.0.113.71');
+    assert.equal(await statusOf('POST', '/logout', '203.0.113.71', headers), 429);
+    // The address that used up its session checks can still sign out.
+    assert.equal(await statusOf('POST', '/logout', '203.0.113.70', headers), 200);
+    assert.equal(await statusOf('GET', '/me', '203.0.113.71', headers), 401);
+  });
+
   test('a token lasts 24 hours and names its issuer and audience; any other kind is refused', async () => {
     const claims = jwt.decode(await tokenOf(await login(PASSWORD))) as jwt.JwtPayload;
     assert.equal(claims.exp! - claims.iat!, 86_400);
