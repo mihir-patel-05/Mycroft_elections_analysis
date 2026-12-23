@@ -15,6 +15,16 @@ const lookupLimiter = rateLimit({
   legacyHeaders: false,
 });
 
+// The whole site shares one daily allowance (GEOCODIO_DAILY_LOOKUP_LIMIT, 1,000 addresses), so no single address on the
+// internet may take more than a small part of it.
+const dailyLookupLimiter = rateLimit({
+  windowMs: 24 * 60 * 60 * 1000,
+  max: 60,
+  message: { error: 'Too many address lookups today, please try again tomorrow.' },
+  standardHeaders: false,
+  legacyHeaders: false,
+});
+
 const lookupQuery = z.object({ address: z.string().trim().min(3).max(200) });
 
 async function answer(input: unknown, res: Response) {
@@ -43,9 +53,9 @@ async function answer(input: unknown, res: Response) {
  * The address is in the body because hosts and proxies often log full URLs.
  */
 // The answer names someone's address: never kept by a browser or a shared cache.
-router.post('/lookup', cache('private'), lookupLimiter, (req, res) => answer(req.body, res));
+router.post('/lookup', cache('private'), lookupLimiter, dailyLookupLimiter, (req, res) => answer(req.body, res));
 
 /** GET /api/districts/lookup?address=...: the older form, kept while pages loaded before the change still use it. */
-router.get('/lookup', cache('private'), lookupLimiter, (req, res) => answer(req.query, res));
+router.get('/lookup', cache('private'), lookupLimiter, dailyLookupLimiter, (req, res) => answer(req.query, res));
 
 export default router;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
-import { after, before, test } from 'node:test';
+import { after, before, mock, test } from 'node:test';
 
 process.env.DATABASE_URL ||= 'postgresql://unused:unused@localhost:5432/unused';
 // With no key nothing is sent to Geocodio: a good address gets as far as "unavailable".
@@ -44,4 +44,19 @@ test('both forms count against one limit', async () => {
     assert.equal((await fetch(`${base}?address=78701`, { headers: { 'X-Forwarded-For': ip } })).status, 503);
   }
   assert.equal((await post({ address: '78701' }, ip)).status, 429);
+});
+
+test('one visitor has a daily limit as well as the short one', async () => {
+  const ip = '192.0.2.3';
+  let answered = 0;
+  mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  try {
+    for (let window = 0; window < 5; window++) {
+      for (let attempt = 0; attempt < 20; attempt++) if ((await post({ address: '78701' }, ip)).status !== 429) answered++;
+      mock.timers.tick(15 * 60 * 1000 + 1);
+    }
+  } finally {
+    mock.timers.reset();
+  }
+  assert.equal(answered, 60);
 });

@@ -190,7 +190,7 @@ export class DistrictLookupService {
     }
     if (this.usedLookups + LOOKUPS_PER_REQUEST > this.options.dailyLookupLimit) {
       console.warn('⚠️  Geocodio daily lookup limit reached');
-      throw new DistrictLookupError('unavailable', 'Daily district lookup limit reached');
+      throw new DistrictLookupError('unavailable', 'District lookup is unavailable');
     }
     this.usedLookups += LOOKUPS_PER_REQUEST;
   }

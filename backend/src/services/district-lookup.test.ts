@@ -107,10 +107,24 @@ test('memory holds no address as typed, and nothing at all after a day', async (
   assert.equal(cache.size, 0);
 });
 
+test('an address that could not be found is not billed again', async () => {
+  const { lookup, calls } = service([{ status: 422 }, { status: 200, body: { results: [] } }, { status: 500 }, { status: 500 }]);
+  for (const address of ['nonsense words', 'nowhere at all']) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await assert.rejects(lookup.lookupAddress(address), (error: DistrictLookupError) => error.kind === 'unresolvable');
+    }
+  }
+  assert.equal(calls.length, 2);
+  // An outage says nothing about the address, so it is asked for again.
+  for (let attempt = 0; attempt < 2; attempt++) await assert.rejects(lookup.lookupAddress('78701'), (error: DistrictLookupError) => error.kind === 'unavailable');
+  assert.equal(calls.length, 4);
+});
+
 test('the daily cap refuses lookups before Geocodio is called', async () => {
   const { lookup, calls } = service([{ status: 200, body: { results: [austin] } }], { dailyLookupLimit: 3 });
   await lookup.lookupAddress('first address');
-  await assert.rejects(lookup.lookupAddress('second address'), (error: DistrictLookupError) => error.kind === 'unavailable');
+  await assert.rejects(lookup.lookupAddress('second address'), (error: DistrictLookupError) =>
+    error.kind === 'unavailable' && !/limit/i.test(error.message));
   assert.equal(calls.length, 1);
 });
 
