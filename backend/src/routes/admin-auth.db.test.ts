@@ -74,6 +74,20 @@ describe('admin sign-in and sessions', { skip: !testDatabaseUrl }, () => {
     assert.ok(!lines.join('\n').includes(username) && !lines.join('\n').includes('wrong password'));
   });
 
+  test('a session ends after an hour without use, and each request starts the hour again', async () => {
+    const { token } = (await (await verify(PASSWORD, '203.0.113.70')).json()) as { token: string };
+    const stats = async () => (await api.send('GET', '/api/admin/stats', undefined, { headers: { 'x-admin-key': token } })).status;
+    const unusedFor = (minutes: number) =>
+      db.adminSession.updateMany({ where: { adminUser: { username } }, data: { lastUsedAt: new Date(Date.now() - minutes * 60_000) } });
+    assert.equal(await stats(), 200);
+    await unusedFor(55);
+    assert.equal(await stats(), 200);
+    assert.ok((await db.adminSession.findFirstOrThrow({ where: { adminUser: { username } } })).lastUsedAt.getTime() > Date.now() - 60_000);
+    await unusedFor(61);
+    assert.equal(await stats(), 401);
+    assert.equal(await db.adminSession.count({ where: { adminUser: { username } } }), 0);
+  });
+
   test('good sign-ins do not use up an address\'s attempts', async () => {
     for (let i = 0; i < 12; i += 1) assert.equal((await verify(PASSWORD, '203.0.113.40')).status, 200);
   });

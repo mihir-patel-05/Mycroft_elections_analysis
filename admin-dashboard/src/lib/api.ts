@@ -170,11 +170,13 @@ class AdminAPI {
     }
   }
 
+  /** Ends the session on the server. Throws, and keeps the token so it can be tried again, when the server didn't answer. */
   async logout(): Promise<void> {
     try {
       await this.fetch<{ message: string }>('/logout', { method: 'POST' });
-    } catch {
-      // Ignore errors — we're logging out anyway
+    } catch (error) {
+      // A 401 has already cleared the token: the session was over.
+      if (this.getAdminKey()) throw error;
     }
     this.clearAdminKey();
   }

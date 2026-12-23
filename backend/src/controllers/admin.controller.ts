@@ -17,6 +17,8 @@ import { logSignIn } from '../services/sign-in-log.js';
 console.log('🔐 Admin authentication configured: Database-based authentication');
 
 const ADMIN_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+// An unused session ends sooner, so a copied token or a dashboard left open is no use for the rest of the day.
+const ADMIN_SESSION_IDLE_MS = 60 * 60 * 1000;
 
 function hashSessionToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
@@ -40,7 +42,7 @@ export async function verifyAdminAuth(req: Request, res: Response, next: Functio
       include: { adminUser: true },
     });
 
-    if (!session || session.expiresAt.getTime() < Date.now()) {
+    if (!session || session.expiresAt.getTime() < Date.now() || session.lastUsedAt.getTime() < Date.now() - ADMIN_SESSION_IDLE_MS) {
       if (session) {
         await prisma.adminSession.delete({ where: { id: session.id } });
       }
