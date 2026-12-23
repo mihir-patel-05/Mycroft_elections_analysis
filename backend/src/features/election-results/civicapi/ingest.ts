@@ -652,6 +652,9 @@ export async function ingestDocument(
         outcome.recheck = true;
         alertHeld(memory, 'count', update.label, error.message);
       }
+      // The database refused the write, for example because an editor saved a certification at the same moment. The
+      // document is fine, so it must be read again even when the feed says it has not changed.
+      if (error instanceof Prisma.PrismaClientKnownRequestError) outcome.recheck = true;
       outcome.rejected.push({ label: update.label, reason: error instanceof Error ? error.message : String(error) });
     }
   }

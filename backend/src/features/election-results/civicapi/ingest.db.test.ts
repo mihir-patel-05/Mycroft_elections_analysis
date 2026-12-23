@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 import { syncBallot } from '../../../services/ballot/ballot-sync.js';
 import { parseAggregate } from '../../../services/ballot/civicapi-ballot.js';
 import { ballotRaces } from '../../../utils/races.js';
@@ -814,6 +814,27 @@ test('a count that collapses is held, and so is a second winner', { skip: !testD
   assert.deepEqual(await standing(), [winner.name]);
   await pass();
   assert.deepEqual(await standing(), [other.name]);
+}));
+
+test('a race the database refused to save is published by the next pass, on a feed that says nothing changed', { skip: !testDatabaseUrl }, () => withDatabase(async (db) => {
+  const { feed, contest } = await lockedRecord(db);
+  feed.options.useEtags = true;
+  let refusals = 1;
+  const busy = new Proxy(db, {
+    get(target, name) {
+      if (name === '$transaction' && refusals > 0) {
+        return async () => { refusals -= 1; throw new Prisma.PrismaClientKnownRequestError('Transaction failed due to a write conflict or a deadlock', { code: 'P2034', clientVersion: 'test' }); };
+      }
+      const value = Reflect.get(target, name);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+  const pass = await ingestor(busy, feed.fetchImpl, {});
+  const before = (await contest('GA')).currentSnapshotId;
+  (feed.docs[87087] as { candidates: Array<{ votes: number }> }).candidates[0].votes += 10;
+  assert.equal((await pass.finalsPass({ states: ['GA'] })).published, 0);
+  assert.deepEqual([refusals, (await contest('GA')).currentSnapshotId], [0, before]);
+  assert.equal((await pass.finalsPass({ states: ['GA'] })).published, 1);
 }));
 
 test('a document that could not be stored is stored later; a certification entry is then kept in the database', { skip: !testDatabaseUrl }, () => withDatabase(async (db) => {
