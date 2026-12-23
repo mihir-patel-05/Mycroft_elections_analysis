@@ -9,6 +9,7 @@ import {
   parseVoteHubPoll,
   pollPage,
   raceHintFromText,
+  VOTEHUB_MAX_PAGES,
   VOTEHUB_USER_AGENT,
   VoteHubClient,
   VoteHubRequestError,
@@ -170,6 +171,12 @@ test('a long list is read page by page, and one that stops short is an error', a
 
   const short = client((async (input: string) => new Response(JSON.stringify({ items: new URL(input).searchParams.has('offset') ? [] : many.slice(0, 500), total: 1201 }))) as typeof fetch);
   await assert.rejects(short.getPolls('us-senator'), /500 of 1201 us-senator polls/);
+
+  // A total that grows with every page stops at the cap instead of filling memory.
+  let pages = 0;
+  const endless = client((async () => new Response(JSON.stringify({ items: many.slice(0, 2), total: ++pages * 1000 }))) as unknown as typeof fetch);
+  await assert.rejects(endless.getPolls('us-senator'), /more than 60 pages/);
+  assert.equal(pages, VOTEHUB_MAX_PAGES);
 });
 
 test('real approval, favorability, generic ballot and primary records parse with a subject and no race', () => {

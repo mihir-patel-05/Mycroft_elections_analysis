@@ -35,6 +35,8 @@ export type SubjectPollType = (typeof SUBJECT_POLL_TYPES)[number];
 export const PRIMARY_POLL_TYPE = 'presidential-primary' satisfies SubjectPollType;
 /** The most polls VoteHub returns in one request. */
 export const VOTEHUB_PAGE_SIZE = 500;
+/** 30,000 polls of one type, several times what VoteHub holds, so a total that keeps growing cannot page forever. */
+export const VOTEHUB_MAX_PAGES = 60;
 
 export type PollOfficeCode = 'SENATE' | 'HOUSE';
 export type PollPopulationCode = 'LV' | 'RV' | 'A' | 'V' | 'UNKNOWN';
@@ -365,12 +367,13 @@ export class VoteHubClient {
    */
   async getPolls(pollType: string): Promise<unknown[]> {
     const polls: unknown[] = [];
-    for (;;) {
+    for (let pages = 0; pages < VOTEHUB_MAX_PAGES; pages++) {
       const page = pollPage(await this.getJson(this.pollsUrl(pollType, polls.length)));
       polls.push(...page.polls);
       if (polls.length >= page.total) return polls;
       if (page.polls.length === 0) throw new VoteHubRequestError(`VoteHub returned ${polls.length} of ${page.total} ${pollType} polls`);
     }
+    throw new VoteHubRequestError(`VoteHub listed more than ${VOTEHUB_MAX_PAGES} pages of ${pollType} polls; none were used`);
   }
 
   /** The newest polls of one type, up to one page, in a single request. */
