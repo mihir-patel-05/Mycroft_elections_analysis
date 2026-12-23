@@ -57,10 +57,11 @@ export const raceLabel = (contest: { office: string; districtCode: string | null
 /** YYYY-MM-DD in Eastern time, which sorts as text. */
 export const easternDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
 
-/** A date the state acted. A plain YYYY-MM-DD is stored as noon Eastern, so it reads as that day everywhere in the US. */
+/** A date the state acted, YYYY-MM-DD. It is stored as noon Eastern, so it reads as that day everywhere in the US. */
 export function calendarDate(value: string): Date {
-  const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T17:00:00Z` : value);
-  if (Number.isNaN(date.getTime())) throw new CertificationInputError('Enter the date as YYYY-MM-DD');
+  const date = new Date(`${value}T17:00:00Z`);
+  // The last check refuses days that do not exist, which Date rolls over (Nov 31 becomes Dec 1).
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) throw new CertificationInputError('Enter the date as YYYY-MM-DD');
   return date;
 }
 
