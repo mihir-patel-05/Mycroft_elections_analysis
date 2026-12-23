@@ -17,6 +17,9 @@ const DISTRICT_NUMBERS = Array.from({ length: 53 }, (_, index) => String(index +
 let streamClients = 0;
 const streamClientsByIp = new Map<string, number>();
 
+/** Streams open now, for tests. */
+export const streamClientCount = () => streamClients;
+
 /** Every Kalshi market we track, with its latest price. The stream sends a fresh board on connect. */
 router.get('/kalshi/board', cache('live'), (_req, res) => {
   res.json(kalshiLiveFeed.snapshot());
@@ -28,6 +31,8 @@ router.get('/kalshi/board', cache('live'), (_req, res) => {
  * Never cached, compressed or buffered: a CDN or proxy holding it would freeze the prices.
  */
 router.get('/kalshi/stream', cache('stream'), (req, res) => {
+  // The visitor may have left while earlier middleware ran; nothing would free a slot taken now.
+  if (res.destroyed) return;
   if (streamClients >= MAX_STREAM_CLIENTS) return res.status(503).json({ error: 'Too many live connections' });
   const ip = req.ip ?? 'unknown';
   const fromIp = streamClientsByIp.get(ip) ?? 0;
@@ -50,7 +55,11 @@ router.get('/kalshi/stream', cache('stream'), (req, res) => {
   kalshiLiveFeed.on('quotes', onQuotes);
   kalshiLiveFeed.on('status', onStatus);
   const ping = setInterval(() => res.write(': ping\n\n'), STREAM_PING_MS);
-  req.on('close', () => {
+  // On the response, not the request: a request whose body has already been read has emitted its `close` by now.
+  let closed = false;
+  res.on('close', () => {
+    if (closed) return;
+    closed = true;
     clearInterval(ping);
     kalshiLiveFeed.off('snapshot', onSnapshot);
     kalshiLiveFeed.off('quotes', onQuotes);
