@@ -61,14 +61,26 @@ function service(responses: Array<{ status: number; body?: unknown }>, options: 
     baseUrl: 'https://api.geocod.io/v2',
     dailyLookupLimit: options.dailyLookupLimit ?? 2000,
     now: () => clock,
-    fetchImpl: (async (url: URL) => {
-      calls.push(url.searchParams.get('q') ?? '');
+    fetchImpl: (async (url: string) => {
+      calls.push(new URL(url).searchParams.get('q') ?? '');
       const next = responses.shift() ?? { status: 500 };
       return new Response(JSON.stringify(next.body ?? {}), { status: next.status });
     }) as typeof fetch,
   });
   return { lookup, calls, advance: (ms: number) => { clock += ms; } };
 }
+
+test('an address is only ever the q of the request, whatever it holds', async () => {
+  const asked: string[] = [];
+  const lookup = new DistrictLookupService({ apiKey: 'test-key', baseUrl: 'https://api.geocod.io/v2', dailyLookupLimit: 2000,
+    fetchImpl: (async (url: string) => { asked.push(url); return new Response(JSON.stringify({ results: [austin] })); }) as unknown as typeof fetch });
+  for (const address of ['https://other.example/x', '//other.example', '../../admin', '@other.example/', '1 Main St&limit=9#x?y']) {
+    await lookup.lookupAddress(address);
+    const url = new URL(asked.pop()!);
+    assert.equal(`${url.origin}${url.pathname}`, 'https://api.geocod.io/v2/geocode');
+    assert.deepEqual([url.searchParams.get('q'), url.searchParams.getAll('limit'), url.hash], [address, ['1'], '']);
+  }
+});
 
 test('repeat lookups are served from cache, ignoring case and spacing', async () => {
   const { lookup, calls } = service([{ status: 200, body: { results: [austin] } }]);

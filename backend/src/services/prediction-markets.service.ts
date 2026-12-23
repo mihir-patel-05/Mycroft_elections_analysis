@@ -23,6 +23,8 @@ export interface MarketQuote {
 
 const KALSHI_API = env.KALSHI_REST_URL;
 const CACHE_MS = 60_000;
+/** Kalshi's event tickers. They are part of the request's path. */
+const EVENT_TICKER = /^[A-Z0-9-]{1,40}$/;
 const cache = new Map<string, { expires: number; value: PredictionMarketResponse }>();
 const pending = new Map<string, Promise<PredictionMarketResponse>>();
 
@@ -35,20 +37,21 @@ export interface PredictionMarketResponse {
 }
 
 async function getJson<T>(url: string): Promise<T | null> {
-  const response = await providerFetch(url, { signal: AbortSignal.timeout(6000), headers: { Accept: 'application/json' } });
+  const response = await providerFetch(url, { base: KALSHI_API, signal: AbortSignal.timeout(6000), headers: { Accept: 'application/json' } });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`Upstream returned ${response.status}`);
   return response.json() as Promise<T>;
 }
 
 async function kalshiQuotes(ticker: string, scope: MarketScope, fetchedAt: string): Promise<MarketQuote[]> {
+  if (!EVENT_TICKER.test(ticker)) throw new Error('Not a Kalshi event ticker');
   // Prefer the WebSocket price board when it is live; it is fresher and costs no request.
   const live = getLiveEventQuotes(ticker);
   if (live) {
     return live.map((quote) => ({ provider: 'KALSHI' as const, scope, eventTitle: quote.eventTitle, outcome: quote.outcome,
       pricePercent: quote.pricePercent, priceType: quote.priceType, url: quote.url, fetchedAt: quote.updatedAt }));
   }
-  const event = await getJson<{ event?: KalshiEvent }>(`${KALSHI_API}/events/${ticker}?with_nested_markets=true`);
+  const event = await getJson<{ event?: KalshiEvent }>(`${KALSHI_API}/events/${encodeURIComponent(ticker)}?with_nested_markets=true`);
   if (!event?.event || event.event.event_ticker !== ticker) return [];
   const title = event.event.title || ticker;
   return (event.event.markets || []).flatMap((market) => {

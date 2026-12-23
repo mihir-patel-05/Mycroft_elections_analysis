@@ -39,8 +39,8 @@ const isUrl = (path: string) => /^https?:\/\//.test(path);
 
 async function readText(path: string) {
   if (!isUrl(path)) return readFile(path, 'utf8');
-  // Dataverse sends a download on to its storage host, so any https host may answer.
-  const response = await providerFetch(path, { redirects: 'https', maxBytes: MAX_DOWNLOAD_BYTES, signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
+  // The operator typed this address, so it is its own base. Dataverse sends a download on to its storage host, so any https host may answer.
+  const response = await providerFetch(path, { base: path, redirects: 'https', maxBytes: MAX_DOWNLOAD_BYTES, signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
   if (!response.ok) throw new PastFileError(`${path} answered ${response.status}. Nothing was written.`);
   const bytes = Buffer.from(await response.arrayBuffer());
   console.log(`Downloaded ${path}\n  SHA-256 ${createHash('sha256').update(bytes).digest('hex')} (compare it with the publisher's, or with an earlier download)`);

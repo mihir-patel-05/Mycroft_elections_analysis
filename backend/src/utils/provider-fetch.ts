@@ -1,8 +1,8 @@
 /**
- * `fetch` for outside data providers. It refuses an address that is not https (plain http is for this machine only),
- * follows redirects only within the same host, and stops reading a body past a size cap, because many of these jobs
- * run inside the one API process. The answer comes back fully read, so `text()`, `json()` and `arrayBuffer()` on it
- * cannot stall or grow.
+ * `fetch` for outside data providers. It refuses an address that is not https (plain http is for this machine only) or
+ * not under the provider's base address from our settings, follows redirects only within the same host, and stops
+ * reading a body past a size cap, because many of these jobs run inside the one API process. The answer comes back
+ * fully read, so `text()`, `json()` and `arrayBuffer()` on it cannot stall or grow.
  */
 import type { InternalAxiosRequestConfig } from 'axios';
 import { isSecureProviderUrl } from './provider-url.js';
@@ -20,6 +20,8 @@ export const CIVICAPI_MAX_BYTES = 50 * MB;
 
 const MAX_REDIRECTS = 3;
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
+/** Every character a URL allows in a path as it is; `URL` has already percent-encoded the others it accepts. */
+const PLAIN_PATH = /^\/[\w.~!$&'()*+,;=:@%/-]*$/;
 /** Statuses that `Response` does not allow a body on. */
 const NO_BODY = new Set([204, 205, 304]);
 
@@ -32,6 +34,8 @@ export class ProviderRefusedError extends Error {
 }
 
 export interface ProviderFetchInit extends RequestInit {
+  /** The provider's address from our settings. It alone decides the host; the request must be this address or one below it. */
+  base: string;
   maxBytes?: number;
   /** `https` lets an operator's download move to another https host. Everything else stays on the first host. */
   redirects?: 'same-host' | 'https';
@@ -40,6 +44,19 @@ export interface ProviderFetchInit extends RequestInit {
 }
 
 // Messages name the host only: the rest of an address can hold an API key.
+
+/** The address to ask, built again from the base's own scheme and host, so nothing in `address` can choose them. */
+function underBase(address: string | URL, base: string): URL {
+  if (!isSecureProviderUrl(address) || !isSecureProviderUrl(base)) throw new ProviderRefusedError('A provider address must start with https://');
+  const allowed = new URL(base);
+  const asked = new URL(address);
+  const path = asked.pathname;
+  if (!PLAIN_PATH.test(path)) throw new ProviderRefusedError(`${allowed.host}: the path holds a character we do not send`);
+  const folder = allowed.pathname.replace(/\/+$/, '');
+  if (asked.origin !== allowed.origin || (path !== folder && !path.startsWith(`${folder}/`))) throw new ProviderRefusedError(`An address outside ${allowed.host}'s base address was refused`);
+  return new URL(asked.search ? `${allowed.origin}${path}?${asked.search.slice(1)}` : `${allowed.origin}${path}`);
+}
+
 function nextHop(from: URL, location: string, redirects: 'same-host' | 'https'): URL {
   const to = URL.canParse(location, from.href) ? new URL(location, from) : null;
   if (!to || !isSecureProviderUrl(to) || (redirects === 'same-host' && to.host !== from.host)) {
@@ -70,12 +87,11 @@ async function readCapped(response: Response, host: string, maxBytes: number): P
   }
 }
 
-export async function providerFetch(address: string | URL, init: ProviderFetchInit = {}): Promise<Response> {
-  const { maxBytes = PROVIDER_MAX_BYTES, redirects = 'same-host', fetchImpl = fetch, ...request } = init;
-  if (!isSecureProviderUrl(address)) throw new ProviderRefusedError('A provider address must start with https://');
-  let url = new URL(address);
+export async function providerFetch(address: string | URL, init: ProviderFetchInit): Promise<Response> {
+  const { base, maxBytes = PROVIDER_MAX_BYTES, redirects = 'same-host', fetchImpl = fetch, ...request } = init;
+  let url = underBase(address, base);
   for (let hops = 0; ; hops++) {
-    const response = await fetchImpl(hops === 0 ? address : url.href, { ...request, redirect: 'manual' });
+    const response = await fetchImpl(url.href, { ...request, redirect: 'manual' });
     const location = REDIRECTS.has(response.status) ? response.headers.get('location') : null;
     if (location) {
       await response.body?.cancel().catch(() => {});

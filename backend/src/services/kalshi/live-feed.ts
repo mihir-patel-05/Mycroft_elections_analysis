@@ -92,7 +92,7 @@ export async function getJson<T>(url: string): Promise<T | null> {
     let delay = 500 * 2 ** attempt;
     try {
       await restPacer.wait();
-      const response = await providerFetch(url, { signal: AbortSignal.timeout(8000), headers: { Accept: 'application/json' } });
+      const response = await providerFetch(url, { base: env.KALSHI_REST_URL, signal: AbortSignal.timeout(8000), headers: { Accept: 'application/json' } });
       if (response.status === 404) return null;
       if (response.ok) return response.json() as Promise<T>;
       if ((response.status !== 429 && response.status < 500) || attempt >= 4) throw new Error(`Kalshi REST returned ${response.status}`);

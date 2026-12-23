@@ -394,6 +394,7 @@ export class VoteHubClient {
       this.requestCount++;
       try {
         const response = await providerFetch(url, {
+          base: this.baseUrl,
           fetchImpl: this.fetchImpl,
           signal: AbortSignal.timeout(30_000),
           headers: { Accept: 'application/json', 'User-Agent': VOTEHUB_USER_AGENT },

@@ -92,6 +92,7 @@ export class FredClient {
       this.requestCount++;
       try {
         const response = await providerFetch(url, {
+          base: this.options.baseUrl,
           fetchImpl: this.fetchImpl,
           signal: AbortSignal.timeout(30_000),
           headers: { Accept: 'application/json', 'User-Agent': 'VoteInformed-FRED-sync/1.0 (+https://github.com/mihir-patel-05/2026Midterms)' },

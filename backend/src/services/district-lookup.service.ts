@@ -164,7 +164,7 @@ export class DistrictLookupService {
 
     let response: Response;
     try {
-      response = await providerFetch(url, { fetchImpl: this.fetchImpl, maxBytes: MAX_BYTES, signal: AbortSignal.timeout(10_000) });
+      response = await providerFetch(url, { base: this.options.baseUrl, fetchImpl: this.fetchImpl, maxBytes: MAX_BYTES, signal: AbortSignal.timeout(10_000) });
     } catch {
       console.warn('⚠️  Geocodio lookup failed: network error');
       throw new DistrictLookupError('unavailable', 'District lookup is unavailable');
