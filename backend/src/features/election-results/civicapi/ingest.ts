@@ -17,6 +17,7 @@ import { Prisma, type PrismaClient } from '@prisma/client';
 import { STATE_FIPS_TO_POSTAL } from '../../../services/census/census-client.js';
 import { CIVICAPI_SOURCE_KEY } from '../../../services/ballot/ballot-sync.js';
 import { nameParts } from '../../../utils/person-name.js';
+import { certifiedSelect, isCertified } from '../final-status.js';
 import { publishSnapshot } from '../publication.js';
 import type { ResultsParseIssue } from '../parser.js';
 import { diskArtifactStore, type ArtifactStore } from '../artifact-store.js';
@@ -89,6 +90,8 @@ export class IngestMemory {
   readonly counties = new Map<string, string>();
   countyVersionId: string | null = null;
   readonly callMisses = new Map<string, number>();
+  /** Call differences on certified races already warned about, so the loop does not repeat one every cycle. */
+  readonly certifiedCallWarnings = new Set<string>();
   testDataPurged = false;
 }
 
@@ -281,8 +284,8 @@ async function publishRace(
   const status = reportingStatus(votes, update.percentReporting);
   await db.$transaction(async (tx) => {
     // Read here, not from the cycle's context: an editor may certify the race while a pass is running.
-    const current = await tx.contest.findUnique({ where: { id: contest.id }, select: { currentSnapshot: { select: { certification: true } } } });
-    if (current?.currentSnapshot?.certification === 'CERTIFIED') throw new CertifiedCountError();
+    const current = await tx.contest.findUnique({ where: { id: contest.id }, select: certifiedSelect });
+    if (current && isCertified(current)) throw new CertifiedCountError();
     const rootId = await reportingUnit(tx, memory, ctx.sourceId, {
       sourceUnitId: `race:${update.sourceContestId}`, name: update.name, type: update.race.officeType === 'SENATE' ? 'STATE' : 'DISTRICT', parentId: null, geographyUnitId: null,
     });
@@ -351,7 +354,7 @@ async function publishRace(
 /**
  * Records civicAPI's calls for one race: new ones are added, ones missing from
  * `RETRACT_AFTER_MISSES` documents in a row are retracted. A detail document's `called_at`
- * replaces a first-seen time.
+ * replaces a first-seen time. A certified race keeps its calls; a difference is a warning.
  */
 async function syncCalls(
   db: PrismaClient,
@@ -366,9 +369,26 @@ async function syncCalls(
     .map((call) => ({ ...call, candidacyId: contest.candidacies.get(call.sourceCandidateId) }))
     .filter((call): call is typeof call & { candidacyId: string } => Boolean(call.candidacyId));
   const active = contest.activeCalls.filter((call) => call.isTestData === meta.testData);
+  const same = (a: { candidacyId: string; kind: string }, b: { candidacyId: string; kind: string }) => a.candidacyId === b.candidacyId && a.kind === b.kind;
+  const dropped = active.filter((call) => !wanted.some((item) => same(item, call)));
+  const added = wanted.filter((call) => !active.some((item) => same(item, call)));
+  if (dropped.length > 0 || added.length > 0) {
+    // Read here, not from the cycle's context: an editor may certify the race while a pass is running.
+    const current = await db.contest.findUnique({ where: { id: contest.id }, select: certifiedSelect });
+    if (current && isCertified(current)) {
+      const describe = (calls: Array<{ candidacyId: string; kind: string }>) => calls.map((call) => {
+        const sourceId = [...contest.candidacies].find(([, id]) => id === call.candidacyId)?.[0];
+        return `${update.candidates.find((candidate) => candidate.sourceCandidateId === sourceId)?.name ?? 'a candidate it no longer lists'} (${call.kind.toLowerCase()})`;
+      }).join(', ');
+      const difference = [added.length > 0 ? `now calls ${describe(added)}` : '', dropped.length > 0 ? `no longer calls ${describe(dropped)}` : ''].filter(Boolean).join(' and ');
+      const warning = `${contest.label}: certified; civicAPI ${difference}. Its calls were left as they are; compare them with the state's page`;
+      if (!memory.certifiedCallWarnings.has(warning)) outcome.warnings.push(warning);
+      memory.certifiedCallWarnings.add(warning);
+      return;
+    }
+  }
   for (const call of active) {
-    const still = wanted.some((item) => item.candidacyId === call.candidacyId && item.kind === call.kind);
-    if (still) {
+    if (!dropped.includes(call)) {
       memory.callMisses.delete(call.id);
       if (!call.calledAtSource && update.calledAt) {
         await db.raceCall.update({ where: { id: call.id }, data: { calledAt: new Date(update.calledAt), calledAtSource: true } });
@@ -384,8 +404,7 @@ async function syncCalls(
     contest.activeCalls = contest.activeCalls.filter((item) => item.id !== call.id);
     outcome.callsRetracted.push(`${contest.label} ${call.kind.toLowerCase()} call retracted`);
   }
-  for (const call of wanted) {
-    if (active.some((item) => item.candidacyId === call.candidacyId && item.kind === call.kind)) continue;
+  for (const call of added) {
     const created = await db.raceCall.create({
       data: {
         contestId: contest.id, candidacyId: call.candidacyId, sourceId: ctx.sourceId, kind: call.kind,

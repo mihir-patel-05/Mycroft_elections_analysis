@@ -730,6 +730,30 @@ test('final rounds, runoffs, deadlines and the overview; wrong input writes noth
   assert.equal(await db.certificationEvent.count({ where: { sourceId: source.id } }), events);
 }));
 
+test('calls on a certified race stay as they are; what the feed changed is a warning, and an uncertified race still follows it', { skip: !testDatabaseUrl }, () => withDatabase(async (db) => {
+  const { source, finals, feed, contest } = await lockedRecord(db);
+  const ga = await contest('GA');
+  const calls = () => db.raceCall.findMany({ where: { contestId: ga.id }, orderBy: { id: 'asc' }, select: { id: true, candidacyId: true, kind: true, retractedAt: true } });
+  const entry = await recordEntry(db, { state: 'GA', type: 'CERTIFIED', races: ['GA-SEN'], effectiveAt: '2026-11-20', sourceUrl: GA_PAGE }, await entryContext('2026-12-01T15:00:00Z'));
+  const before = await calls();
+  assert.equal(before.length, 1);
+
+  // The feed drops the winner and names another, in two documents in a row.
+  const [winner, other] = (feed.docs[87087] as { candidates: Array<{ name: string; winner: boolean }> }).candidates.sort((a, b) => Number(b.winner) - Number(a.winner));
+  winner.winner = false;
+  other.winner = true;
+  for (let pass = 0; pass < 3; pass++) assert.equal((await finals.finalsPass({ states: ['GA'] })).calls.length, 0);
+  assert.deepEqual(await calls(), before);
+  const warnings = await db.ingestionError.findMany({ where: { ingestionRun: { sourceId: source.id }, message: { contains: 'GA-SEN: certified; civicAPI now calls' } } });
+  assert.equal(warnings.length, 1);
+  assert(warnings[0].message.includes(`now calls ${other.name} (winner) and no longer calls ${winner.name} (winner)`), warnings[0].message);
+
+  // Reopened, the race follows the feed again.
+  await undoEntry(db, { state: 'GA', entryId: entry.entryId }, await entryContext('2026-12-02T15:00:00Z'));
+  for (let pass = 0; pass < 2; pass++) await finals.finalsPass({ states: ['GA'] });
+  assert.notDeepEqual(await calls(), before);
+}));
+
 /** Runs the ballot sync for Georgia's Senate race; `georgia` changes what civicAPI lists for it. Every other race has no `elections` row, so it is skipped. */
 async function ballotSync(db: PrismaClient, georgia: (region: { candidates: Array<Record<string, unknown>> | null; election_id: unknown }) => void) {
   const regions = (office: 'HOUSE' | 'SENATE') => Object.fromEntries(ballotRaces(2026)!.filter((race) => race.officeType === office).map((race) => [
