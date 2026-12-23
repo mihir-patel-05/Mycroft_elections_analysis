@@ -8,6 +8,7 @@ import { EventEmitter } from 'node:events';
 import type { KeyObject } from 'node:crypto';
 import WebSocket from 'ws';
 import { env } from '../../config/env.js';
+import { safeErrorText } from '../../utils/safe-error.js';
 import { authHeaders, loadPrivateKey } from './auth.js';
 import { assignParties, buildCatalog, tickersTried, type CatalogMarket, type RaceCandidateName } from './catalog.js';
 import { loadRaceCandidates } from './race-candidates.js';
@@ -146,7 +147,7 @@ export class KalshiLiveFeed extends EventEmitter {
     try {
       this.key = loadPrivateKey(env.KALSHI_PRIVATE_KEY, env.KALSHI_PRIVATE_KEY_PATH);
     } catch (error) {
-      console.error('❌ Could not read the Kalshi private key; live feed disabled:', error instanceof Error ? error.message : error);
+      console.error('❌ Could not read the Kalshi private key; live feed disabled:', safeErrorText(error));
       return;
     }
     this.keyId = env.KALSHI_API_KEY_ID;
@@ -262,7 +263,7 @@ export class KalshiLiveFeed extends EventEmitter {
       return written;
     } catch (error) {
       this.capturedHour = 0; // Retry on the next check.
-      console.error('⚠️  Kalshi snapshot write failed:', error instanceof Error ? error.message : error);
+      console.error('⚠️  Kalshi snapshot write failed:', safeErrorText(error));
       return 0;
     }
   }
@@ -276,7 +277,7 @@ export class KalshiLiveFeed extends EventEmitter {
         console.log(`📈 Kalshi: ${note}; skipped`);
       }, env.KALSHI_TRACKED_EVENTS);
       const candidates = await this.raceCandidates().catch((error) => {
-        console.warn('⚠️  Could not load candidates for Kalshi party matching:', error instanceof Error ? error.message : error);
+        console.warn('⚠️  Could not load candidates for Kalshi party matching:', safeErrorText(error));
         return new Map<string, RaceCandidateName[]>();
       });
       const markets = mergePartialCatalog(assignParties(found, candidates), failed > 0 ? [...this.catalog.values()] : []);
@@ -298,7 +299,7 @@ export class KalshiLiveFeed extends EventEmitter {
         this.emit('snapshot');
       }
     } catch (error) {
-      console.error('⚠️  Kalshi catalog refresh failed:', error instanceof Error ? error.message : error);
+      console.error('⚠️  Kalshi catalog refresh failed:', safeErrorText(error));
       delay = CATALOG_RETRY_MS;
     }
     if (!this.stopped) this.after(delay, () => void this.refreshCatalog());
@@ -329,7 +330,7 @@ export class KalshiLiveFeed extends EventEmitter {
         headers: authHeaders(this.keyId, this.key, 'GET', path), handshakeTimeout: this.handshakeTimeoutMs, maxPayload: MAX_MESSAGE_BYTES,
       });
     } catch (error) {
-      console.error('❌ Could not open the Kalshi WebSocket:', error instanceof Error ? error.message : error);
+      console.error('❌ Could not open the Kalshi WebSocket:', safeErrorText(error));
       this.setStatus('degraded');
       this.after(MAX_BACKOFF_MS, () => this.connect());
       return;

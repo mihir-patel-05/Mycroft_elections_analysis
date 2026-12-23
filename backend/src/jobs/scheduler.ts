@@ -30,7 +30,7 @@ import {
 } from '../services/sync-lock.service.js';
 import { readMonitoringConfig } from '../services/monitoring/config.js';
 import { scheduleStaleDataCheck } from '../services/monitoring/stale-data.js';
-import { safeErrorText } from '../utils/safe-error.js';
+import { logError, safeErrorText } from '../utils/safe-error.js';
 
 // Configuration for scheduled syncs
 const SYNC_CONFIG = {
@@ -261,7 +261,7 @@ async function executeSync(leaseToken: string): Promise<void> {
     );
     console.log('='.repeat(70) + '\n');
   } catch (error: any) {
-    console.error('\n❌ Fatal error during scheduled sync:', error);
+    logError('\n❌ Fatal error during scheduled sync:', error);
 
     // Update sync log as failed
     await prisma.syncLog.update({
@@ -272,7 +272,7 @@ async function executeSync(leaseToken: string): Promise<void> {
           ? 'OpenFEC rejected the API key (check FEC_API_KEY)'
           : error instanceof FecRateLimitedError
             ? `OpenFEC rate limit reached; retry after ${error.retryAt.toISOString()}`
-            : error.message,
+            : safeErrorText(error),
         completedAt: new Date(),
         duration: Date.now() - startTime,
       },
@@ -291,7 +291,7 @@ async function runBallotJob(trigger: string): Promise<void> {
     await runBallotSync({ apply: true });
   } catch (error) {
     if (error instanceof SyncAlreadyRunningError) console.log('🗳️  Ballot sync skipped: another run holds the lease');
-    else console.error('❌ Ballot sync failed:', error instanceof Error ? error.message : error);
+    else console.error('❌ Ballot sync failed:', safeErrorText(error));
   }
 }
 
@@ -324,7 +324,7 @@ export function initializeScheduler(): void {
         try {
           await runScheduledSync();
         } catch (error) {
-          console.error('❌ Scheduled sync failed:', error);
+          logError('❌ Scheduled sync failed:', error);
         }
       },
       {
@@ -344,7 +344,7 @@ export function initializeScheduler(): void {
         try {
           await runScheduleESync(SYNC_CONFIG.cycle);
         } catch (error) {
-          console.error('❌ Scheduled outside spending sync failed:', error instanceof Error ? error.message : error);
+          console.error('❌ Scheduled outside spending sync failed:', safeErrorText(error));
         }
       },
       { timezone: 'America/New_York' },
@@ -366,7 +366,7 @@ export function initializeScheduler(): void {
         try {
           await syncIdeologyScores();
         } catch (error) {
-          console.error('❌ Scheduled ideology sync failed:', error);
+          logError('❌ Scheduled ideology sync failed:', error);
         }
       },
       { timezone: 'America/New_York' }
@@ -387,7 +387,7 @@ export function initializeScheduler(): void {
           console.log(`📈 FRED sync ${stats.status}: ${stats.failures} series failed`);
         } catch (error) {
           if (error instanceof SyncAlreadyRunningError) console.log('📈 FRED sync skipped: another run holds the lease');
-          else console.error('❌ Scheduled FRED sync failed:', error instanceof Error ? error.message : error);
+          else console.error('❌ Scheduled FRED sync failed:', safeErrorText(error));
         }
       },
       { timezone: 'America/New_York' },
@@ -413,7 +413,7 @@ export function initializeScheduler(): void {
         console.log(fuelSyncLine(why, stats));
       } catch (error) {
         if (error instanceof SyncAlreadyRunningError) console.log('⛽ Fuel sync skipped: another run holds the lease');
-        else console.error('❌ Fuel sync failed:', error instanceof Error ? error.message : error);
+        else console.error('❌ Fuel sync failed:', safeErrorText(error));
       }
     };
     cron.schedule('20 9 * * 2,3', () => runFuel('scheduled'), { timezone: 'America/New_York' });
@@ -439,7 +439,7 @@ export function initializeScheduler(): void {
         console.log(`🚢 Census imports sync (${why}) ${stats.status}: ${stats.year}, ${stats.states} states, ${stats.requests} requests${failed}${stats.error ? ` (${stats.error})` : ''}`);
       } catch (error) {
         if (error instanceof SyncAlreadyRunningError) console.log('🚢 Census imports sync skipped: another run holds the lease');
-        else console.error('❌ Census imports sync failed:', error instanceof Error ? error.message : error);
+        else console.error('❌ Census imports sync failed:', safeErrorText(error));
       }
     };
     cron.schedule('30 10 12 * *', () => runTrade('scheduled'), { timezone: 'America/New_York' });
@@ -454,7 +454,7 @@ export function initializeScheduler(): void {
         const { runSettlementSync } = await import('../services/kalshi/run-settlements.js');
         if (!(await runSettlementSync())) console.log(`🏁 Kalshi settlements (${why}) skipped: another run holds the lease`);
       } catch (error) {
-        console.error(`❌ Kalshi settlements (${why}) failed:`, error instanceof Error ? error.message : error);
+        console.error(`❌ Kalshi settlements (${why}) failed:`, safeErrorText(error));
       }
     };
     cron.schedule('10 11 * * *', () => runSettlements('scheduled'), { timezone: 'America/New_York' });
@@ -471,7 +471,7 @@ export function initializeScheduler(): void {
         const { archiveLine, runDailySignalArchive } = await import('../services/signal-archive/run-signal-archive.js');
         console.log(archiveLine(why, await runDailySignalArchive()));
       } catch (error) {
-        console.error(`❌ Signal archive (${why}) failed:`, error instanceof Error ? error.message : error);
+        console.error(`❌ Signal archive (${why}) failed:`, safeErrorText(error));
       }
     };
     cron.schedule('5 12-23 * * *', () => runArchive('scheduled'), { timezone: 'America/New_York' });
@@ -504,7 +504,7 @@ export function initializeScheduler(): void {
           console.log(`🗳️  Poll sync ${stats.status}: ${stats.inserted} new, ${stats.updated} changed, ${stats.needsReview} waiting for review`);
         } catch (error) {
           if (error instanceof SyncAlreadyRunningError) console.log('🗳️  Poll sync skipped: another run holds the lease');
-          else console.error('❌ Scheduled poll sync failed:', error instanceof Error ? error.message : error);
+          else console.error('❌ Scheduled poll sync failed:', safeErrorText(error));
         }
       },
       { timezone: 'America/New_York' },
@@ -571,6 +571,6 @@ export async function triggerManualSync(): Promise<void> {
   console.log('\n🔧 Manual sync triggered via API');
   const leaseToken = await claimSyncLease();
   void executeSync(leaseToken).catch((error) => {
-    console.error('❌ Manual sync failed:', error);
+    logError('❌ Manual sync failed:', error);
   });
 }
