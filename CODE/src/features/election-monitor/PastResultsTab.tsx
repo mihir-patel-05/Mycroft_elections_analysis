@@ -70,9 +70,9 @@ function MarginHistory({ series, years, title }: { series: Array<number | null> 
                 <th scope="row">{year}</th>
                 <td>{value === null ? "Not reported" : leanLabel(value)}</td>
                 <td aria-hidden="true">
-                  {value !== null && (
-                    <span className="em-past-bar" data-side={value >= 0 ? "d" : "r"}
-                      style={{ "--w": `${(Math.abs(value) / max) * 50}%`, "--c": value >= 0 ? BIN_COLORS.D2 : BIN_COLORS.R2 } as CSSProperties} />
+                  {value !== null && value !== 0 && (
+                    <span className="em-past-bar" data-side={value > 0 ? "d" : "r"}
+                      style={{ "--w": `${(Math.abs(value) / max) * 50}%`, "--c": value > 0 ? BIN_COLORS.D2 : BIN_COLORS.R2 } as CSSProperties} />
                   )}
                 </td>
               </tr>
