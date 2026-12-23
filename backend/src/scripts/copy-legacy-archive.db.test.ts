@@ -213,6 +213,16 @@ test('checkUrls refuses a missing or repeated URL', () => {
   });
 });
 
+test('checkUrls asks for encryption on a public address, and never repeats the password', () => {
+  const at = (host: string, options = '') => `postgresql://owner:hunter2@${host}/x${options}`;
+  const check = (target: string) => checkUrls({ LEGACY_ARCHIVE_DATABASE_URL: at('localhost'), DATABASE_URL: target });
+  for (const target of [at('db.example.com:5432'), at('db.example.com', '?sslmode=prefer'), at('203.0.113.5'), at('[2001:db8::1]')]) {
+    assert.throws(() => check(target), (error: Error) => /DATABASE_URL is a public address, so add sslmode=require/.test(error.message) && !error.message.includes('hunter2'));
+  }
+  assert.throws(() => check('not a url hunter2'), (error: Error) => /is not a database URL/.test(error.message) && !error.message.includes('hunter2'));
+  for (const target of [at('127.0.0.1:55432'), at('[::1]'), at('postgres.railway.internal:5432'), at('db.example.com', '?sslmode=require&sslaccept=strict')]) assert.equal(check(target).targetUrl, target);
+});
+
 test('refuses two connections to the same database', { skip }, async () => {
   await assert.rejects(runCopy(mycroft, mycroft, { apply: false, log: quiet }), /same database/);
 });
