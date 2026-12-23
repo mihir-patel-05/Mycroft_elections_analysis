@@ -32,7 +32,9 @@ export function httpUrl(value: string): string {
   } catch {
     throw new CertificationInputError('The source must be a full link to the state’s page (https://…)');
   }
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new CertificationInputError('The source must be an http(s) link');
+  if (url.protocol !== 'https:') throw new CertificationInputError('The source must be an https:// link');
+  // "https://sos.ga.gov@example.com" opens example.com, under a link readers take for the state's.
+  if (url.username || url.password) throw new CertificationInputError('The source must not have a name or an @ before the site’s address');
   return url.toString();
 }
 
