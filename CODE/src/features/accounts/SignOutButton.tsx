@@ -9,7 +9,7 @@ export function SignOutButton({ className = "btn sm" }: { className?: string }) 
   const { email } = account.data.user;
   return (
     <>
-      <button type="button" className={className} onClick={() => void signOut()} disabled={pending} title={`Signed in as ${email}`} aria-label={`Sign out ${email}`}>
+      <button type="button" className={className} onClick={() => void signOut()} disabled={pending} title={`Signed in as ${email}`} aria-label="Sign out">
         {pending ? "Signing out…" : "Sign out"}
       </button>
       {error ? <span role="alert" className="k">{error}</span> : null}
