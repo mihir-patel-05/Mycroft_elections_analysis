@@ -1,9 +1,10 @@
 import 'dotenv/config';
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, test } from 'node:test';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import { hashPassword } from '../services/passwords.js';
+import { saveAdmin } from '../services/staff-accounts.js';
 import { startStaffServer } from './staff-test-server.js';
 import { testDatabase } from '../utils/test-database.js';
 
@@ -35,18 +36,42 @@ describe('admin sign-in and sessions', { skip: !testDatabaseUrl }, () => {
     await db.$disconnect();
   });
 
-  test('guesses from many addresses make the account wait, but not at the owner\'s own address', async () => {
-    assert.equal((await verify(PASSWORD, '192.0.2.77')).status, 200);
-    for (let i = 0; i < 5; i += 1) assert.equal((await verify('wrong password', `198.51.100.${i}`)).status, 401);
-    const refused = await verify(PASSWORD, '198.51.100.9');
+  test('guesses from many addresses make the account wait, but not where the owner signed in before', async () => {
+    for (const place of ['192.0.2.77', '192.0.2.78']) assert.equal((await verify(PASSWORD, place)).status, 200);
+    for (let i = 0; i < 10; i += 1) assert.equal((await verify('wrong password', `198.51.100.${i}`)).status, 401);
+    const refused = await verify(PASSWORD, '198.51.100.20');
     assert.equal(refused.status, 429);
     assert.ok(Number(refused.headers.get('retry-after')) > 0);
     assert.equal((await verify(PASSWORD, '192.0.2.77')).status, 200);
   });
 
+  test('guesses from one address never keep the owner out, even at a first sign-in', async () => {
+    const statuses = [];
+    for (let i = 0; i < 12; i += 1) statuses.push((await verify('wrong password', '198.51.100.40')).status);
+    assert.deepEqual(statuses, [...Array(10).fill(401), 429, 429]);
+    assert.equal((await verify(PASSWORD, '192.0.2.80')).status, 200);
+  });
+
+  test('during guesses from many addresses, a password reset lets the owner in at a new address', async () => {
+    const guess = async () => { for (let i = 0; i < 10; i += 1) await verify('wrong password', `198.51.100.${i + 50}`); };
+    await guess();
+    assert.equal((await verify(PASSWORD, '192.0.2.81')).status, 429);
+    await saveAdmin(db, { username, password: `${PASSWORD} again` });
+    await guess();
+    assert.equal((await verify(`${PASSWORD} again`, '192.0.2.81')).status, 200);
+  });
+
+  test('being told to wait does not use up an address\'s attempts', async () => {
+    for (let i = 0; i < 10; i += 1) await verify('wrong password', `198.51.100.${i + 70}`);
+    for (let i = 0; i < 12; i += 1) assert.equal((await verify(PASSWORD, '192.0.2.82')).status, 429);
+    const key = createHash('sha256').update(`admin:${username}`).digest('hex');
+    await db.loginThrottle.update({ where: { key }, data: { blockedUntil: new Date(0) } });
+    assert.equal((await verify(PASSWORD, '192.0.2.82')).status, 200);
+  });
+
   test('a name with no account gets the same answers as a real one', async () => {
     const missing = `${PREFIX}nobody-${randomUUID()}`;
-    for (let i = 0; i < 5; i += 1) {
+    for (let i = 0; i < 10; i += 1) {
       const [real, made] = [await verify('wrong password', `203.0.113.${i}`), await verify('wrong password', `203.0.113.${i + 10}`, missing)];
       assert.deepEqual([made.status, await made.json()], [real.status, await real.json()]);
     }
@@ -64,7 +89,6 @@ describe('admin sign-in and sessions', { skip: !testDatabaseUrl }, () => {
     t.mock.method(console, 'log', (...parts: unknown[]) => { lines.push(parts.join(' ')); });
     const alerts = t.mock.method(console, 'error', () => {});
     const { id } = await db.adminUser.findUniqueOrThrow({ where: { username } });
-    // From the owner's address, so no wait gets in the way; it is under the 10 failures one address may make.
     await verify(PASSWORD, '203.0.113.60');
     await verify('wrong password', '203.0.113.60');
     const [ok, failed] = lines.map((line) => JSON.parse(line) as Record<string, unknown>);
