@@ -18,6 +18,9 @@ FROM nginx:alpine AS runner
 
 COPY --from=builder /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/templates/default.conf.template
+# Fill in only these names, so no other variable can replace part of nginx.conf ($uri, for example).
+ENV NGINX_ENVSUBST_FILTER='^(PORT|VITE_API_URL)$'
+COPY 15-check-api-address.sh /docker-entrypoint.d/
 
 # nginx.conf names the API as the only other site the page may talk to.
 ARG VITE_API_URL=http://localhost:3001
