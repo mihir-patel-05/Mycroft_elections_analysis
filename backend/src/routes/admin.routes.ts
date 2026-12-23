@@ -2,10 +2,12 @@ import { Router } from 'express';
 import { adminController, verifyAdminAuth } from '../controllers/admin.controller.js';
 import { deadlineController } from '../controllers/deadline.controller.js';
 import rateLimit from 'express-rate-limit';
+import { rateLimitKey } from '../utils/client-key.js';
 
 const router = Router();
 
 const loginLimiter = rateLimit({
+  keyGenerator: rateLimitKey,
   windowMs: 15 * 60 * 1000,
   max: 10,
   standardHeaders: true,

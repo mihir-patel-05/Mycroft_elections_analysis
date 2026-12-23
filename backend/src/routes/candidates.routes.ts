@@ -6,6 +6,7 @@ import { verifySyncAuth } from '../middleware/sync-auth.js';
 import { oneFecSync } from './sync.routes.js';
 import { candidateOutsideSpendingHandler, outsideSpendingCache } from './outside-spending.routes.js';
 import { cache } from '../utils/v1-http.js';
+import { rateLimitKey } from '../utils/client-key.js';
 
 const router = Router();
 // FEC data is synced daily.
@@ -14,6 +15,7 @@ const synced = cache('standard');
 // The two breakdowns below read far more rows than any other page, so they get a tenth of the public allowance. A
 // candidate page asks for each once: 150 candidates per address every 15 minutes.
 const breakdownLimiter = rateLimit({
+  keyGenerator: rateLimitKey,
   windowMs: 15 * 60 * 1000,
   max: 300,
   message: { error: 'Too many finance requests, please try again later.' },

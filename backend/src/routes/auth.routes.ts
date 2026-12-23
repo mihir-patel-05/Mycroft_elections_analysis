@@ -6,6 +6,7 @@ import {
 } from '../features/accounts/accounts.js';
 import { readCookie, SESSION_COOKIE, sessionCookieOptions, type CookieSettings } from '../features/accounts/cookie.js';
 import { createGoogleIdTokenVerifier, GoogleTokenError, type VerifyGoogleIdToken } from '../features/accounts/google-id-token.js';
+import { rateLimitKey } from '../utils/client-key.js';
 
 export interface AuthSettings {
   /** ACCOUNTS_ENABLED and GOOGLE_CLIENT_ID both set. */
@@ -67,6 +68,7 @@ export function createAuthRouter({ db, settings, verify }: AuthRouterOptions): R
     else res.status(415).json({ error: 'Send JSON (Content-Type: application/json)' });
   };
   const limiter = rateLimit({
+    keyGenerator: rateLimitKey,
     windowMs: 15 * 60 * 1000,
     max: settings.rateLimitMax,
     standardHeaders: true,

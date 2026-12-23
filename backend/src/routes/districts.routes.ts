@@ -3,11 +3,13 @@ import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { DistrictLookupError, districtLookupService } from '../services/district-lookup.service.js';
 import { cache } from '../utils/v1-http.js';
+import { rateLimitKey } from '../utils/client-key.js';
 
 const router = Router();
 
 // Each lookup is billed by Geocodio, so this is far stricter than the public API limit.
 const lookupLimiter = rateLimit({
+  keyGenerator: rateLimitKey,
   windowMs: 15 * 60 * 1000,
   max: 20,
   message: { error: 'Too many address lookups, please try again later.' },
@@ -18,6 +20,7 @@ const lookupLimiter = rateLimit({
 // The whole site shares one daily allowance (GEOCODIO_DAILY_LOOKUP_LIMIT, 1,000 addresses), so no single address on the
 // internet may take more than a small part of it.
 const dailyLookupLimiter = rateLimit({
+  keyGenerator: rateLimitKey,
   windowMs: 24 * 60 * 60 * 1000,
   max: 60,
   message: { error: 'Too many address lookups today, please try again tomorrow.' },

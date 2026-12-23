@@ -4,6 +4,7 @@ import rateLimit from 'express-rate-limit';
 import { env } from '../config/env.js';
 import { isPlaceholder } from '../config/placeholders.js';
 import { logSignIn } from '../services/sign-in-log.js';
+import { rateLimitKey } from '../utils/client-key.js';
 
 const MIN_KEY_LENGTH = 32;
 if (env.SYNC_API_KEY && !isPlaceholder(env.SYNC_API_KEY) && env.SYNC_API_KEY.length < MIN_KEY_LENGTH) {
@@ -12,6 +13,7 @@ if (env.SYNC_API_KEY && !isPlaceholder(env.SYNC_API_KEY) && env.SYNC_API_KEY.len
 
 /** Wrong keys per address. Checked before the key, so an address that keeps guessing can't tell when it is right. */
 const wrongKeyLimiter = rateLimit({
+  keyGenerator: rateLimitKey,
   windowMs: 15 * 60 * 1000,
   max: 20,
   standardHeaders: true,

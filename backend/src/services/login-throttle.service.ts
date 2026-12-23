@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
+import { clientKey } from '../utils/client-key.js';
 
 /** Attempts in a row before an account name has to wait, and how the wait grows: 5 s, 10 s, 20 s, up to 5 minutes. */
 const FREE_ATTEMPTS = 5;
@@ -36,7 +37,7 @@ export async function claimLoginAttempt(
         ELSE ${now}::timestamptz + make_interval(secs => LEAST(${MAX_WAIT_SECONDS}::int, ${FIRST_WAIT_SECONDS}::int * power(2, LEAST(t."failures" + 1 - ${FREE_ATTEMPTS}::int, 20))))
       END,
       "updated_at" = ${now}::timestamptz
-      WHERE t."blocked_until" IS NULL OR t."blocked_until" <= ${now}::timestamptz OR t."known_address" = ${address ?? null}::text
+      WHERE t."blocked_until" IS NULL OR t."blocked_until" <= ${now}::timestamptz OR t."known_address" = ${address ? clientKey(address) : null}::text
     RETURNING "failures"
   `;
   if (rows.length === 0) {
@@ -53,6 +54,6 @@ export async function claimLoginAttempt(
 
 /** After a good sign-in, or a password reset (no address): the next attempts start from zero. */
 export async function clearLoginFailures(db: PrismaClient, area: LoginArea, name: string, address?: string, now = new Date()): Promise<void> {
-  const cleared = { failures: 0, blockedUntil: null, updatedAt: now, ...(address ? { knownAddress: address } : {}) };
+  const cleared = { failures: 0, blockedUntil: null, updatedAt: now, ...(address ? { knownAddress: clientKey(address) } : {}) };
   await db.loginThrottle.upsert({ where: { key: keyFor(area, name) }, create: { key: keyFor(area, name), ...cleared }, update: cleared });
 }

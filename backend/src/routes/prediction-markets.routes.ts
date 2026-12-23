@@ -7,6 +7,7 @@ import { getPredictionMarkets, isStateCode, knownStateCode } from '../services/p
 import { kalshiLiveFeed, type FeedStatus, type PriceDelta } from '../services/kalshi/live-feed.js';
 import { getMovers, historyWindow, MarketHistoryCache, parseRaceKey, type RaceRef } from '../services/kalshi/history.js';
 import { CACHE_POLICIES, cache } from '../utils/v1-http.js';
+import { clientKey, rateLimitKey } from '../utils/client-key.js';
 
 const router = Router();
 const MAX_STREAM_CLIENTS = 2000;
@@ -57,6 +58,7 @@ router.get('/kalshi/board', cache('live'), (_req, res) => {
 // The stream is outside the public rate limit (public-rate-limit.ts), and each new one sends the whole board. An
 // address may hold ten streams, so this is every one of them reopened three times a minute.
 const connectLimiter = rateLimit({
+  keyGenerator: rateLimitKey,
   windowMs: 60 * 1000,
   max: 30,
   message: { error: 'Too many new live connections, please try again in a minute.' },
@@ -73,7 +75,7 @@ router.get('/kalshi/stream', cache('stream'), connectLimiter, (req, res) => {
   // The visitor may have left while earlier middleware ran; nothing would free a slot taken now.
   if (res.destroyed) return;
   if (streamClients >= MAX_STREAM_CLIENTS) return res.status(503).json({ error: 'Too many live connections' });
-  const ip = req.ip ?? 'unknown';
+  const ip = clientKey(req.ip);
   const fromIp = streamClientsByIp.get(ip) ?? 0;
   if (fromIp >= MAX_STREAM_CLIENTS_PER_IP) return res.status(429).json({ error: 'Too many live connections from this address' });
   streamClients++;

@@ -1,11 +1,13 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { researcherAuth, researcherAuthController } from '../controllers/researcher-auth.controller.js';
+import { rateLimitKey } from '../utils/client-key.js';
 
 const router = Router();
 
 // As for admin sign-in: 10 failures per address in 15 minutes.
 const loginLimiter = rateLimit({
+  keyGenerator: rateLimitKey,
   windowMs: 15 * 60 * 1000,
   max: 10,
   standardHeaders: true,
