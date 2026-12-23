@@ -5,8 +5,8 @@ import type { Outcome, Side } from "@/features/simulator/model";
 import type { FieldCandidate } from "../api/types";
 import { SENATE_NOT_UP_2028, SENATE_SEAT_NOTES, SENATE_SEATS_2028 } from "../seats2028";
 import { isOldLink, mapFromText, mapText, readAddress, readMap, readMode, writeAddress, writeMap, writeMode } from "./address";
-import { brushesFor, initials, nomineeName } from "./brushes";
-import { countElectoral, countSenate, countStates, electoralVerdict, electoralWinner, isTie, leaders, picksFrom2024, senateMajority, senateVerdict } from "./count";
+import { brushesFor, brushesOfResult, initials, nomineeName } from "./brushes";
+import { countElectoral, countSenate, countStates, electoralVerdict, electoralWinner, isResult, isTie, leaders, picksFrom2024, senateMajority, senateVerdict } from "./count";
 import { clearMode, EMPTY_MAP, paint, UNITS, unitVotes, type YourMap } from "./picks";
 import { addSaved, readSaved, removeSaved, SAVED_LIMIT, savedSummary } from "./saved";
 import { buildYourLayer, unitLabel } from "./yourMapLayer";
@@ -180,6 +180,27 @@ describe("nominations", () => {
     expect(won).toEqual([{ key: "a", states: 2 }, { key: "b", states: 2 }, { key: "zz", states: 1 }]);
     expect(leaders(won)).toEqual(["a", "b"]);
     expect(leaders([])).toEqual([]);
+  });
+});
+
+describe("the 2024 result", () => {
+  const data = JSON.parse(readFileSync("public/data/past-results/president-2024.json", "utf8"));
+  const result = picksFrom2024(data);
+  const source = { name: "MIT", url: null, asOf: "2026-02-25", note: null };
+  it("is only a map with no 2028 nominee, so a link can't rename who ran", () => {
+    expect(isResult({ ...EMPTY_MAP, president: result }, result)).toBe(true);
+    expect(isResult(EMPTY_MAP, result)).toBe(false);
+    expect(isResult({ ...EMPTY_MAP, president: result }, null)).toBe(false);
+    const renamed = mapFromText(`${mapText({ ...EMPTY_MAP, president: result })}&radd=Pat+Invented&rnom=pat-invented`);
+    expect(nomineeName(FIELD, renamed, "R")).toBe("Pat Invented");
+    expect(isResult(renamed, result)).toBe(false);
+  });
+  it("names the candidates who ran", () => {
+    const map = { ...EMPTY_MAP, president: result };
+    const view = buildYourLayer(map, "president", brushesOfResult(brushesFor("president", map, FIELD), data.candidates), "2026-12-21", source).views.state!;
+    expect(view.heading).toBe("The actual 2024 result, to start from");
+    expect(view.legend.slice(0, 2).map((item) => item.label)).toEqual(["Kamala D Harris (D)", "Donald J Trump (R)"]);
+    expect(view.describe("OH").lines).toContain("2024 result: Donald J Trump.");
   });
 });
 

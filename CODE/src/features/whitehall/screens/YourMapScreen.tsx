@@ -10,9 +10,9 @@ import type { MapLayerId } from "../map/types";
 import { NoData, Pane, PartyMark, ReadState, ScreenHead, SourceLine } from "../ui/parts";
 import { mapFromText, mapText } from "../yourMap/address";
 import { BrushPanel } from "../yourMap/BrushPanel";
-import { brushesFor, nomineeName } from "../yourMap/brushes";
+import { brushesFor, brushesOfResult, nomineeName } from "../yourMap/brushes";
 import { ElectoralPane, NominationPane, SenatePane } from "../yourMap/Counts";
-import { picksFrom2024 } from "../yourMap/count";
+import { isResult, picksFrom2024 } from "../yourMap/count";
 import { KeepPanel } from "../yourMap/KeepPanel";
 import { ListPanel } from "../yourMap/ListPanel";
 import { peopleFor } from "../yourMap/lists";
@@ -60,8 +60,9 @@ export default function YourMapScreen() {
   const [said, setSaid] = useState("");
 
   const text = mapText(map);
-  const is2024 = mode === "president" && result2024 !== null && mapText({ ...map, president: result2024 }) === text;
-  const layer = useMemo(() => buildYourLayer(map, mode, brushes, today(), is2024 ? RESULT_2024_SOURCE : null), [map, mode, brushes, is2024]);
+  const is2024 = mode === "president" && isResult(map, result2024);
+  const shown = useMemo(() => (is2024 && past.data ? brushesOfResult(brushes, past.data.candidates) : brushes), [is2024, past.data, brushes]);
+  const layer = useMemo(() => buildYourLayer(map, mode, shown, today(), is2024 ? RESULT_2024_SOURCE : null), [map, mode, shown, is2024]);
   const onPaint = (unit: string) => {
     if (!isUnit(mode, unit)) {
       setSaid(`${unitName(unit)} has no Senate seat up in 2028.`);
@@ -133,7 +134,7 @@ export default function YourMapScreen() {
           <WhitehallMap layer={YOUR_MAP_LAYER} onLayer={ignore} geography="state" onGeography={ignore} geographies={STATES} layers={NO_LAYERS} height={430} extra={layer}
             selected={null} alsoSelected={last ? [last.slice(0, 2)] : undefined} onSelect={(place) => { if (place) onPaint(place); }} />
           <Pane title={mode === "senate" ? "Every seat, as buttons" : "Every state, as buttons"} actions={<span className="small">{isNomination(mode) && brushes.length === 0 ? "Nobody to paint with yet" : `Painting: ${painting}`}</span>}>
-            <StateGrid map={map} mode={mode} brushes={brushes} last={last} onPaint={onPaint} />
+            <StateGrid map={map} mode={mode} brushes={shown} last={last} onPaint={onPaint} />
             <p className="small ym-gap">Select a state to paint it. Select it again to clear it.{mode === "president" ? " Maine's and Nebraska's districts go the way their state does until you call them." : ""}</p>
             {mode === "president" ? <SourceLine sources={[ELECTORAL_VOTES_SOURCE]} /> : null}
           </Pane>

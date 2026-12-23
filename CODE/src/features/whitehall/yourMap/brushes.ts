@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import type { Side } from "@/features/simulator/model";
+import { personName, type PresidentYear } from "@/features/election-monitor/pastResults";
 import type { FieldCandidate } from "../api/types";
 import { PARTY_NAMES } from "../format";
 import type { FillToken, PlaceStyle } from "../map/types";
@@ -98,3 +99,7 @@ export function brushesFor(mode: Mode, map: YourMap, field: FieldCandidate[] | n
     { id: "T", label: "Toss-up", note: "too close for you to call", style: { fill: "zero", pattern: "waiting" }, tag: "T", round: false },
   ];
 }
+
+/** The brushes of a map that is a past result: the parties' real candidates then, never anyone from this map's address. */
+export const brushesOfResult = (brushes: Brush[], candidates: PresidentYear["candidates"]): Brush[] =>
+  brushes.map((brush) => (brush.id === "D" || brush.id === "R" ? { ...brush, label: personName(candidates[brush.id]) } : brush));
