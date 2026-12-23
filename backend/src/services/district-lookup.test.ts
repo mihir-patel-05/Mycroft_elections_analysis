@@ -89,6 +89,24 @@ test('cached results expire after a day', async () => {
   assert.equal(calls.length, 2);
 });
 
+test('people asking for one address at the same time share one lookup', async () => {
+  const { lookup, calls } = service([{ status: 200, body: { results: [austin] } }]);
+  const [first, second] = await Promise.all([lookup.lookupAddress('500 Congress Ave'), lookup.lookupAddress('500 congress ave')]);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(first, second);
+});
+
+test('memory holds no address as typed, and nothing at all after a day', async () => {
+  const { lookup, advance } = service([{ status: 200, body: { results: [austin] } }]);
+  await lookup.lookupAddress('12 Private Lane');
+  const { cache } = lookup as unknown as { cache: Map<string, unknown> };
+  assert.equal(cache.size, 1);
+  assert.doesNotMatch([...cache.keys()].join(), /private lane/i);
+  advance(24 * 60 * 60 * 1000);
+  lookup.dropExpired();
+  assert.equal(cache.size, 0);
+});
+
 test('the daily cap refuses lookups before Geocodio is called', async () => {
   const { lookup, calls } = service([{ status: 200, body: { results: [austin] } }], { dailyLookupLimit: 3 });
   await lookup.lookupAddress('first address');
