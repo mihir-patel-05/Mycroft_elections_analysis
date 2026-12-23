@@ -8,6 +8,7 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { prisma } from '../../config/database.js';
 import { env } from '../../config/env.js';
+import { CivicApiClient } from '../../features/election-results/civicapi/client.js';
 import { houseDistrict } from '../election.service.js';
 import { candidateService } from '../candidate.service.js';
 import { financeService } from '../finance.service.js';
@@ -64,12 +65,15 @@ export interface BallotSyncReport {
 }
 
 async function fetchJson(url: string): Promise<unknown> {
-  const response = await fetch(url, {
-    signal: AbortSignal.timeout(env.CIVICAPI_TIMEOUT_MS),
-    headers: { Accept: 'application/json', 'User-Agent': 'VoteInformed ballot sync (+https://civicapi.org attribution)' },
+  const { origin, pathname } = new URL(url);
+  // One client per read: a kept one would send the last ETag and could get an empty 304 back.
+  const client = new CivicApiClient({
+    baseUrl: origin,
+    timeoutMs: env.CIVICAPI_TIMEOUT_MS,
+    maxRps: env.CIVICAPI_MAX_RPS,
+    userAgent: 'VoteInformed ballot sync (+https://civicapi.org attribution)',
   });
-  if (!response.ok) throw new Error(`civicAPI ${new URL(url).pathname} returned ${response.status}`);
-  return response.json();
+  return (await client.get(pathname)).payload;
 }
 
 const NO_SURNAME = 'no FEC filer with that surname in this race';
