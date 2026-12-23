@@ -1,6 +1,7 @@
 # Railway Configuration for Backend API
 
 [build]
+# Nixpacks takes the Node version from `engines` in package.json. Change it there, in the Dockerfiles and in CI together.
 builder = "NIXPACKS"
 buildCommand = "npm ci && npm run build"
 

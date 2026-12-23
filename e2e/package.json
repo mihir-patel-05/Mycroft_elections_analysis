@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "engines": {
+    "node": "22.x"
+  },
   "description": "Smoke tests of the built API and web app together. CI runs them before a branch merges.",
   "scripts": {
     "test": "playwright test",

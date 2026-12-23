@@ -31,8 +31,8 @@ defaults:
     shell: bash
 
 env:
-  # The Dockerfiles build on node:20-alpine.
-  NODE_VERSION: ${{ vars.NODE_VERSION || '20' }}
+  # The same major version as the Dockerfiles (node:22-alpine) and `engines` in each package.json, which Railway reads.
+  NODE_VERSION: ${{ vars.NODE_VERSION || '22' }}
 
 jobs:
   # ---------------------------------------------------------------------------------------------

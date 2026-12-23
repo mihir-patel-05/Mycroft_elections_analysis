@@ -4,6 +4,9 @@
   "description": "Backend API for 2026 Federal Midterm Elections information",
   "main": "dist/server.js",
   "type": "module",
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "build": "prisma generate && npm run prisma:generate:polls && tsc",
