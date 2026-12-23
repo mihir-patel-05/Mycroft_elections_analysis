@@ -653,6 +653,12 @@ export async function dbBootstrapPayload(db: PrismaClient, config: ReadModelConf
   };
 }
 
+/** Every contest `dbCurrentResult` could answer for. */
+export async function dbContestIds(db: PrismaClient, config: ReadModelConfig): Promise<Set<string>> {
+  const rows = await db.contest.findMany({ where: { source: servableSourceWhere(config) }, select: { id: true } });
+  return new Set(rows.map((row) => row.id));
+}
+
 /** Null when the contest does not exist or its source is not servable. */
 export async function dbCurrentResult(db: PrismaClient, config: ReadModelConfig, contestId: string, now = new Date()) {
   const contest = await db.contest.findFirst({

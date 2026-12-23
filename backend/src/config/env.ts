@@ -1,5 +1,6 @@
 import { config } from 'dotenv';
 import { z } from 'zod';
+import { deployedMode } from './deployed-mode.js';
 import { settingProblems } from './env-problems.js';
 
 config();
@@ -112,6 +113,7 @@ const envSchema = z.object({
   NEWS_2028_AI_MODEL: z.string().trim().default('claude-haiku-5-5'),
   NEWS_2028_AI_DAILY_BUDGET_USD: z.string().regex(/^\d+(\.\d+)?$/).default('0.10'),
   PORT: z.string().default('3001'),
+  // A Railway deployment without it runs as production (deployed-mode.ts).
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   FEC_API_MAX_REQUESTS_PER_HOUR: z.string().default('1000'),
   // After the primaries, keep only general election candidates: the scheduled FEC
@@ -154,6 +156,9 @@ const envSchema = z.object({
   // Requests per visitor IP per 15 minutes on the public API. Visitors on one campus network or phone carrier share
   // an IP, and an open War Room tab makes about 60 requests in 15 minutes, so 600 ran out at about 10 people.
   PUBLIC_RATE_LIMIT_MAX: z.string().regex(/^[1-9]\d*$/).default('3000'),
+  // Requests per visitor IP per minute for what is answered from memory: /api/v1, the Kalshi stream, live streams and
+  // the War Room flags. An open War Room tab makes about 5 a minute, so 1,500 is about 300 tabs behind one address.
+  CACHED_RATE_LIMIT_MAX: z.string().regex(/^[1-9]\d*$/).default('1500'),
   RESULTS_POLL_INTERVAL_SECONDS: z.string().regex(/^[1-9]\d*$/).default('30'),
   RESULTS_PARSER_VERSION: z.string().default('unconfigured'),
   // civicAPI results ingestion (docs/plans/civicapi-results.md). The loop runs only when enabled,
@@ -248,8 +253,12 @@ if (
   throw new Error('RESEARCHER_JWT_SECRET must be explicitly set to at least 32 characters in production');
 }
 
+const { warnings, ...deployed } = deployedMode(process.env, parsed.data.RESEARCHER_JWT_SECRET);
+for (const warning of warnings) console.warn(`⚠️  ${warning}`);
+
 export const env = {
   ...parsed.data,
+  ...deployed,
   PORT: parseInt(parsed.data.PORT, 10),
   FEC_API_MAX_REQUESTS_PER_HOUR: parseInt(parsed.data.FEC_API_MAX_REQUESTS_PER_HOUR, 10),
   ITEMIZED_COMMITTEES_PER_RUN: parseInt(parsed.data.ITEMIZED_COMMITTEES_PER_RUN, 10),
@@ -298,6 +307,7 @@ export const env = {
     .filter(Boolean),
   RESULTS_STALE_AFTER_SECONDS: parseInt(parsed.data.RESULTS_STALE_AFTER_SECONDS, 10),
   PUBLIC_RATE_LIMIT_MAX: parseInt(parsed.data.PUBLIC_RATE_LIMIT_MAX, 10),
+  CACHED_RATE_LIMIT_MAX: parseInt(parsed.data.CACHED_RATE_LIMIT_MAX, 10),
   RESULTS_POLL_INTERVAL_SECONDS: parseInt(parsed.data.RESULTS_POLL_INTERVAL_SECONDS, 10),
   RESULTS_INGESTOR_ENABLED: parsed.data.RESULTS_INGESTOR_ENABLED === 'true',
   RESULTS_INGESTOR_IN_PROCESS: parsed.data.RESULTS_INGESTOR_IN_PROCESS === 'true',

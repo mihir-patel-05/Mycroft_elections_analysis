@@ -8,7 +8,7 @@ import { GeographySchema, type CompareData, type CompareRow, type ElectionInfo, 
 import { loadFacts } from './facts.js';
 import type { PastOffice } from './past-file.js';
 import { pastElections, pastHouseRacesIn, pastRaces, pastRacesAt, type Db, type PastRaceGroup } from './past-results.js';
-import { STATE_NAMES, countiesOf, countyChanged, countyState, parsePlace, placeName, type Geography, type Place } from './places.js';
+import { STATE_NAMES, countiesOf, countyChanged, countyState, isState, parsePlace, placeName, type Geography, type Place } from './places.js';
 import { linesOf, onEarlierLines, sameLines } from './redistricting.js';
 import { CURRENT_YEAR, countyRaces, type Results2026 } from './results-2026.js';
 
@@ -118,7 +118,7 @@ export function parseCompare(query: Record<string, unknown>, elections: Election
     }
   }
   const state = text('state');
-  if (state && !STATE_NAMES[state]) throw new HistoryInputError('state must be a two-letter code in capitals, such as PA.');
+  if (state && !isState(state)) throw new HistoryInputError('state must be a two-letter code in capitals, such as PA.');
   return { from, to, geography: geography.data, state };
 }
 

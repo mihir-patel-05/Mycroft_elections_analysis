@@ -9,7 +9,7 @@ import { getCount, getReplay, getReplayPrices, getReplayRace, none, onlyThisNigh
 import { DEFAULT_CUTOFF, EARLIEST_CUTOFF, getScorecard } from '../features/replay/scorecard-read.js';
 import { parseRaceKey } from '../services/kalshi/history.js';
 import { knownStateCode } from '../services/kalshi/shared.js';
-import { cache, respondV1 } from '../utils/v1-http.js';
+import { AnswerStore, cache, respondV1 } from '../utils/v1-http.js';
 
 /**
  * The election-night replay, how the count came in, and the signal scorecard under /api/v1 (#138):
@@ -21,6 +21,14 @@ router.use(['/replay', '/scorecard'], compression());
 // The night is over: only a finals pass or a certification changes an answer.
 const TTL_MS = 10 * 60_000;
 const POLICY = 'standard';
+/**
+ * These answers are the slowest to build. The scorecard takes any hour in October or later as its cut-off, about 800 of
+ * them. The four the site offers are kept with the replay; the others have a store of their own that builds one at a
+ * time, so asking for many hours never holds up what the site shows.
+ */
+const answers = new AnswerStore();
+const otherCutoffs = new AnswerStore({ maxLoads: 1 });
+const SITE_CUTOFFS = new Set([DEFAULT_CUTOFF, ...['2026-11-02T23:00:00Z', '2026-10-27T22:00:00Z', '2026-10-20T22:00:00Z'].map((iso) => Date.parse(iso) / 1000)]);
 const RACE_CODE = /^[A-Z]{2}-(SEN|\d{2})$/;
 
 const config = (): ReadConfig => ({ enabledProviderKeys: env.RESULTS_PROVIDER_ENABLED_IDS, showTestData: env.CIVICAPI_ACCEPT_TEST_DATA });
@@ -28,9 +36,9 @@ const bad = (res: Response, error: string) => res.status(400).json({ error });
 const text = (value: unknown) => (value === undefined ? null : typeof value === 'string' ? value : '');
 
 /** Answers for the year we hold. Other election years say why there is nothing, and any other year is a 404. */
-function answer(req: Request, res: Response, key: string, load: () => Promise<unknown>, { missing = 'Not found', otherYears = onlyThisNight } = {}) {
+function answer(req: Request, res: Response, key: string, load: () => Promise<unknown>, { missing = 'Not found', otherYears = onlyThisNight, store = answers } = {}) {
   const year = /^\d{4}$/.test(req.params.year) ? Number(req.params.year) : 0;
-  const options = { ttlMs: TTL_MS, cache: POLICY, missing } as const;
+  const options = { ttlMs: TTL_MS, cache: POLICY, missing, store } as const;
   if (year === REPLAY_YEAR) return respondV1(req, res, { ...options, key, load });
   if (YEARS_WITHOUT_NIGHT.has(year)) return respondV1(req, res, { ...options, key: otherYears, load: async () => none(otherYears) });
   return res.status(404).json({ error: 'No such election year' });
@@ -64,6 +72,7 @@ router.get('/scorecard/:year', cache(POLICY), (req, res) => {
   if (!(cutoff >= EARLIEST_CUTOFF && at <= DEFAULT_CUTOFF)) return bad(res, 'cutoff is a time from 2026-10-01T04:00:00Z to 2026-11-03T23:00:00Z');
   return answer(req, res, `scorecard:${cutoff}`, () => getScorecard(prisma, env.POLLS_ENABLED ? getPollsDb() : null, config(), { cutoff }), {
     otherYears: `We only scored the signals for ${REPLAY_YEAR}.`,
+    store: SITE_CUTOFFS.has(cutoff) ? answers : otherCutoffs,
   });
 });
 

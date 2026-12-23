@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { AddressInfo } from 'node:net';
 import express, { type Request, type Response } from 'express';
-import { CACHE_POLICIES, cache, cacheDefaults, clearV1Cache, envelope, respondV1, setCache } from './v1-http.js';
+import { AnswerStore, CACHE_POLICIES, cache, cacheDefaults, clearV1Cache, envelope, respondV1, setCache } from './v1-http.js';
 
 function fakeResponse() {
   const seen = { status: 200, headers: {} as Record<string, string>, body: undefined as unknown };
@@ -59,6 +59,55 @@ test('a missing thing is a 404; a failure is an uncached 503 that the next reque
   const retried = fakeResponse();
   await respondV1(request(), retried.res, options(async () => envelope({ ok: true })));
   assert.equal(retried.seen.status, 200);
+});
+
+test('a full store drops its oldest answers, by number and by size, and keeps the newest', async () => {
+  let loads = 0;
+  const load = (size = 1) => async () => { loads++; return 'x'.repeat(size); };
+  const few = new AnswerStore({ maxKeys: 2 });
+  for (const key of ['a', 'b', 'c']) await few.read(key, 60_000, load());
+  assert.equal(loads, 3);
+  await few.read('b', 60_000, load());
+  await few.read('c', 60_000, load());
+  assert.equal(loads, 3, 'b and c are still kept');
+  await few.read('a', 60_000, load());
+  assert.equal(loads, 4, 'a, the oldest, was dropped');
+
+  loads = 0;
+  const small = new AnswerStore({ maxBytes: 100 });
+  await small.read('a', 60_000, load(60));
+  await small.read('b', 60_000, load(60));
+  await small.read('b', 60_000, load(60));
+  assert.equal(loads, 2);
+  await small.read('a', 60_000, load(60));
+  assert.equal(loads, 3, 'both together were too large');
+});
+
+test('an answer still loading is shared even when the store is full', async () => {
+  const store = new AnswerStore({ maxKeys: 1 });
+  let finish: (value: string) => void = () => {};
+  const slow = store.read('slow', 60_000, () => new Promise((resolve) => { finish = resolve; }));
+  for (const key of ['a', 'b', 'c']) await store.read(key, 60_000, async () => key);
+  const again = store.read('slow', 60_000, async () => assert.fail('a second load'));
+  finish('done');
+  assert.equal((await again)!.body.toString(), '"done"');
+  assert.equal(await again, await slow);
+});
+
+test('only a few loads run at once, and a failed one gives up its turn', async () => {
+  const store = new AnswerStore({ maxLoads: 2 });
+  let running = 0;
+  let most = 0;
+  const load = (fails: boolean) => async () => {
+    most = Math.max(most, ++running);
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    running--;
+    if (fails) throw new Error('no');
+    return 1;
+  };
+  const results = await Promise.allSettled(Array.from({ length: 9 }, (_, index) => store.read(`k${index}`, 60_000, load(index % 2 === 0))));
+  assert.equal(most, 2);
+  assert.equal(results.filter((result) => result.status === 'fulfilled').length, 4);
 });
 
 test('every public preset is public with a CDN lifetime, and the private ones are never stored', () => {

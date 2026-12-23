@@ -5,7 +5,8 @@ import { env } from '../config/env.js';
 import { dbBootstrapPayload } from '../features/election-results/read-model.js';
 import { CURRENT_YEAR, results2026, type Results2026 } from '../features/history/results-2026.js';
 import { compareAnswer, electionsAnswer, HistoryInputError, loadElections, parseCompare, parsePlaceId, placeAnswer, type HistoryDeps } from '../features/history/service.js';
-import { cache, respondV1, setCache } from '../utils/v1-http.js';
+import { placeExists } from '../features/history/places.js';
+import { AnswerStore, cache, respondV1, setCache } from '../utils/v1-http.js';
 
 /**
  * Past results and comparisons under /api/v1 (#137, #138): /elections, /compare and /places/:id.
@@ -17,6 +18,11 @@ router.use(['/elections', '/compare', '/places'], compression());
 /** Past elections change only when a file is loaded; 2026 changes as states finish and certify. */
 const PAST = { ttlMs: 3_600_000, cache: 'stable' } as const;
 const CURRENT = { ttlMs: 60_000, cache: 'standard' } as const;
+
+/** Comparisons are kept for an hour and can be a megabyte each. Places are many and small. Neither pushes out the other. */
+const comparisons = new AnswerStore({ maxBytes: 64 * 1024 * 1024 });
+const places = new AnswerStore({ maxKeys: 4000 });
+const NO_RESULTS = 'We have no results for this place.';
 
 /** Keeps the newest answer for a minute, so asking for many pairs of elections reads each thing once. */
 function kept<T>(load: () => Promise<T>): () => Promise<T> {
@@ -76,13 +82,14 @@ router.get('/compare', cache(CURRENT.cache), async (req: Request, res: Response)
   if (!request) return;
   const { from, to, geography, state } = request;
   const lifetime = from.year === CURRENT_YEAR || to.year === CURRENT_YEAR ? CURRENT : PAST;
-  await respondV1(req, res, { key: `compare:${from.id}:${to.id}:${geography}:${state ?? 'all'}`, ...lifetime, load: () => compareAnswer(deps, request) });
+  await respondV1(req, res, { store: comparisons, key: `compare:${from.id}:${to.id}:${geography}:${state ?? 'all'}`, ...lifetime, load: () => compareAnswer(deps, request) });
 });
 
 router.get('/places/:id', cache(CURRENT.cache), async (req: Request<{ id: string }>, res: Response) => {
   const place = await checked(res, () => parsePlaceId(req.params.id));
   if (!place) return;
-  await respondV1(req, res, { key: `place:${place.id}`, ...CURRENT, load: async () => placeAnswer(deps, place, await elections()), missing: 'We have no results for this place.' });
+  if (!placeExists(place)) return void setCache(res, 'private').status(404).json({ error: NO_RESULTS });
+  await respondV1(req, res, { store: places, key: `place:${place.id}`, ...CURRENT, load: async () => placeAnswer(deps, place, await elections()), missing: NO_RESULTS });
 });
 
 export default router;

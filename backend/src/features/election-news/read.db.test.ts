@@ -7,7 +7,7 @@ import { groupStories } from '../../services/news/stories.js';
 import { article as found } from '../../services/news/test-fixtures.js';
 import { MAX_STORIES, News2028DataSchema, newsQuery, type News2028Data, type NewsPerson, type Relation, type RunMetadata } from './contracts.js';
 import { labelArticle } from './label.js';
-import { keptWindow, news2028Answer } from './read.js';
+import { answerPlace, keptWindow, news2028Answer } from './read.js';
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
 // The route reads these when it is first imported, below.
@@ -27,6 +27,15 @@ test('with a longest gap, the same headline weeks apart is two stories; without 
   const outlets = (options?: { maxGapHours: number }) => groupStories(articles, options).map((story) => story.articles.map((article) => article.outlet));
   assert.deepEqual(outlets({ maxGapHours: 48 }), [['One', 'Two'], ['Three'], ['Four']]);
   assert.deepEqual(outlets(), [['One', 'Two', 'Three', 'Four']]);
+});
+
+test('answers for people in the news are kept apart and reused; made-up names share one place and are not', () => {
+  const place = (query: Partial<Record<'days' | 'person' | 'topic' | 'about', string>>) => answerPlace(newsQuery.parse(query), [JANE, JOHN]);
+  const kept = [{}, { days: '30' }, { person: JANE.key }, { person: JOHN.key }, { person: JANE.key, days: '30' }, { person: JANE.key, topic: 'polls' }, { person: JANE.key, about: '2028' }].map(place);
+  assert.equal(new Set(kept.map(({ key }) => key)).size, kept.length);
+  assert(kept.every(({ ttlMs }) => ttlMs === 60_000));
+  assert.deepEqual(place({ person: 'nobody-one' }), place({ person: 'nobody-two', days: '30' }));
+  assert.equal(place({ person: 'nobody-one' }).ttlMs, 0);
 });
 
 describe('the news route, over HTTP', () => {
