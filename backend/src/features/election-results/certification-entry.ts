@@ -11,6 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { Prisma, type CertificationEventType, type CertificationStatus, type PrismaClient } from '@prisma/client';
 import { certificationRecord, type CertificationRecord } from './certification-record.js';
 import { calendarDate, CERTIFICATION_CYCLE, CertificationInputError, civicSourceId, easternDay, httpUrl, raceLabel, RECORDABLE_EVENTS, stateCode, type RecordableEvent } from './certification.js';
+import { reportAlert } from '../../services/monitoring/sentry.js';
 import { storePayload, type IngestOptions } from './civicapi/ingest.js';
 import { sha256 } from './civicapi/client.js';
 import { currentEvent, RANKED_CHOICE_STATES, standingEvents } from './final-status.js';
@@ -296,6 +297,9 @@ async function commit(db: PrismaClient, context: EntryContext, metadata: EntryMe
     const sha = sha256(bytes);
     return { write, bytes, sha, ...(await storePayload(context.store, { bytes, sha256: sha })) };
   }));
+  if (documents.some(({ stored }) => !stored)) {
+    reportAlert('certification-document-not-stored', 'A certification entry could not be saved to the document store. It is kept in the database instead', { entry: id });
+  }
   const run = () => db.$transaction(async (tx) => {
     await tx.ingestionRun.create({
       data: {
@@ -310,7 +314,7 @@ async function commit(db: PrismaClient, context: EntryContext, metadata: EntryMe
       const artifact = await tx.rawArtifact.create({
         data: {
           sourceId, ingestionRunId: id, status: 'VALIDATED', storageKey, contentSha256: sha, contentType: 'application/json', payloadByteSize: BigInt(bytes.byteLength),
-          sourceUrl: metadata.sourceUrl, fetchedAt: now, metadata: { ...(record ?? { entryId: id, race: write.race }), stored },
+          sourceUrl: metadata.sourceUrl, fetchedAt: now, metadata: { ...(record ?? { entryId: id, race: write.race }), stored, ...(stored ? {} : { document: bytes.toString() }) },
         },
         select: { id: true },
       });

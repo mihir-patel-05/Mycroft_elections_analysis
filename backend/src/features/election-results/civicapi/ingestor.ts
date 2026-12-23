@@ -14,7 +14,7 @@ import { acquireSyncLease, releaseSyncLease } from '../../../services/sync-lock.
 import { CivicApiClient, sha256, type FetchedDocument } from './client.js';
 import { isElectionId } from '../../../services/ballot/civicapi-ballot.js';
 import { currentEvent } from '../final-status.js';
-import { civicSource, IngestMemory, ingestDocument, loadCycleContext, purgeTestData, recordIssues, type CycleContext, type IngestOutcome } from './ingest.js';
+import { civicSource, IngestMemory, ingestDocument, loadCycleContext, purgeTestData, recordIssues, retryUnstored, type CycleContext, type IngestOutcome } from './ingest.js';
 import { CIVICAPI_PARSER_VERSION, parseAggregateResults, parseDetailResults, raceSignature, type ParsedDocument, type RaceUpdate } from './parser.js';
 import { chooseTierA } from './tiers.js';
 
@@ -235,6 +235,7 @@ export class CivicApiIngestor {
       for (const id of total.needCallTime) if (!tierA.has(id)) this.callTimeQueue.add(id);
 
       const details = await this.detailPhase(ctx, run.id, now, total, started);
+      await retryUnstored(this.db, this.memory, this.options);
       total.warnings.push(...fetchFailures.map((failure) => `${failure}; that chamber keeps its last numbers this cycle`));
       await recordIssues(this.db, run.id, issues, total, ctx);
       const degraded = total.rejected.length > 0 || fetchFailures.length > 0;
@@ -311,6 +312,7 @@ export class CivicApiIngestor {
           failures.push({ label: contest.label, reason: error instanceof Error ? error.message : String(error) });
         }
       }
+      await retryUnstored(this.db, this.memory, this.options);
       failures.push(...total.rejected);
       total.warnings.push(...failures.filter((failure) => !total.rejected.includes(failure)).map((failure) => `${failure.label}: ${failure.reason}; keeps its current numbers`));
       await recordIssues(this.db, run.id, [], total, ctx);

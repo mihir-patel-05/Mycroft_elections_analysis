@@ -755,6 +755,31 @@ test('final rounds, runoffs, deadlines and the overview; wrong input writes noth
   assert.equal(await db.certificationEvent.count({ where: { sourceId: source.id } }), events);
 }));
 
+test('a document that could not be stored is stored later; a certification entry is then kept in the database', { skip: !testDatabaseUrl }, () => withDatabase(async (db) => {
+  const { source, feed } = await lockedRecord(db);
+  let down = true;
+  const artifactStore = { describe: 'test store', put: async (name: string) => { if (down) throw new Error('store is down'); return `test:${name}`; } };
+  const pass = await ingestor(db, feed.fetchImpl, { artifactStore });
+  const georgia = feed.docs[87087] as { candidates: Array<{ votes: number }> };
+  georgia.candidates[0].votes += 10;
+  assert.equal((await pass.finalsPass({ states: ['GA'] })).published, 1);
+  const unstored = () => db.rawArtifact.findMany({ where: { sourceId: source.id, storageKey: { startsWith: 'unstored:' } }, select: { id: true, metadata: true } });
+  const [document, ...others] = await unstored();
+  assert.equal(others.length, 0);
+
+  await recordEntry(db, { state: 'GA', type: 'CERTIFIED', races: ['GA-SEN'], effectiveAt: '2026-11-20', sourceUrl: GA_PAGE }, { ...await entryContext('2026-12-01T15:00:00Z'), store: { artifactStore, artifactDir: '' } });
+  const kept = (await unstored()).find((row) => row.id !== document.id)!.metadata as { document: string };
+  assert.equal(JSON.parse(kept.document).race, 'GA-SEN');
+
+  // The store is back: the next pass uploads it, whatever that pass reads.
+  down = false;
+  await pass.finalsPass({ states: ['GA'] });
+  const stored = await db.rawArtifact.findUniqueOrThrow({ where: { id: document.id } });
+  assert(stored.storageKey.startsWith('test:'));
+  assert.equal((stored.metadata as { stored: boolean; kind: string }).stored, true);
+  assert.equal((stored.metadata as { kind: string }).kind, 'detail');
+}));
+
 test('calls on a certified race stay as they are; what the feed changed is a warning, and an uncertified race still follows it', { skip: !testDatabaseUrl }, () => withDatabase(async (db) => {
   const { source, finals, feed, contest } = await lockedRecord(db);
   const ga = await contest('GA');

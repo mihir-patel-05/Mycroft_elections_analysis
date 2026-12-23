@@ -16,6 +16,7 @@ import { gzipSync } from 'node:zlib';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { STATE_FIPS_TO_POSTAL } from '../../../services/census/census-client.js';
 import { CIVICAPI_SOURCE_KEY } from '../../../services/ballot/ballot-sync.js';
+import { reportAlert } from '../../../services/monitoring/sentry.js';
 import { nameParts } from '../../../utils/person-name.js';
 import { certifiedSelect, isCertified } from '../final-status.js';
 import { publishSnapshot } from '../publication.js';
@@ -93,7 +94,13 @@ export class IngestMemory {
   /** Call differences on certified races already warned about, so the loop does not repeat one every cycle. */
   readonly certifiedCallWarnings = new Set<string>();
   testDataPurged = false;
+  /** Documents whose upload failed, by `RawArtifact` id, tried again at the end of every pass; the newest `MAX_UNSTORED`. */
+  readonly unstored = new Map<string, Pick<FetchedDocument, 'bytes' | 'sha256'>>();
+  /** Uploads are failing and an alert went out; cleared once one works again. */
+  storeAlerted = false;
 }
+
+const MAX_UNSTORED = 20;
 
 /** A certified count is replaced only by an admin's entry (#153), never by the feed. */
 export class CertifiedCountError extends Error {}
@@ -164,6 +171,8 @@ export function hasChanged(update: RaceUpdate, contest: ContestState, testData: 
   return contest.currentSignature !== signatureId(update) || contest.currentSnapshotIsTest !== testData;
 }
 
+const UNSTORED = 'unstored:';
+
 /** The gzipped payload, in the bucket or on disk. A failed write is logged; the database rows still record its hash. */
 export async function storePayload(options: Pick<IngestOptions, 'artifactStore' | 'artifactDir'>, doc: Pick<FetchedDocument, 'bytes' | 'sha256'>): Promise<{ storageKey: string; stored: boolean }> {
   const name = `sha256/${doc.sha256}.json.gz`;
@@ -172,14 +181,38 @@ export async function storePayload(options: Pick<IngestOptions, 'artifactStore' 
     return { storageKey: await store.put(name, gzipSync(doc.bytes)), stored: true };
   } catch (error) {
     console.warn(`[civicapi] Could not store payload ${doc.sha256} (${store.describe}): ${error instanceof Error ? error.message : error}`);
-    return { storageKey: `unstored:${name}`, stored: false };
+    return { storageKey: `${UNSTORED}${name}`, stored: false };
+  }
+}
+
+type ArtifactRow = { id: string; metadata: Prisma.JsonValue };
+
+/** Stores a document that an earlier try could not, and points its row at the copy. */
+async function storeAgain(db: PrismaClient, memory: IngestMemory, artifact: ArtifactRow, doc: Pick<FetchedDocument, 'bytes' | 'sha256'>, options: IngestOptions): Promise<boolean> {
+  const { storageKey, stored } = await storePayload(options, doc);
+  if (!stored) return false;
+  await db.rawArtifact.update({ where: { id: artifact.id }, data: { storageKey, metadata: { ...(artifact.metadata as Prisma.JsonObject | null), stored: true } } });
+  memory.unstored.delete(artifact.id);
+  memory.storeAlerted = false;
+  return true;
+}
+
+/** Tries the uploads that failed again. Stops at the first failure: the store is still down. */
+export async function retryUnstored(db: PrismaClient, memory: IngestMemory, options: IngestOptions): Promise<void> {
+  for (const [id, doc] of [...memory.unstored]) {
+    const artifact = await db.rawArtifact.findUnique({ where: { id }, select: { id: true, metadata: true } });
+    if (!artifact) memory.unstored.delete(id);
+    else if (!await storeAgain(db, memory, artifact, doc, options)) return;
   }
 }
 
 /** One `RawArtifact` per document that changed something, deduplicated on its hash. */
-export async function recordArtifact(db: PrismaClient, sourceId: string, runId: string, doc: FetchedDocument, parsed: ParsedDocument, options: IngestOptions) {
-  const existing = await db.rawArtifact.findUnique({ where: { sourceId_contentSha256: { sourceId, contentSha256: doc.sha256! } }, select: { id: true } });
-  if (existing) return existing.id;
+async function recordArtifact(db: PrismaClient, memory: IngestMemory, sourceId: string, runId: string, doc: FetchedDocument, parsed: ParsedDocument, options: IngestOptions) {
+  const existing = await db.rawArtifact.findUnique({ where: { sourceId_contentSha256: { sourceId, contentSha256: doc.sha256! } }, select: { id: true, metadata: true, storageKey: true } });
+  if (existing) {
+    if (existing.storageKey.startsWith(UNSTORED)) await storeAgain(db, memory, existing, doc, options);
+    return existing.id;
+  }
   const { storageKey, stored } = await storePayload(options, doc);
   const artifact = await db.rawArtifact.create({
     data: {
@@ -191,6 +224,13 @@ export async function recordArtifact(db: PrismaClient, sourceId: string, runId: 
     },
     select: { id: true },
   });
+  if (!stored) {
+    // Publishing goes on: the row has the hash and the snapshot has the numbers.
+    memory.unstored.set(artifact.id, { bytes: doc.bytes, sha256: doc.sha256 });
+    if (memory.unstored.size > MAX_UNSTORED) memory.unstored.delete(memory.unstored.keys().next().value!);
+    if (!memory.storeAlerted) reportAlert('results-document-not-stored', 'A results source document could not be stored. Results still publish; the upload is tried again after every pass', { sha256: doc.sha256 ?? null });
+    memory.storeAlerted = true;
+  }
   return artifact.id;
 }
 
@@ -452,7 +492,7 @@ export async function ingestDocument(
   const changed = known.filter((update) => options.snapshotRaces(update) && hasChanged(update, ctx.contests.get(update.sourceContestId)!, parsed.testData));
   outcome.unchanged = known.filter(options.snapshotRaces).length - changed.length;
   const anyCalls = known.some((update) => calledCandidates(update).length > 0 || ctx.contests.get(update.sourceContestId)!.activeCalls.length > 0);
-  const artifactId = changed.length > 0 || anyCalls ? await recordArtifact(db, ctx.sourceId, options.runId, doc, parsed, options) : null;
+  const artifactId = changed.length > 0 || anyCalls ? await recordArtifact(db, memory, ctx.sourceId, options.runId, doc, parsed, options) : null;
   // civicAPI's own time for this document: one race's for a detail document, the whole feed's for an aggregate.
   const documentTime = new Date(parsed.lastUpdated ?? doc.fetchedAt);
   // The snapshot's "as of" time. A detail document's last_updated is its race's own. An aggregate's is feed-wide
