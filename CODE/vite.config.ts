@@ -15,6 +15,8 @@ export default defineConfig(({ mode }) => ({
     port: 8080,
   },
   plugins: [react(), mode === "development" && componentTagger()].filter(Boolean),
+  // A console line left in by mistake never reaches visitors: production builds drop these calls.
+  esbuild: { pure: mode === "production" ? ["console.log", "console.info", "console.debug"] : [] },
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

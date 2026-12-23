@@ -30,12 +30,11 @@ async function fetchAPI<T>(
   options?: RequestInit
 ): Promise<T> {
   const url = `${API_BASE_URL}${API_PREFIX}${endpoint}`;
-  // Logs name the path only: a query string can hold a visitor's address or search (specs/014-monitoring).
+  // The log names the path and status only: a query string or a response can hold a visitor's address or search
+  // (specs/014-monitoring), and the console outlives them on a shared computer.
   const path = `${API_PREFIX}${endpoint}`.split(/[?#]/)[0];
 
   try {
-    console.log(`[API] Fetching: ${path}`);
-
     const response = await fetch(url, {
       ...options,
       headers: {
@@ -50,22 +49,14 @@ async function fetchAPI<T>(
         error: `HTTP ${response.status}: ${response.statusText}`,
       }));
 
-      console.error(`[API Error] ${path}:`, errorData);
+      console.error(`[API Error] ${path}: HTTP ${response.status}`);
       throw new Error(errorData.error || errorData.message || 'API request failed');
     }
 
-    const data = await response.json();
-    console.log(`[API Success] ${path}:`, data);
-
-    return data as T;
+    return (await response.json()) as T;
   } catch (error) {
-    // Network errors or other fetch failures
-    if (error instanceof Error) {
-      console.error(`[API Network Error] ${path}:`, error.message);
-      throw error;
-    }
-
-    console.error(`[API Unknown Error] ${path}:`, error);
+    // Callers show the message. The browser already notes a failed request in its own log.
+    if (error instanceof Error) throw error;
     throw new Error('An unexpected error occurred');
   }
 }
