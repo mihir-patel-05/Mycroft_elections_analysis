@@ -113,3 +113,9 @@ test('hourly snapshots keep only the 2026 markets; followed ones go to market_ti
   assert.equal(await feed.captureHour(new Date('2026-12-21T15:05:00Z')), 1);
   assert.deepEqual(written, ['CONTROLH-2026-D']);
 });
+
+test('what the catalog could not use is one log line with no secret in it', async () => {
+  const { catalogNoteLine } = await import('./live-feed.js');
+  assert.equal(catalogNoteLine('followed event KXNOTREAL-28 was not found'), '📈 Kalshi: followed event KXNOTREAL-28 was not found; skipped');
+  assert.equal(catalogNoteLine('KXODD-28 (Odd\ntoken=made-up-value) has no open market'), '📈 Kalshi: KXODD-28 (Odd token=[redacted] has no open market; skipped');
+});
