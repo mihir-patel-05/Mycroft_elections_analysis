@@ -12,6 +12,7 @@ import { authHeaders, loadPrivateKey } from './auth.js';
 import { assignParties, buildCatalog, tickersTried, type CatalogMarket, type RaceCandidateName } from './catalog.js';
 import { loadRaceCandidates } from './race-candidates.js';
 import { isStateCode, quotePrice, type PriceType } from './shared.js';
+import { providerFetch, ProviderRefusedError } from '../../utils/provider-fetch.js';
 import { ballotRaces } from '../../utils/races.js';
 import { hourStart, writeMarketSnapshots, type SnapshotWriter } from './snapshots.js';
 import { marketTickWriter, TickBuffer, tickRow, type TickerFields } from './ticks.js';
@@ -85,7 +86,7 @@ export async function getJson<T>(url: string): Promise<T | null> {
     let delay = 500 * 2 ** attempt;
     try {
       await restPacer.wait();
-      const response = await fetch(url, { signal: AbortSignal.timeout(8000), headers: { Accept: 'application/json' } });
+      const response = await providerFetch(url, { signal: AbortSignal.timeout(8000), headers: { Accept: 'application/json' } });
       if (response.status === 404) return null;
       if (response.ok) return response.json() as Promise<T>;
       if ((response.status !== 429 && response.status < 500) || attempt >= 4) throw new Error(`Kalshi REST returned ${response.status}`);
@@ -94,7 +95,7 @@ export async function getJson<T>(url: string): Promise<T | null> {
         restPacer.pause(delay);
       }
     } catch (error) {
-      if (attempt >= 4 || (error instanceof Error && /returned 4\d\d/.test(error.message))) throw error;
+      if (attempt >= 4 || error instanceof ProviderRefusedError || (error instanceof Error && /returned 4\d\d/.test(error.message))) throw error;
     }
     await sleep(delay);
   }
