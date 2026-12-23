@@ -22,6 +22,8 @@ export async function startAuthServer(options: Partial<AuthRouterOptions> & Pick
     base,
     post: (path: string, body: unknown, headers: Record<string, string> = {}) =>
       fetch(`${base}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) }),
+    delete: (path: string, headers: Record<string, string> = {}) =>
+      fetch(`${base}${path}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json', ...headers }, body: '{}' }),
     get: (path: string, headers: Record<string, string> = {}) => fetch(`${base}${path}`, { headers }),
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   };

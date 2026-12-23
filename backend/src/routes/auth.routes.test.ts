@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
-import type { PrismaClient } from '@prisma/client';
+import type { AccountsDb } from '../features/accounts/accounts.js';
 import { GoogleTokenError } from '../features/accounts/google-id-token.js';
 import { testGoogleKeys } from '../features/accounts/test-google-keys.js';
 import { createGoogleIdTokenVerifier } from '../features/accounts/google-id-token.js';
@@ -9,7 +9,7 @@ import { AUTH_TEST_SETTINGS, startAuthServer } from './auth-test-server.js';
 /** Any database call fails the test: these cases must all be answered before the database is touched. */
 const noDatabase = new Proxy({}, {
   get: (_target, table) => new Proxy({}, { get: (_t, method) => () => { throw new Error(`database touched: ${String(table)}.${String(method)}`); } }),
-}) as Pick<PrismaClient, 'user' | 'userSession'>;
+}) as AccountsDb;
 
 const google = testGoogleKeys();
 const verify = createGoogleIdTokenVerifier({ clientId: google.clientId, keys: google.keys });
@@ -29,6 +29,8 @@ describe('/api/auth while switched off (the default)', () => {
         await api.post('/google', { credential: google.token() }),
         await api.get('/me', { Cookie: 'mycroft_session=abc' }),
         await api.post('/logout', {}),
+        await api.post('/logout-all', {}),
+        await api.delete('/me'),
       ]) {
         assert.equal(response.status, 503);
         assert.equal(response.headers.get('cache-control'), 'no-store');
@@ -60,7 +62,7 @@ describe('/api/auth answers that need no database', () => {
   });
 
   test('sign-in and sign-out accept only JSON (no form posts from other sites)', async () => {
-    for (const path of ['/google', '/logout']) {
+    for (const path of ['/google', '/logout', '/logout-all']) {
       const response = await fetch(`${api.base}${path}`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: 'credential=x' });
       assert.equal(response.status, 415, path);
       assert.equal(response.headers.get('cache-control'), 'no-store');
@@ -74,6 +76,8 @@ describe('/api/auth answers that need no database', () => {
     assert.deepEqual(me.headers.getSetCookie(), []);
     const logout = await api.post('/logout', {});
     assert.equal(logout.status, 204);
+    assert.equal((await api.post('/logout-all', {})).status, 401);
+    assert.equal((await api.delete('/me')).status, 401);
   });
 
   test("when Google's keys can't be fetched, sign-in is 503, not 401", async () => {

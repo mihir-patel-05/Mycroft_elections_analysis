@@ -431,6 +431,15 @@ model UserSession {
   @@map("user_sessions")
 }
 
+// Google ID tokens already exchanged for a session, by hash, until they expire: each works once.
+model UsedGoogleToken {
+  tokenHash String   @id @map("token_hash")
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+
+  @@index([expiresAt])
+  @@map("used_google_tokens")
+}
+
 // Counties (US Census gazetteer)
 model County {
   fipsCode  String   @id @map("fips_code") // 5-digit FIPS (state+county)

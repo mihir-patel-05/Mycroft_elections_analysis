@@ -1,8 +1,9 @@
 import { Router, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
-import type { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
-import { createSession, findSession, revokeSession, upsertGoogleUser } from '../features/accounts/accounts.js';
+import {
+  claimGoogleToken, createSession, deleteAccount, findSession, revokeAllSessions, revokeSession, upsertGoogleUser, type AccountsDb,
+} from '../features/accounts/accounts.js';
 import { readCookie, SESSION_COOKIE, sessionCookieOptions, type CookieSettings } from '../features/accounts/cookie.js';
 import { createGoogleIdTokenVerifier, GoogleTokenError, type VerifyGoogleIdToken } from '../features/accounts/google-id-token.js';
 
@@ -17,7 +18,7 @@ export interface AuthSettings {
 }
 
 export interface AuthRouterOptions {
-  db: Pick<PrismaClient, 'user' | 'userSession'>;
+  db: AccountsDb;
   settings: AuthSettings;
   /** For tests. Without it, tokens are checked against Google's published keys. */
   verify?: VerifyGoogleIdToken;
@@ -41,6 +42,8 @@ const handle = (fn: (req: Request, res: Response) => Promise<void>): RequestHand
  * - `POST /google` `{ credential }`: checks Google's ID token, finds or creates the user, sets the session cookie.
  * - `GET /me`: the signed-in user, or 401.
  * - `POST /logout`: ends the session and clears the cookie.
+ * - `POST /logout-all`: ends every session of the signed-in user.
+ * - `DELETE /me`: deletes the signed-in user and their sessions.
  *
  * Every answer is `no-store`. While switched off, each route answers 503 and writes nothing.
  */
@@ -90,6 +93,11 @@ export function createAuthRouter({ db, settings, verify }: AuthRouterOptions): R
       }
       return;
     }
+    // Each Google token starts one session, so a copied one can't start more.
+    if (!(await claimGoogleToken(db, body.data.credential))) {
+      res.status(401).json({ error: 'This sign-in was already used. Sign in again.' });
+      return;
+    }
     const user = await upsertGoogleUser(db, identity);
     const { token, expiresAt } = await createSession(db, user.id, settings.sessionTtlDays);
     res.cookie(SESSION_COOKIE, token, sessionCookieOptions(settings.cookie, expiresAt));
@@ -112,6 +120,17 @@ export function createAuthRouter({ db, settings, verify }: AuthRouterOptions): R
     res.clearCookie(SESSION_COOKIE, clearOptions);
     res.status(204).end();
   }));
+
+  /** For the two routes that act on the whole account: 401 without a live session, else 204 and signed out here too. */
+  const endAll = (act: typeof revokeAllSessions) => handle(async (req, res) => {
+    const token = readCookie(req.headers.cookie, SESSION_COOKIE);
+    const done = await act(db, token);
+    if (token) res.clearCookie(SESSION_COOKIE, clearOptions);
+    if (done) res.status(204).end();
+    else res.status(401).json(SIGNED_OUT);
+  });
+  router.post('/logout-all', noStore, configured, jsonOnly, endAll(revokeAllSessions));
+  router.delete('/me', noStore, configured, jsonOnly, endAll(deleteAccount));
 
   return router;
 }
