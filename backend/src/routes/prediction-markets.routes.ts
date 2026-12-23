@@ -92,7 +92,8 @@ router.get('/kalshi/stream', cache('stream'), connectLimiter, (req, res) => {
     // Someone who stopped reading would otherwise have every later update queued for them in memory.
     if (res.writableLength > MAX_STREAM_BACKLOG_BYTES) res.destroy();
   };
-  write('retry: 5000\n\n');
+  // Spread out, so browsers cut off together by a deploy don't all come back in the same second.
+  write(`retry: ${4000 + Math.round(Math.random() * 4000)}\n\n`);
   write(frame('snapshot', board()));
   streams.add(write);
   const ping = setInterval(() => write(': ping\n\n'), STREAM_PING_MS);
