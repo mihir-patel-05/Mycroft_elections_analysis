@@ -17,6 +17,7 @@
  * Party here is the voter's registration, not how they voted, and early ballots are not results.
  */
 import { z } from 'zod';
+import { plainText } from '../../utils/provider-text.js';
 import type { CivicApiClient, FetchedDocument } from '../../features/election-results/civicapi/client.js';
 import { HOUSE_SEATS } from '../../utils/house-seats.js';
 
@@ -238,7 +239,9 @@ export class EarlyVoteTracker {
 
   constructor(private readonly client: Pick<CivicApiClient, 'get'>, private readonly options: EarlyVoteTrackerOptions) {
     this.now = options.now ?? Date.now;
-    this.log = options.log ?? ((message) => console.warn(`[early-vote] ${message}`));
+    const write = options.log ?? ((message: string) => console.warn(`[early-vote] ${message}`));
+    // Messages can hold the feed's own labels.
+    this.log = (message) => write(plainText(message, 1000));
   }
 
   /** Every state's numbers by category, with national totals. Serves the last good answer while it refreshes. */

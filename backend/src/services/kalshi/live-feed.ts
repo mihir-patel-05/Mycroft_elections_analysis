@@ -13,6 +13,7 @@ import { assignParties, buildCatalog, tickersTried, type CatalogMarket, type Rac
 import { loadRaceCandidates } from './race-candidates.js';
 import { isStateCode, quotePrice, type PriceType } from './shared.js';
 import { providerFetch, ProviderRefusedError } from '../../utils/provider-fetch.js';
+import { plainText } from '../../utils/provider-text.js';
 import { ballotRaces } from '../../utils/races.js';
 import { hourStart, writeMarketSnapshots, type SnapshotWriter } from './snapshots.js';
 import { marketTickWriter, TickBuffer, tickRow, type TickerFields } from './ticks.js';
@@ -341,7 +342,7 @@ export class KalshiLiveFeed extends EventEmitter {
       let message: { type?: string; msg?: TickerMessage & { code?: number; msg?: string } };
       try { message = JSON.parse(data.toString()); } catch { return; }
       if (message.type === 'ticker' && message.msg) this.applyTicker(message.msg);
-      else if (message.type === 'error') console.error('⚠️  Kalshi WebSocket error:', message.msg?.code, message.msg?.msg);
+      else if (message.type === 'error') console.error('⚠️  Kalshi WebSocket error:', plainText(message.msg?.code), plainText(message.msg?.msg));
     });
     socket.on('pong', () => { this.lastSeenAt = Date.now(); });
     socket.on('unexpected-response', (_request, response) => {

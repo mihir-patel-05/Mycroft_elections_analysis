@@ -12,6 +12,7 @@
  * filled in. civicAPI's `winner` flag is its decision desk's call (civicapi.org/faq).
  */
 import { candidateIdentity, isPlaceholderCandidate, normalizedName, raceFromRegion } from '../../../services/ballot/civicapi-ballot.js';
+import { plainText } from '../../../utils/provider-text.js';
 import { raceLabel, type Race } from '../../../utils/races.js';
 import type { ResultsParseIssue } from '../parser.js';
 
@@ -75,7 +76,8 @@ type Json = Record<string, unknown>;
 
 const record = (value: unknown): Json | null =>
   value && typeof value === 'object' && !Array.isArray(value) ? (value as Json) : null;
-const text = (value: unknown) => (typeof value === 'string' ? value.trim() : typeof value === 'number' ? String(value) : '');
+// One short plain line: these names and labels are stored, shown and logged.
+const text = (value: unknown) => (typeof value === 'string' ? plainText(value) : typeof value === 'number' ? String(value) : '');
 
 function number(value: unknown): number | null {
   if (value === null || value === undefined || value === '') return null;

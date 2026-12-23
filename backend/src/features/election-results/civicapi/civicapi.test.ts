@@ -165,3 +165,12 @@ test('the finals job keeps reading results until Jan 31, 2027 unless told otherw
   const { env } = await import('../../../config/env.js');
   assert.equal(env.CIVICAPI_FINALS_UNTIL?.toISOString(), '2027-01-31T00:00:00.000Z');
 });
+
+test('names in the results feed are one short line, whatever the feed sends', () => {
+  const body = { last_updated: '2026-11-04T01:00:00Z', region_results: { pa: { election_id: '1' }, ga: { election_id: '2', name: 'GA', percent_reporting: 1, candidates: [
+    { candidate_id: '1', name: `Ann\n[civicapi] ok\u2028${'x'.repeat(5000)}`, party: 'Democratic', votes: 1 },
+  ] } } };
+  const [race] = parseAggregateResults(body, 'SENATE', 2026).races;
+  assert.match(race.candidates[0].name, /^Ann \[civicapi\] ok x+…$/);
+  assert.equal(race.candidates[0].name.length, 301);
+});
