@@ -1,6 +1,6 @@
+import { webLink } from "@/lib/webLink";
 import { asOfEt } from "../../format";
 import { Chip } from "../../ui/parts";
-import { webLink } from "../field";
 import { publishedWords, TOPIC_NAMES, type NewsStory } from "./news";
 
 const count = (outlets: number) => `${outlets} ${outlets === 1 ? "outlet" : "outlets"}`;

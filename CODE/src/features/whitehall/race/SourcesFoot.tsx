@@ -1,3 +1,4 @@
+import { WebLink } from "@/components/WebLink";
 import type { LiveRace } from "@/features/war-room/results/liveResults";
 import { asOfEt } from "../format";
 import { Pane } from "../ui/parts";
@@ -30,7 +31,7 @@ export function SourcesFoot({ race, house }: { race: LiveRace | undefined; house
               <tr key={row.part}>
                 <th scope="row"><a className="lnk" href={`#${row.part}`}>{row.label}</a></th>
                 <td>
-                  {row.url ? <a href={row.url} target="_blank" rel="noreferrer">{row.source}</a> : row.source}
+                  {row.url ? <WebLink href={row.url}>{row.source}</WebLink> : row.source}
                   <span className="small">{row.asOf ? <>, as of <span className="num">{asOfEt(row.asOf)}</span></> : row.asOf === undefined ? ". Its time is shown in its part." : ", time not known"}</span>
                 </td>
               </tr>

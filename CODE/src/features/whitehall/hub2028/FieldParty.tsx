@@ -1,11 +1,12 @@
 import { Link } from "react-router-dom";
 import { STATE_NAMES } from "@/features/war-room/raceCodes";
 import { news2028Enabled } from "@/lib/featureFlags";
+import { webLink } from "@/lib/webLink";
 import type { FieldCandidate, Party } from "../api/types";
 import { PARTY_NAMES } from "../format";
 import { personNewsPath } from "../paths";
 import { PartyMark } from "../ui/parts";
-import { groupField, statusSince, webLink } from "./field";
+import { groupField, statusSince } from "./field";
 import { isPendingConnection, useNews2028 } from "./news/news";
 
 function Person({ person, news }: { person: FieldCandidate; news: boolean }) {

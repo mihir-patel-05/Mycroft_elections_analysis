@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { WebLink } from "@/components/WebLink";
 import { AppShell } from "@/components/shell/AppShell";
 import { DASHBOARD_PATH } from "@/components/shell/navLinks";
 import { AiBadge, AlsoCovered, CoverageMeter, Headline, StateChip, StoryByline, TopicTag } from "@/features/news/StoryParts";
@@ -28,10 +29,10 @@ function LeadStory({ story, now }: { story: TopStory; now: number }) {
           {story.stateCode && <StateChip code={story.stateCode} href={stateHref(story.stateCode)} />}
         </div>
         <h2 className="nw-headline nw-headline-lead" id="nw-lead-headline">
-          <a href={story.url} target="_blank" rel="noopener noreferrer">
+          <WebLink href={story.url}>
             {story.headline}
             <span className="sr-only"> (opens {story.outlet} in a new tab)</span>
-          </a>
+          </WebLink>
         </h2>
         {story.snippet && <p className="nw-snippet">{story.snippet}</p>}
         <div className="nw-meta">

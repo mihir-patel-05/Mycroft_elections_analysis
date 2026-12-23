@@ -1,3 +1,4 @@
+import { WebLink } from "@/components/WebLink";
 import { isUncountedUnopposed, type LiveRace } from "@/features/war-room/results/liveResults";
 import { usePlace } from "../api/client";
 import type { PlaceElection } from "../api/types";
@@ -100,7 +101,7 @@ export function ResultPane({ code, race }: { code: string; race: LiveRace }) {
           </div>
           <Past code={code} />
         </div>
-        <SourceLine sources={resultSources(race)}>{count.sourceUrl ? <a href={count.sourceUrl} target="_blank" rel="noreferrer">{ROUND_TITLE[count.kind]} from the state</a> : null}</SourceLine>
+        <SourceLine sources={resultSources(race)}>{count.sourceUrl ? <WebLink href={count.sourceUrl}>{ROUND_TITLE[count.kind]} from the state</WebLink> : null}</SourceLine>
       </div>
     </Pane>
   );
@@ -124,7 +125,7 @@ export function CertificationPane({ race }: { race: LiveRace }) {
                 <div>
                   <strong>{step.what}</strong> <span className="num small">{when(step)}</span>
                   {step.detail ? <div className="small">{step.detail}</div> : null}
-                  {step.sourceUrl ? <div className="small"><a href={step.sourceUrl} target="_blank" rel="noreferrer">The state's source</a></div> : null}
+                  {step.sourceUrl ? <div className="small"><WebLink href={step.sourceUrl}>The state's source</WebLink></div> : null}
                 </div>
               </li>
             ))}

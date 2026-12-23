@@ -1,5 +1,6 @@
 import { useState, type CSSProperties } from "react";
 import { BarChart3, CloudOff, Loader2 } from "lucide-react";
+import { WebLink } from "@/components/WebLink";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatEtTime } from "@/features/election-monitor/constants";
 import {
@@ -120,7 +121,7 @@ function PollsTable({ data, columns, nameOf }: { data: RacePollsData; columns: P
               <tr key={poll.id} className={outOfAverage ? "polls-row-out" : undefined}>
                 <td>
                   {poll.url
-                    ? <a className="polls-pollster" href={poll.url} target="_blank" rel="noopener noreferrer" title={poll.pollster}>{poll.pollster}<span className="sr-only"> (opens the poll release)</span></a>
+                    ? <WebLink className="polls-pollster" href={poll.url} title={poll.pollster}>{poll.pollster}<span className="sr-only"> (opens the poll release)</span></WebLink>
                     : <span className="polls-pollster" title={poll.pollster}>{poll.pollster}</span>}
                   <span className="polls-meta" title={`${fieldDates(poll.startDate, poll.endDate)}, ${sampleDescription(poll)}`}>
                     {fieldDates(poll.startDate, poll.endDate, year)} · {sampleLabel(poll)}
@@ -181,8 +182,8 @@ export function RacePolls({ race, candidateNames }: { race: string | null; candi
         {data.average.status === "average" && (
           <>Average of each pollster&apos;s newest poll ending in the last {data.average.windowDays} days, weighted by sample size and recency. Campaign internals and undecided voters are left out (method {data.average.method}). </>
         )}
-        Polls via <a href={data.source.homepageUrl} target="_blank" rel="noopener noreferrer">{data.source.name}</a>, licensed{" "}
-        <a href={data.source.licenseUrl} target="_blank" rel="noopener noreferrer">CC BY 4.0</a>
+        Polls via <WebLink href={data.source.homepageUrl}>{data.source.name}</WebLink>, licensed{" "}
+        <WebLink href={data.source.licenseUrl}>CC BY 4.0</WebLink>
         {data.source.lastSyncedAt ? `. Synced ${shortDate(data.source.lastSyncedAt)}, ${formatEtTime(data.source.lastSyncedAt)} ET.` : "."}
         {" "}Polls are snapshots of opinion, not forecasts or results.
       </p>
