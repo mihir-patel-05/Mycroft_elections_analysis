@@ -5,10 +5,22 @@
  */
 import type { PrismaClient } from '@prisma/client';
 import { env } from '../../../config/env.js';
+import { reportAlert } from '../../../services/monitoring/sentry.js';
 import { CivicApiClient } from './client.js';
 import { artifactStoreFromSettings } from '../artifact-store.js';
 import { CivicApiIngestor, type FinalsFilter, type FinalsReport, type IngestorOptions } from './ingestor.js';
 import { CIVICAPI_PARSER_VERSION } from './parser.js';
+import { plainText } from '../../../utils/provider-text.js';
+import { logError } from '../../../utils/safe-error.js';
+
+/** Room for a call in every race. */
+const MAX_LOG_LINE = 50_000;
+
+/** The bucket settings that are missing while others are set: documents then go to this container's disk, which a deploy wipes. */
+export function missingBucketSettings(settings: Record<string, string | undefined>): string[] {
+  const missing = ['RESULTS_ARTIFACT_BUCKET', 'RESULTS_ARTIFACT_BUCKET_ENDPOINT', 'RESULTS_ARTIFACT_BUCKET_ACCESS_KEY_ID', 'RESULTS_ARTIFACT_BUCKET_SECRET_ACCESS_KEY'].filter((name) => !settings[name]);
+  return missing.length < 4 ? missing : [];
+}
 
 export function ingestorOptionsFromEnv(overrides: Partial<IngestorOptions> = {}): IngestorOptions {
   return {
@@ -53,7 +65,8 @@ export function civicClientFromEnv(fetchImpl?: typeof fetch) {
 /** One line for the log, for a cycle or a finals pass. */
 function logReport(result: Awaited<ReturnType<CivicApiIngestor['cycle']>>) {
   const calls = result.calls.length > 0 ? ` · calls: ${result.calls.join('; ')}` : '';
-  console.log(`[civicapi] ${result.status}: ${result.message}${result.details ? ` · ${result.details} detail requests` : ''} · ${result.durationMs} ms${calls}`);
+  // The message and calls hold names and issues from the feed, which must not start a log line of their own.
+  console.log(plainText(`[civicapi] ${result.status}: ${result.message}${result.details ? ` · ${result.details} detail requests` : ''} · ${result.durationMs} ms${calls}`, MAX_LOG_LINE));
 }
 
 /** One finals pass with the environment's settings (#136): the worker's `--finals-once` and the admin's state pass. */
@@ -70,6 +83,8 @@ export function startIngestorLoop(db: PrismaClient, options: { fetchImpl?: typeo
   const finals = env.CIVICAPI_FINALS_MODE;
   const intervalMs = finals ? env.CIVICAPI_FINALS_INTERVAL_MINUTES * 60_000 : settings.intervalSeconds * 1000;
   const ingestor = new CivicApiIngestor(db, civicClientFromEnv(options.fetchImpl), settings);
+  const missing = missingBucketSettings(process.env);
+  if (missing.length > 0) reportAlert('results-bucket-incomplete', 'The results document bucket is only partly set up, so source documents go to a disk that a deploy wipes', { missing: missing.join(', ') });
   let stopped = false;
   let timer: NodeJS.Timeout | null = null;
   let wake: (() => void) | null = null;
@@ -87,7 +102,7 @@ export function startIngestorLoop(db: PrismaClient, options: { fetchImpl?: typeo
       try {
         logReport(finals ? await ingestor.finalsPass() : await ingestor.cycle());
       } catch (error) {
-        console.error('[civicapi] Cycle failed:', error);
+        logError('[civicapi] Cycle failed:', error);
       }
       options.onCycle?.();
       if (options.maxCycles && ++cycles >= options.maxCycles) break;

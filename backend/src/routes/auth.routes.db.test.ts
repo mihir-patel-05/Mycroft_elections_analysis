@@ -6,11 +6,14 @@ import { createGoogleIdTokenVerifier } from '../features/accounts/google-id-toke
 import { hashSessionToken } from '../features/accounts/accounts.js';
 import { testGoogleKeys } from '../features/accounts/test-google-keys.js';
 import { AUTH_TEST_SETTINGS, sessionCookieFrom, startAuthServer } from './auth-test-server.js';
+import { testDatabase } from '../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
 const SUB = 'test-auth-routes-';
 const google = testGoogleKeys();
-const token = (claims: Record<string, unknown> = {}) => google.token({ sub: `${SUB}1`, ...claims });
+/** A fresh token each time, as Google sends: each works once. */
+let issued = 0;
+const token = (claims: Record<string, unknown> = {}) => google.token({ sub: `${SUB}1`, jti: `${Date.now()}-${issued += 1}`, ...claims });
 
 describe('signing in, checking and signing out, with a database', { skip: !testDatabaseUrl }, () => {
   const db = new PrismaClient({ datasources: { db: { url: testDatabaseUrl } } });
@@ -65,6 +68,37 @@ describe('signing in, checking and signing out, with a database', { skip: !testD
     assert.equal(users[0].sessions.length, 2);
     assert.ok(!JSON.stringify(users).includes('photo.jpg'));
     assert.ok(!JSON.stringify(users).includes(token().split('.')[1]));
+  });
+
+  test('a Google token starts one session only, even written with another signature encoding', async () => {
+    const credential = token();
+    assert.equal((await api.post('/google', { credential })).status, 200);
+    const again = await api.post('/google', { credential });
+    assert.equal(again.status, 401);
+    assert.deepEqual(again.headers.getSetCookie(), []);
+    assert.equal((await api.post('/google', { credential: `${credential}==` })).status, 401);
+    assert.equal(await db.userSession.count({ where: { user: { googleSub: `${SUB}1` } } }), 1);
+  });
+
+  test('signing out everywhere ends every session of this user, and nobody else\'s', async () => {
+    const [laptop, phone] = [sessionCookieFrom(await api.post('/google', { credential: token() }))!, sessionCookieFrom(await api.post('/google', { credential: token() }))!];
+    const other = sessionCookieFrom(await api.post('/google', { credential: token({ sub: `${SUB}2` }) }))!;
+    const out = await api.post('/logout-all', {}, { Cookie: laptop });
+    assert.equal(out.status, 204);
+    assert.match(out.headers.getSetCookie()[0], /^mycroft_session=;/);
+    assert.equal((await api.get('/me', { Cookie: phone })).status, 401);
+    assert.equal((await api.get('/me', { Cookie: other })).status, 200);
+  });
+
+  test('deleting the account removes the user and their sessions; an ended session can\'t do it', async () => {
+    const cookie = sessionCookieFrom(await api.post('/google', { credential: token() }))!;
+    const ended = sessionCookieFrom(await api.post('/google', { credential: token() }))!;
+    await api.post('/logout', {}, { Cookie: ended });
+    assert.equal((await api.delete('/me', { Cookie: ended })).status, 401);
+    assert.equal(await db.user.count({ where: { googleSub: `${SUB}1` } }), 1);
+    assert.equal((await api.delete('/me', { Cookie: cookie })).status, 204);
+    assert.equal(await db.user.count({ where: { googleSub: `${SUB}1` } }), 0);
+    assert.equal((await api.get('/me', { Cookie: cookie })).status, 401);
   });
 
   test('a session that has run out is 401, and its cookie is cleared', async () => {

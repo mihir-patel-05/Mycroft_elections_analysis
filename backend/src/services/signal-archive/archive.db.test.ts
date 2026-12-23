@@ -7,9 +7,10 @@ import { syncPolls } from '../polls/poll-sync.js';
 import { CANDIDATES, fakeVoteHubFetch, subjectPoll, votehubPoll } from '../polls/test-fixtures.js';
 import { VoteHubClient } from '../polls/votehub-client.js';
 import { runSignalArchive, type PriceInput } from './archive.js';
+import { testDatabase } from '../../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
-const testPollsUrl = process.env.TEST_POLLS_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
+const testPollsUrl = testDatabase('TEST_POLLS_DATABASE_URL');
 const skip = !testDatabaseUrl || !testPollsUrl;
 // Days in 2094 and a poll source of its own, so the test never reads or removes real rows.
 const NOW = new Date('2094-01-12T17:05:00Z');

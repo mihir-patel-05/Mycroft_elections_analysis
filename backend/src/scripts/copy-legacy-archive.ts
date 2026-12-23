@@ -14,12 +14,22 @@
  * The owner runs this, not an agent and not CI. It holds every row's key in memory (about 1 GB at today's sizes).
  *   - From a laptop (preferred: it keeps that load off the live `api`). `railway run` runs locally, where
  *     `*.railway.internal` does not resolve, so use the two databases' public URLs (each service's
- *     DATABASE_PUBLIC_URL), from backend/:
- *       DATABASE_URL='<Postgres public URL>' LEGACY_ARCHIVE_DATABASE_URL='<legacy-archive public URL>' npm run legacy:copy
- *   - Or inside the `api` service, where the private URLs resolve: `railway ssh --service api`, then
- *       LEGACY_ARCHIVE_DATABASE_URL='<legacy-archive DATABASE_URL>' node dist/scripts/copy-legacy-archive.js
- *     DATABASE_URL is already set there.
+ *     DATABASE_PUBLIC_URL). Type them at a prompt that does not show or save them, never on the command line, which
+ *     the shell keeps in its history. From backend/:
+ *       printf 'Postgres public URL: '; read -rs DATABASE_URL; export DATABASE_URL
+ *       printf '\nlegacy-archive public URL: '; read -rs LEGACY_ARCHIVE_DATABASE_URL; export LEGACY_ARCHIVE_DATABASE_URL
+ *       npm run legacy:copy
+ *       unset DATABASE_URL LEGACY_ARCHIVE_DATABASE_URL
+ *     Each public URL must end in `?sslmode=require` (`&sslmode=require` after other options), or the script stops.
+ *     That encrypts the connection but does not prove which server answered. To prove it as well, save the server's CA
+ *     certificate to a file and add `&sslaccept=strict&sslcert=<full path to that file>`.
+ *   - Or inside the `api` service, where the private URLs resolve and nothing crosses the public internet:
+ *     `railway ssh --service api`, then
+ *       printf 'legacy-archive DATABASE_URL: '; read -rs LEGACY_ARCHIVE_DATABASE_URL; export LEGACY_ARCHIVE_DATABASE_URL
+ *       node dist/scripts/copy-legacy-archive.js
+ *     DATABASE_URL is already set there. (`read -s` needs bash: run `bash` first if the shell is a plain `sh`.)
  *   Add `--apply` (after `--` with npm) for the real run.
+ * AFTER the copy from a laptop: turn public access off again on both databases and change their passwords.
  *
  * What it does:
  *   - Copies only rows that Mycroft lacks, insert-only (INSERT ... ON CONFLICT DO NOTHING). It never updates or deletes
@@ -475,13 +485,34 @@ export function printPlan(plan: CopyPlan, log: Log) {
   }
 }
 
-/** Refuses two URLs that are the same database. Also checked by server address and name once connected. */
+/** A database on this machine, on a private network (Railway's, or a container's plain name), or a local socket. */
+function isPrivateHost(host: string): boolean {
+  return !host.includes('.') && !host.includes(':') || ['127.0.0.1', '[::1]'].includes(host) || host.endsWith('.railway.internal');
+}
+
+/** Prisma falls back to a plain connection unless told not to, so a public address must ask for encryption. */
+function checkEncrypted(name: string, value: string): void {
+  if (!URL.canParse(value)) throw new Error(`${name} is not a database URL`);
+  const url = new URL(value);
+  if (isPrivateHost(url.hostname)) return;
+  if (url.searchParams.get('sslmode') !== 'require') throw new Error(`${name} is a public address, so add sslmode=require to it`);
+  if (url.searchParams.get('sslaccept') !== 'strict') {
+    console.warn(`${name}: the connection is encrypted, but the server's certificate is not checked. See the notes at the top of this script.`);
+  }
+}
+
+/**
+ * Refuses two URLs that are the same database (also checked by server address and name once connected), and a public
+ * address without encryption. Never puts a URL in a message: it holds a password.
+ */
 export function checkUrls(env: NodeJS.ProcessEnv): { sourceUrl: string; targetUrl: string } {
   const sourceUrl = env.LEGACY_ARCHIVE_DATABASE_URL?.trim();
   const targetUrl = env.DATABASE_URL?.trim();
   if (!sourceUrl) throw new Error('LEGACY_ARCHIVE_DATABASE_URL is not set');
   if (!targetUrl) throw new Error('DATABASE_URL is not set');
   if (sourceUrl === targetUrl) throw new Error('LEGACY_ARCHIVE_DATABASE_URL and DATABASE_URL are the same');
+  checkEncrypted('LEGACY_ARCHIVE_DATABASE_URL', sourceUrl);
+  checkEncrypted('DATABASE_URL', targetUrl);
   return { sourceUrl, targetUrl };
 }
 

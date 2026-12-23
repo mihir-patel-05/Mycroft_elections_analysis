@@ -16,6 +16,7 @@ import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import * as z from 'zod/v4';
 import { RELATIONS, RelationSchema, TOPICS, TopicSchema, type NewsTopicKey, type Relation } from '../features/election-news/contracts.js';
+import { safeErrorText } from '../utils/safe-error.js';
 
 export const AI_LABELS_VERSION = 'election-news-labels-v1';
 const SCHEMA_VERSION = 'election-news-labels-schema-v1';
@@ -171,7 +172,7 @@ function wasRefused(error: unknown): boolean {
 function plainReason(error: unknown): string {
   if (error instanceof Anthropic.APIConnectionError) return 'the Anthropic API could not be reached or took too long';
   if (error instanceof Anthropic.APIError) return error.status === 401 || error.status === 403 ? `Anthropic refused the API key (${error.status})` : `the Anthropic API answered with error ${error.status ?? 'unknown'}`;
-  return error instanceof Error ? error.message : String(error);
+  return safeErrorText(error);
 }
 
 export async function labelWithAi(
@@ -239,7 +240,7 @@ export async function labelWithAi(
       result = await client.label({ model, system: SYSTEM_PROMPT, user, maxTokens: MAX_OUTPUT_TOKENS });
     } catch (error) {
       const refused = wasRefused(error);
-      const message = error instanceof Error ? error.message : String(error);
+      const message = safeErrorText(error);
       // Without token counts, the budget counts the worst case.
       await db.agentRun.update({ where: { id: run.id }, data: { status: 'FAILED', error: message.slice(0, 2000), completedAt: new Date(), ...(refused ? { inputTokens: 0, outputTokens: 0 } : {}) } });
       reasons.add(plainReason(error));

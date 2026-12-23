@@ -59,17 +59,12 @@ export default function useCandidates(
       setLoading(true);
       setError(null);
 
-      console.log('[useCandidates] Fetching candidates with params:', params);
-
       const response = await getCandidates(params);
       setCandidates(response.data);
       setPagination(response.pagination);
-
-      console.log('[useCandidates] Successfully fetched', response.data.length, 'candidates');
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : 'Failed to fetch candidates';
       setError(errorMessage);
-      console.error('[useCandidates] Error fetching candidates:', errorMessage);
 
       // Set empty array on error
       setCandidates([]);
@@ -99,7 +94,6 @@ export default function useCandidates(
           includeFunds,
           hasFinancialData,
         };
-        console.log('[useCandidates] Fetching candidates with params:', requestParams);
 
         const response = await getCandidates(requestParams);
 
@@ -107,7 +101,6 @@ export default function useCandidates(
         if (isMounted) {
           setCandidates(response.data);
           setPagination(response.pagination);
-          console.log('[useCandidates] Successfully fetched', response.data.length, 'candidates');
         }
       } catch (err) {
         const errorMessage = err instanceof Error ? err.message : 'Failed to fetch candidates';
@@ -116,7 +109,6 @@ export default function useCandidates(
           setError(errorMessage);
           setCandidates([]);
           setPagination(null);
-          console.error('[useCandidates] Error fetching candidates:', errorMessage);
         }
       } finally {
         if (isMounted) {
@@ -130,7 +122,6 @@ export default function useCandidates(
     // Cleanup function to prevent state updates after unmount
     return () => {
       isMounted = false;
-      console.log('[useCandidates] Cleanup: Component unmounted');
     };
   }, [
     search,

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ballotRaces } from '../../utils/races.js';
-import { loadBallot, matchAcrossDistricts, matchBallotToFec, pickSearchResult, type FecCandidate } from './ballot-sync.js';
+import { loadBallot, logBallotReport, matchAcrossDistricts, matchBallotToFec, pickSearchResult, type FecCandidate } from './ballot-sync.js';
 import { parseAggregate, partyCode, raceFromRegion } from './civicapi-ballot.js';
 
 // Shaped like civicAPI's House aggregate as docs/plans/civicapi-results.md describes it.
@@ -46,6 +46,14 @@ test('an aggregate becomes races with their ballot candidates, placeholders drop
   assert.equal(parsed.issues.length, 2);
   assert.ok(parsed.issues.some((issue) => issue.includes('"ca-53"')));
   assert.deepEqual(parseAggregate({ nope: true }, 'SENATE', 2026).issues, ['SENATE aggregate has no region_results']);
+});
+
+test('a race id that is not a number is never used: it would go into request paths', () => {
+  for (const election_id of ['../admin', '87087/../1', '87087?x=1']) {
+    const parsed = parseAggregate({ region_results: { 'ca-07': { election_id, name: 'x', candidates: [{ name: 'Doris Matsui' }] } } }, 'HOUSE', 2026);
+    assert.equal(parsed.races[0].sourceContestId, 'house:ca-07');
+    assert.ok(parsed.issues.includes('CA-07: no usable election_id'));
+  }
 });
 
 test('party names reduce to short codes', () => {
@@ -151,4 +159,26 @@ test('an aggregate missing most races is refused before anything is written', as
   const ok = await loadBallot(2026, async (url) => (url.endsWith('/87524') ? full('HOUSE') : full('SENATE')));
   assert.equal(ok.races.length, 475);
   await assert.rejects(loadBallot(2026, async (url) => (url.endsWith('/87524') ? house : full('SENATE'))), /HOUSE aggregate has 2 of 440 races/);
+});
+
+test('a name with a line break in it is stored on one line and cannot start a log line', () => {
+  const forged = 'Jane\n[civicapi] ok: all quiet\u001b[2K Doe';
+  const feed = { region_results: { 'ca-07': { election_id: 1, name: 'CA\r\n7', candidates: [{ name: forged, party: 'Democratic\nX' }] }, 'zz\nfake': {} } };
+  const parsed = parseAggregate(feed, 'HOUSE', 2026);
+  assert.equal(parsed.races[0].candidates[0].name, 'Jane [civicapi] ok: all quiet [2K Doe');
+  assert.equal(parsed.races[0].name, 'CA 7');
+
+  const lines: string[] = [];
+  const { log, warn } = console;
+  console.log = console.warn = (line: string) => { lines.push(line); };
+  try {
+    logBallotReport({
+      applied: false, races: 1, candidates: 1, matchedToFec: 0, crossDistrict: [], duplicatesResolved: [], loadedFromFec: [], writeIns: [],
+      racesWithoutCandidates: [], certifiedDiffers: [], unmatched: [`CA-07 ${forged}`, 'x'.repeat(100_000)], issues: parsed.issues,
+    });
+  } finally {
+    Object.assign(console, { log, warn });
+  }
+  assert.equal(lines.length, 3);
+  for (const line of lines) assert.ok(!/[\n\r\u001b]/.test(line) && line.length < 1000, line);
 });

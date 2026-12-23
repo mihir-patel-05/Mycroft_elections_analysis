@@ -4,7 +4,7 @@
  *
  *   node .github/scripts/check-backend-test-list.mjs
  *
- * `backend/package.json` names every test file in its `test:results` script (Node 20's test runner
+ * `backend/package.json` names every test file in its `test:results` script (Node's test runner
  * takes no glob). A new `*.test.ts` that is not added to that list is never run, locally or in CI,
  * and nothing says so. This also fails for a listed file that no longer exists.
  */

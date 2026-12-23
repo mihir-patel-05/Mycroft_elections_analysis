@@ -12,7 +12,12 @@
 #      than production did.
 #   3. A new migration folder holds a non-empty migration.sql.
 #
-# A statement that destroys data is reported as a warning for the reviewer; it does not fail.
+# A new migration that removes or rewrites data fails, unless its author says in the file itself that this is meant:
+#
+#   -- data-change-approved: <why it is safe, and which backup covers it>
+#
+# A reason shorter than 20 characters, such as "ok", does not count. The line is part of the diff, so whoever reviews the pull request approves the reason too. A statement that loosens
+# rules or rights (constraints, triggers, grants, roles) is a warning.
 set -euo pipefail
 # Migration names are compared as plain bytes, as Prisma sorts them.
 export LC_ALL=C
@@ -27,6 +32,38 @@ problem() {
 }
 warn() {
   if [[ -n "${GITHUB_ACTIONS:-}" ]]; then echo "::warning file=$2::$1"; else echo "WARNING: $2: $1"; fi
+}
+
+# Drops the comments, then prints each statement on one line with single spaces. Quoted text is matched first and kept
+# whole, in each of the ways Postgres quotes: E'it\'s', 'text', "name" and $$body$$. So a "--" inside it is not taken for
+# a comment. A semicolon inside it becomes a space, because it does not end the statement. Comments can hold comments.
+one_statement_per_line() {
+  perl -0777 -pe '
+    s{
+      (?<quoted> \b[eE]\x27(?:[^\x27\\]|\\.|\x27\x27)*\x27 | \x27(?:[^\x27]|\x27\x27)*\x27 | "(?:[^"]|"")*" | (?<tag>\$\w*\$).*?\k<tag> )
+      | --[^\n]*
+      | (?<comment> /\* (?: (?!/\*|\*/). | (?&comment) )* \*/ )
+    }{ my $kept = $+{quoted} // " "; $kept =~ tr/;/ / if $kept !~ /^\$/; $kept }gsex;
+    s/\s+/ /g;
+    s/ ?; ?/;\n/g;
+  '
+}
+
+# Prints the statements that can lose stored values.
+#   - ALTER TABLE ... DROP is a column unless it names something else: the word COLUMN is optional.
+#   - UPDATE <table> SET counts anywhere, after a WITH too, but not in ON UPDATE, FOR UPDATE or DO UPDATE SET.
+#   - MERGE can update and delete.
+#   - A column given a new type is rewritten, and a smaller type can round or cut its values.
+removes_or_rewrites_data() {
+  perl -ne '
+    print if /\bDROP (?:TABLE|COLUMN|SCHEMA|TYPE|VIEW|MATERIALIZED)\b/i
+      || /\bTRUNCATE /i
+      || /\bDELETE FROM\b/i
+      || /\bMERGE INTO\b/i
+      || /\bALTER TABLE\b.*\bDROP\b(?! ?(?:CONSTRAINT|DEFAULT|NOT NULL|IDENTITY|EXPRESSION)\b)/i
+      || /(?<!\bON )(?<!\bFOR )(?<!\bDO )\bUPDATE (?:(?:"[^"]*"|\S)+ ){1,4}SET\b/i
+      || /\bALTER (?:COLUMN )?(?:"[^"]+"|\S+) (?:SET DATA )?TYPE\b/i;
+  '
 }
 
 for dir in backend/prisma/migrations backend/prisma/polls/migrations; do
@@ -59,11 +96,20 @@ for dir in backend/prisma/migrations backend/prisma/polls/migrations; do
       continue
     fi
 
-    # Statements that destroy data. Comment lines are ignored.
-    destructive="$(grep -inE '(DROP[[:space:]]+(TABLE|COLUMN|SCHEMA|TYPE)|TRUNCATE[[:space:]]|DELETE[[:space:]]+FROM)' "$sql" | grep -vE '^[0-9]+:[[:space:]]*--' || true)"
+    statements="$(one_statement_per_line < "$sql")"
+    destructive="$(removes_or_rewrites_data <<< "$statements")"
     if [[ -n "$destructive" ]]; then
-      warn "This migration removes data or structure. Confirm it cannot touch the locked 2026 record (docs/plans/lock-2026-record.md) and that a backup exists." "$sql"
+      if grep -qE '^--[[:space:]]*data-change-approved:[[:space:]]*[^[:space:]].{19,}' "$sql"; then
+        warn "This migration removes or rewrites data, and says why. Check the reason, that it cannot touch the locked 2026 record (docs/plans/lock-2026-record.md) and that a backup exists." "$sql"
+      else
+        problem "$sql removes or rewrites data. Confirm it cannot touch the locked 2026 record (docs/plans/lock-2026-record.md) and that a backup exists, then add a line to it, with a reason of at least 20 characters: -- data-change-approved: <reason>"
+      fi
       printf '%s\n' "$destructive" | sed 's/^/    /'
+    fi
+    loosened="$(grep -iE '(DROP (CONSTRAINT|TRIGGER|FUNCTION|POLICY|ROLE)|DISABLE (TRIGGER|ROW)|(GRANT|REVOKE) |(ALTER|CREATE) (ROLE|USER))' <<< "$statements" || true)"
+    if [[ -n "$loosened" ]]; then
+      warn "This migration changes a constraint, a trigger or a right. Check that it is meant." "$sql"
+      printf '%s\n' "$loosened" | sed 's/^/    /'
     fi
     echo "New migration: $dir/$name"
   done <<< "$added"

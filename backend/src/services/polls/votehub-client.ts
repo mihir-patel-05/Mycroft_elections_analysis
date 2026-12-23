@@ -15,6 +15,8 @@
  * Requests, retries included, are spaced `minIntervalMs` apart.
  */
 import { createHash } from 'node:crypto';
+import { providerFetch, ProviderRefusedError } from '../../utils/provider-fetch.js';
+import { plainText } from '../../utils/provider-text.js';
 import { stateNames } from '../kalshi/shared.js';
 
 export const VOTEHUB_SOURCE = 'votehub';
@@ -33,6 +35,8 @@ export type SubjectPollType = (typeof SUBJECT_POLL_TYPES)[number];
 export const PRIMARY_POLL_TYPE = 'presidential-primary' satisfies SubjectPollType;
 /** The most polls VoteHub returns in one request. */
 export const VOTEHUB_PAGE_SIZE = 500;
+/** 30,000 polls of one type, several times what VoteHub holds, so a total that keeps growing cannot page forever. */
+export const VOTEHUB_MAX_PAGES = 60;
 
 export type PollOfficeCode = 'SENATE' | 'HOUSE';
 export type PollPopulationCode = 'LV' | 'RV' | 'A' | 'V' | 'UNKNOWN';
@@ -363,12 +367,13 @@ export class VoteHubClient {
    */
   async getPolls(pollType: string): Promise<unknown[]> {
     const polls: unknown[] = [];
-    for (;;) {
+    for (let pages = 0; pages < VOTEHUB_MAX_PAGES; pages++) {
       const page = pollPage(await this.getJson(this.pollsUrl(pollType, polls.length)));
       polls.push(...page.polls);
       if (polls.length >= page.total) return polls;
       if (page.polls.length === 0) throw new VoteHubRequestError(`VoteHub returned ${polls.length} of ${page.total} ${pollType} polls`);
     }
+    throw new VoteHubRequestError(`VoteHub listed more than ${VOTEHUB_MAX_PAGES} pages of ${pollType} polls; none were used`);
   }
 
   /** The newest polls of one type, up to one page, in a single request. */
@@ -388,7 +393,9 @@ export class VoteHubClient {
       await this.pace();
       this.requestCount++;
       try {
-        const response = await this.fetchImpl(url, {
+        const response = await providerFetch(url, {
+          base: this.baseUrl,
+          fetchImpl: this.fetchImpl,
           signal: AbortSignal.timeout(30_000),
           headers: { Accept: 'application/json', 'User-Agent': VOTEHUB_USER_AGENT },
         });
@@ -400,12 +407,12 @@ export class VoteHubClient {
             throw new VoteHubRequestError(`VoteHub returned a non-JSON response for ${url} (HTTP ${response.status})`);
           }
         }
-        const message = `VoteHub API ${response.status} for ${url}: ${body.slice(0, 200)}`;
+        const message = `VoteHub API ${response.status} for ${url}: ${plainText(body, 200)}`;
         // Client errors (an unknown poll type, a moved endpoint) will not succeed on retry.
         if (response.status < 500 && response.status !== 429) throw new VoteHubRequestError(message);
         lastError = new Error(message);
       } catch (error) {
-        if (error instanceof VoteHubRequestError) throw error;
+        if (error instanceof VoteHubRequestError || error instanceof ProviderRefusedError) throw error;
         lastError = error;
       }
     }

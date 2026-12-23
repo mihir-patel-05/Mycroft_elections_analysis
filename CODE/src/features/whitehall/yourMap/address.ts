@@ -4,7 +4,8 @@ import { nameProblem, slugOf, tidyName } from "./names";
 import { EMPTY_MAP, isUnit, type ListChanges, MODES, type Mode, type Picks, UNITS, type YourMap } from "./picks";
 
 /**
- * The whole map lives in the address: `pres=D_CAME.R_TXME2&dem=jane-q-doe_IANH&rnom=john-roe`. Each group is a pick,
+ * The whole map lives in the address, after the "#", which a browser never sends to a server:
+ * `#pres=D_CAME.R_TXME2&dem=jane-q-doe_IANH&rnom=john-roe`. Each group is a pick,
  * "_", then two-letter codes run together ("ME2" is Maine's 2nd district). Anything that can't be read is dropped,
  * except a candidate we don't know: that key is kept, so an old link still says someone was picked.
  *
@@ -87,6 +88,20 @@ export function writeMap(search: URLSearchParams, map: YourMap): URLSearchParams
 export const mapText = (map: YourMap) => writeMap(new URLSearchParams(), map).toString();
 export const mapFromText = (text: string) => readMap(new URLSearchParams(text));
 export const BLANK_TEXT = mapText(EMPTY_MAP);
+
+interface Address { search: string; hash: string }
+const holdsMap = (params: URLSearchParams) => MAP_KEYS.some((key) => params.has(key));
+/** Links made before the map moved behind the "#" hold it in the query string, and still open. */
+export const isOldLink = ({ search }: Pick<Address, "search">) => holdsMap(new URLSearchParams(search));
+export function readAddress({ search, hash }: Address): YourMap {
+  const params = new URLSearchParams(hash.slice(1));
+  return readMap(holdsMap(params) ? params : new URLSearchParams(search));
+}
+/** The address with its map replaced. The query string keeps the mode and anything else, but never the map. */
+export function writeAddress({ search }: Address, map: YourMap): Address {
+  const text = mapText(map);
+  return { search: writeMap(new URLSearchParams(search), EMPTY_MAP).toString(), hash: text && `#${text}` };
+}
 
 export function readMode(search: URLSearchParams): Mode {
   const mode = search.get("mode");

@@ -9,6 +9,7 @@
  * recorded on the run and skipped: what is stored stays, and the poll sync that called this is not affected.
  */
 import type { Prisma, PrismaClient as PollsPrismaClient } from '@prisma-polls/client';
+import { safeErrorText } from '../../utils/safe-error.js';
 import { newYorkDay } from '../signal-archive/archive.js';
 import { PollsNotLoadedError } from './poll-read.js';
 import { VOTEHUB_ATTRIBUTION, VOTEHUB_HOMEPAGE_URL, VOTEHUB_LICENSE_URL, VOTEHUB_PARSER_VERSION, type VoteHubClient } from './votehub-client.js';
@@ -61,7 +62,7 @@ export async function refreshVoteHubAverages(db: PollsPrismaClient, client: Pick
       }
       series.push({ series: key, days: new Set(points.map((point) => point.day)).size, inserted });
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      const message = safeErrorText(error);
       series.push({ series: key, days: 0, inserted: 0, error: message });
       log(`  VoteHub average ${key}: not refreshed, ${message}`);
     }

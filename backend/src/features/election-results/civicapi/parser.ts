@@ -11,7 +11,8 @@
  * doubtful one publishes with a WARNING issue. Numbers stay as civicAPI reports them; nothing is
  * filled in. civicAPI's `winner` flag is its decision desk's call (civicapi.org/faq).
  */
-import { candidateIdentity, isPlaceholderCandidate, normalizedName, raceFromRegion } from '../../../services/ballot/civicapi-ballot.js';
+import { candidateIdentity, isElectionId, isPlaceholderCandidate, normalizedName, raceFromRegion } from '../../../services/ballot/civicapi-ballot.js';
+import { plainText } from '../../../utils/provider-text.js';
 import { raceLabel, type Race } from '../../../utils/races.js';
 import type { ResultsParseIssue } from '../parser.js';
 
@@ -75,7 +76,8 @@ type Json = Record<string, unknown>;
 
 const record = (value: unknown): Json | null =>
   value && typeof value === 'object' && !Array.isArray(value) ? (value as Json) : null;
-const text = (value: unknown) => (typeof value === 'string' ? value.trim() : typeof value === 'number' ? String(value) : '');
+// One short plain line: these names and labels are stored, shown and logged.
+const text = (value: unknown) => (typeof value === 'string' ? plainText(value) : typeof value === 'number' ? String(value) : '');
 
 function number(value: unknown): number | null {
   if (value === null || value === undefined || value === '') return null;
@@ -193,6 +195,9 @@ function parseCounties(value: unknown, label: string, race: CandidateTally[], is
   return counties.sort((a, b) => a.fips.localeCompare(b.fips));
 }
 
+// More votes than any state or district has ever cast, with room to spare: a fault in the feed, never a count.
+const MOST_VOTES = { SENATE: 30_000_000, HOUSE: 2_000_000 };
+
 /** One race, from an aggregate region or a detail document. Null when it is unusable. */
 function parseRace(
   body: Json,
@@ -207,6 +212,11 @@ function parseRace(
   if (share === undefined || !tallies) return null;
   if (tallies.candidates.length === 0) {
     issues.push({ severity: 'ERROR', code: 'NO_CANDIDATES', message: `${label} has no candidates` });
+    return null;
+  }
+  const total = totalVotes(tallies);
+  if (total > MOST_VOTES[race.officeType]) {
+    issues.push({ severity: 'ERROR', code: 'IMPOSSIBLE_VOTES', message: `${label} has ${total} votes, more than the race could have` });
     return null;
   }
   return {
@@ -242,8 +252,8 @@ export function parseAggregateResults(body: unknown, officeType: Race['officeTyp
       continue;
     }
     const sourceContestId = text(region.election_id);
-    if (!sourceContestId) {
-      issues.push({ severity: 'ERROR', code: 'NO_ELECTION_ID', message: `${raceLabel(race)} has no election_id` });
+    if (!isElectionId(sourceContestId)) {
+      issues.push({ severity: 'ERROR', code: 'NO_ELECTION_ID', message: `${raceLabel(race)} has no usable election_id` });
       continue;
     }
     if (seen.has(sourceContestId)) continue;

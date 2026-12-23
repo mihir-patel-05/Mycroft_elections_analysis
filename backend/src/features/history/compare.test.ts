@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { comparePlace, decidingRace, marginOf, roundPoints, summarize, swingOf, type PlaceChecks, type RaceCandidate, type RaceResult, type Tally } from './compare.js';
 import { COUNTY_NAMES } from './county-names.js';
 import { savedResults2026 } from './fixtures/saved-results.js';
 import { candidateName, partyLabel } from './labels.js';
-import { countyChanged, parsePlace, placeName } from './places.js';
+import { countyChanged, parsePlace, placeExists, placeName } from './places.js';
 import { REDREW_FOR_2026, linesOf, onEarlierLines, sameLines } from './redistricting.js';
 import { countyRaces, results2026 } from './results-2026.js';
 
@@ -133,7 +133,24 @@ test('places have names, and only real ids are places', () => {
   assert.equal(placeName(parsePlace('24005')!), 'Baltimore County');
   assert.equal(placeName(parsePlace('02020')!), 'Anchorage Municipality');
   assert.equal(parsePlace('DC')?.kind, 'state');
-  for (const id of ['pa', 'ZZ', 'DC-00', 'PA-7', '99001', '4210', '', '72001']) assert.equal(parsePlace(id), null, id);
+  for (const id of ['pa', 'ZZ', 'DC-00', 'PA-7', '99001', '4210', '', '72001', 'constructor', 'toString', '__proto__']) assert.equal(parsePlace(id), null, id);
+});
+
+test('a well-formed id that was never a place is known from memory', () => {
+  const exists = (id: string) => placeExists(parsePlace(id)!);
+  for (const id of ['PA', 'DC', 'PA-17', 'PA-25', 'NY-39', 'AK-00', 'MT-02', '42101', '51515', '09110']) assert.equal(exists(id), true, id);
+  for (const id of ['PA-26', 'WY-02', 'TX-39', '01000', '56999', '09100']) assert.equal(exists(id), false, id);
+});
+
+test('every place in the past results files exists', () => {
+  const folder = new URL('../../../../CODE/public/data/past-results/', import.meta.url);
+  for (const name of readdirSync(folder).filter((file) => /^(house|president)-\d{4}\.json$/.test(file))) {
+    const ids = readFileSync(new URL(name, folder), 'utf8').match(/"(\d{5}|[A-Z]{2}-\d{2})"/g) ?? [];
+    for (const id of new Set(ids.map((quoted) => quoted.slice(1, -1)))) {
+      const place = parsePlace(id);
+      assert(place && placeExists(place), `${name} has ${id}`);
+    }
+  }
 });
 
 test('every county in the files has a name', () => {

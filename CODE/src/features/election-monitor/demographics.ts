@@ -137,10 +137,12 @@ export function demographicsTable(data: DemographicsData): DemographicsTable {
   };
 }
 
+/** A spreadsheet runs text that starts like a formula, so such text gets a leading apostrophe. Numbers stay numbers. */
+const cellText = (value: string | number | null | undefined) =>
+  value === null || value === undefined ? "" : typeof value === "string" && /^[=+\-@\t\r]/.test(value) ? `'${value}` : String(value);
 const csvCell = (value: string | number | null | undefined) => {
-  if (value === null || value === undefined) return "";
-  const text = String(value);
-  return /[",\n\t]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  const text = cellText(value);
+  return /[",\n\r\t]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 };
 
 /** Raw values: shares as fractions, medians in dollars, counts as people; MOE is the 90% margin. */
@@ -165,7 +167,7 @@ export function toCsv(table: DemographicsTable) {
 
 /** Tab-separated, which spreadsheets split into cells on paste. */
 export function toTsv(table: DemographicsTable) {
-  return rows(table).map((row) => row.map((value) => (value === null || value === undefined ? "" : String(value).replace(/[\t\n]/g, " "))).join("\t")).join("\n");
+  return rows(table).map((row) => row.map((value) => cellText(value).replace(/[\t\n\r]/g, " ")).join("\t")).join("\n");
 }
 
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });

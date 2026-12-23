@@ -50,6 +50,8 @@ Virginia race change on the site, with the last unofficial count kept.
 - **R7** An undo appends an entry and publishes a snapshot with the numbers from before. Only a race's latest entry can be
   undone.
 - **R8** A civicAPI pass never replaces a certified count. After a recount starts or an entry is undone, it can again.
+  It can set a certified race's winner call only for the candidate the certified votes elect: a clear lead, no ranked choice,
+  no runoff.
 - **R9** A state past its deadline with a race not certified is flagged in admin. The public site never shows it as certified.
 - **R10** The results job runs until Jan 31, 2027 unless the variable says otherwise.
 

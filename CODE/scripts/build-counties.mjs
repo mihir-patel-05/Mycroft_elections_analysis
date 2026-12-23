@@ -13,13 +13,14 @@
  * and update public/geo/SOURCES.md when the vintage changes. Needs `unzip`.
  */
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as shapefile from "shapefile";
 import { topology } from "topojson-server";
 import { presimplify, quantile, simplify } from "topojson-simplify";
+import { checkSource } from "./source-hash.mjs";
 
 const SOURCE_URL = process.env.COUNTY_SOURCE_URL
   ?? "https://www2.census.gov/geo/tiger/GENZ2024/shp/cb_2024_us_county_5m.zip";
@@ -45,6 +46,7 @@ try {
     if (!response.ok) throw new Error(`Download failed: HTTP ${response.status}`);
     writeFileSync(zip, Buffer.from(await response.arrayBuffer()));
   }
+  checkSource(SOURCE_URL, readFileSync(zip));
   execFileSync("unzip", ["-o", "-q", zip, "-d", work]);
   const shp = readdirSync(work).find((name) => name.endsWith(".shp"));
   if (!shp) throw new Error("No .shp file in the archive");

@@ -1,10 +1,9 @@
 import { useState } from "react";
 import { Chip, Pane } from "../ui/parts";
-import { SAVED_LIMIT, savedOn, savedSummary, useSavedMaps } from "./saved";
+import { SAVED_LIMIT, savedOn, savedSummary, type useSavedMaps } from "./saved";
 
 /** The link, and maps kept in this browser. `text` is the map on screen; "" is a blank one. */
-export function KeepPanel({ text, onOpen }: { text: string; onOpen: (text: string) => void }) {
-  const { saved, save, remove } = useSavedMaps();
+export function KeepPanel({ text, maps: { saved, save, remove }, onOpen }: { text: string; maps: ReturnType<typeof useSavedMaps>; onOpen: (text: string) => void }) {
   const [message, setMessage] = useState<{ text: string; about: string; url?: string } | null>(null);
   const say = (words: string, url?: string) => setMessage({ text: words, about: text, url });
   const copy = async () => {

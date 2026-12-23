@@ -1,3 +1,4 @@
+import { WebLink } from "@/components/WebLink";
 import { useNationalPolls, useVoteHubTrends, type NationalEnvironment, type VoteHubTrend, type VoteHubTrends } from "@/features/polls/nationalPolls";
 import { fieldDates, sampleDescription, sampleLabel } from "@/features/polls/pollFormat";
 import { PollsError, type PollsErrorCode } from "@/features/polls/polls";
@@ -82,7 +83,7 @@ function Polls({ series, year }: { series: NationalSeries; year: number }) {
             return (
               <tr key={poll.id}>
                 <th scope="row">
-                  {poll.url ? <a href={poll.url} target="_blank" rel="noreferrer">{poll.pollster}</a> : poll.pollster}
+                  {poll.url ? <WebLink href={poll.url}>{poll.pollster}</WebLink> : poll.pollster}
                   <span className="small">{fieldDates(poll.startDate, poll.endDate, year)} · <span title={sampleDescription(poll)}>{sampleLabel(poll)}</span>{why ? ` · ${why}` : ""}</span>
                 </th>
                 <td className="r num">{share(poll, series.answers[0])}</td>
@@ -131,7 +132,7 @@ export function NationalView({ data, trends, now }: { data: NationalEnvironment;
       </div>
       <p className="src">
         <b>Source</b>
-        <a href={data.source.homepageUrl} target="_blank" rel="noreferrer">Polls via VoteHub</a>, licensed <a href={data.source.licenseUrl} target="_blank" rel="noreferrer">CC BY 4.0</a>,
+        <WebLink href={data.source.homepageUrl}>Polls via VoteHub</WebLink>, licensed <WebLink href={data.source.licenseUrl}>CC BY 4.0</WebLink>,
         read <span className="num">{asOfEt(data.fetchedAt)}</span>. Our average ({data.method}) takes each pollster's newest poll from the last {data.approval.windowDays} days,
         weighted by sample size and recency, without party-sponsored polls. The trend lines are VoteHub's own average, worked out another way, so the two can differ.
       </p>

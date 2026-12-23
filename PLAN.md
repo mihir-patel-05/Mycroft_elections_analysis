@@ -1226,7 +1226,7 @@ Every open `war-room-2.0` issue, in the order to work on it, plus nine tasks the
 |---|---|---|
 | Public web | React 18, Vite, TypeScript, Tailwind, shadcn/ui, MapLibre, served by nginx | `CODE/` |
 | Admin web | React, Vite, TypeScript, Tailwind, served by nginx | `admin-dashboard/` |
-| API | Node 20, Express, TypeScript, Zod, node-cron, `ws` | `backend/` |
+| API | Node 22, Express, TypeScript, Zod, node-cron, `ws` | `backend/` |
 | Database | PostgreSQL with Prisma 6 (Postgres 18 in the Mycroft project; 16 in the legacy project). Target: Postgres with TimescaleDB, PostGIS and pgvector (section 0.5) | `backend/prisma/` |
 | AI | Anthropic Claude (`@anthropic-ai/sdk`) for chat (section 4.12) and the agents, through one provider layer. The anonymous Gemini chat was removed on Dec 21 (security finding M4). | `backend/src/` |
 | Local development | `docker-compose.yml` (Postgres, backend, frontend, admin) | repo root |

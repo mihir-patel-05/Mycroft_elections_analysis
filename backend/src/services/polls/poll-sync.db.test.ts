@@ -5,9 +5,11 @@ import { PrismaClient as PollsPrismaClient } from '@prisma-polls/client';
 import { acquirePollsLease, releasePollsLease } from './run-poll-sync.js';
 import { REMOVED_FROM_SOURCE, syncPolls } from './poll-sync.js';
 import { CANDIDATES, fakeVoteHubFetch, votehubPoll } from './test-fixtures.js';
+import { refreshVoteHubAverages } from './votehub-averages.js';
 import { RACE_POLL_TYPES, VoteHubClient } from './votehub-client.js';
+import { testDatabase } from '../../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_POLLS_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_POLLS_DATABASE_URL');
 // A source no real sync uses, so the test never touches real rows.
 const SOURCE = 'votehub-test';
 const NOW = new Date('2026-10-28T12:00:00Z');
@@ -110,6 +112,31 @@ test('poll sync inserts, re-runs cheaply, applies changes, keeps reviews, and hi
   }
 });
 
+test('a list that comes back well short hides nothing; a few missing polls are hidden', { skip: !testDatabaseUrl }, async () => {
+  const source = 'votehub-test-short';
+  const db = new PollsPrismaClient({ datasources: { db: { url: testDatabaseUrl } } });
+  const all = Array.from({ length: 30 }, (_, index) => votehubPoll({ id: `short-${index}`, pollster: `Pollster ${index}`, sample_size: 500 + index }));
+  const sync = (count: number, hours: number) => syncPolls(db, new VoteHubClient({ baseUrl: 'https://polling.votehub.com', retries: 0, minIntervalMs: 0, fetchImpl: fakeVoteHubFetch({ 'us-senator': all.slice(0, count) }) }), CANDIDATES, {
+    source, pollTypes: ['us-senator'], now: new Date(NOW.getTime() + hours * 60 * 60 * 1000), log: () => {},
+  });
+  const published = () => db.poll.count({ where: { source, status: 'PUBLISHED' } });
+  try {
+    await db.poll.deleteMany({ where: { source } });
+    await sync(30, 0);
+    assert.equal(await published(), 30);
+    // 80% came back: more than half, and still too many missing at once.
+    const short = await sync(24, 3);
+    assert.deepEqual([short.status, short.removed, await published()], ['SUCCEEDED', 0, 30]);
+    assert.match((await db.pollSyncRun.findUniqueOrThrow({ where: { id: short.runId } })).errorSummary ?? '', /6 of 30 stored polls are missing/);
+    const few = await sync(27, 6);
+    assert.deepEqual([few.removed, await published()], [3, 27]);
+  } finally {
+    await db.poll.deleteMany({ where: { source } });
+    await db.pollSyncRun.deleteMany({ where: { source } });
+    await db.$disconnect();
+  }
+});
+
 test('a poll we hold under another ID updates that row instead of being listed twice', { skip: !testDatabaseUrl }, async () => {
   const source = 'votehub-test-ids';
   const db = new PollsPrismaClient({ datasources: { db: { url: testDatabaseUrl } } });
@@ -194,6 +221,27 @@ test('the polls lease admits one holder at a time', { skip: !testDatabaseUrl }, 
     await releasePollsLease(db, name, again);
   } finally {
     await db.pollSyncLease.deleteMany({ where: { name } });
+    await db.$disconnect();
+  }
+});
+
+test('a failed read names the host it asked, never the login or key in that address', { skip: !testDatabaseUrl }, async () => {
+  const source = 'votehub-test-address';
+  const db = new PollsPrismaClient({ datasources: { db: { url: testDatabaseUrl } } });
+  const lines: string[] = [];
+  const client = new VoteHubClient({ baseUrl: 'https://made-up-user:made-up-login@polls.example/v1?token=made-up-token', retries: 0, minIntervalMs: 0, fetchImpl: async () => new Response('no', { status: 404 }) });
+  const log = (line: string) => { lines.push(line); };
+  try {
+    const stats = await syncPolls(db, client, CANDIDATES, { source, pollTypes: ['us-senator'], now: NOW, log });
+    const averages = await refreshVoteHubAverages(db, client, { source, series: ['approval'], now: NOW, log });
+    assert.deepEqual([stats.status, averages?.status], ['FAILED', 'FAILED']);
+    assert.equal(lines.length, 2);
+    for (const line of [...lines, stats.pollTypes[0].error, averages?.series[0].error]) {
+      assert.match(line ?? '', /VoteHub API 404 for https:\/\/\[redacted\]@polls\.example/);
+      assert.doesNotMatch(line ?? '', /made-up/);
+    }
+  } finally {
+    await db.pollSyncRun.deleteMany({ where: { source } });
     await db.$disconnect();
   }
 });

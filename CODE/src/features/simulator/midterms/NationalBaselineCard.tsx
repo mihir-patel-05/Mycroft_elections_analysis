@@ -1,3 +1,4 @@
+import { WebLink } from "@/components/WebLink";
 import { fieldDates, sampleLabel, shortDate } from "@/features/polls/pollFormat";
 import { useNationalPolls, type NationalPoll } from "@/features/polls/nationalPolls";
 import { PollsError } from "@/features/polls/polls";
@@ -40,7 +41,7 @@ function RecentPolls({ polls, columns, label }: { polls: NationalPoll[]; columns
           {polls.map((poll) => (
             <tr key={poll.id}>
               <th scope="row">
-                {poll.url ? <a className="sim-link" href={poll.url} target="_blank" rel="noreferrer">{poll.pollster}</a> : poll.pollster}
+                {poll.url ? <WebLink className="sim-link" href={poll.url}>{poll.pollster}</WebLink> : poll.pollster}
                 {!poll.inAverage && <small>{poll.partisan ? `${poll.partisan === "DEM" ? "Democratic" : poll.partisan === "REP" ? "Republican" : "Party"}-sponsored; not averaged` : "not in the average"}</small>}
               </th>
               <td>{fieldDates(poll.startDate, poll.endDate, year)}</td>
@@ -159,8 +160,8 @@ export function NationalBaseline({ senateBase, houseBase, onApplySenate, onApply
             <RecentPolls polls={approval.recent} label="approval" columns={[["Approve", /^approve$/i], ["Disapprove", /^disapprove$/i]]} />
             <RecentPolls polls={ballot.recent} label="generic ballot" columns={[["Dem", /^dem/i], ["Rep", /^rep/i]]} />
             <p className="sim-source">
-              <a className="sim-link" href={data.source.homepageUrl} target="_blank" rel="noreferrer">Polls via VoteHub</a>, licensed{" "}
-              <a className="sim-link" href={data.source.licenseUrl} target="_blank" rel="noreferrer">CC BY 4.0</a>. Averages: newest poll per pollster in
+              <WebLink className="sim-link" href={data.source.homepageUrl}>Polls via VoteHub</WebLink>, licensed{" "}
+              <WebLink className="sim-link" href={data.source.licenseUrl}>CC BY 4.0</WebLink>. Averages: newest poll per pollster in
               the last {approval.windowDays} days, weighted by sample size and recency ({data.method}); party-sponsored polls left out. Read{" "}
               {new Date(data.fetchedAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.
             </p>

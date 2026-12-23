@@ -1,9 +1,10 @@
 # Frontend - multi-stage build
-FROM node:20-alpine AS builder
+# Images are pinned by digest: the same commit always builds on the same base. Dependabot proposes newer ones.
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS builder
 
 WORKDIR /app
 
-COPY package*.json ./
+COPY package*.json .npmrc ./
 RUN npm ci
 
 COPY . .
@@ -53,13 +54,23 @@ ARG VITE_GOOGLE_CLIENT_ID
 RUN npm run build
 
 # Serve with nginx
-FROM nginx:alpine AS runner
+FROM nginx:alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8 AS runner
 
 COPY --from=builder /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/templates/default.conf.template
+# Fill in only these names, so no other variable can replace part of nginx.conf ($uri, for example).
+ENV NGINX_ENVSUBST_FILTER='^(PORT|VITE_API_URL)$'
+COPY 15-api-address.envsh /docker-entrypoint.d/
+
+# nginx.conf names the API in its content policy.
+ARG VITE_API_URL=http://localhost:3001
+ENV VITE_API_URL=$VITE_API_URL
 
 # Railway injects PORT at runtime; default to 80 elsewhere (e.g. docker-compose).
 ENV PORT=80
 EXPOSE 80
+
+# For Docker and compose. Railway uses its own health check setting.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD wget -q -O /dev/null "http://127.0.0.1:$PORT/healthz" || exit 1
 
 CMD ["nginx", "-g", "daemon off;"]

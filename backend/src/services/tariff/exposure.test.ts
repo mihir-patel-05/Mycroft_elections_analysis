@@ -5,6 +5,7 @@ import { Prisma, PrismaClient } from '@prisma/client';
 import { CensusTradeClient, CensusTradeError, defaultTradeYear, parseStateTotals, syncStateImports } from './census-trade.js';
 import { percentiles, scoreStates, tariffExposure, type RawInputs } from './exposure.js';
 import { STATE_REGION } from '../fuel/fuel-catalog.js';
+import { testDatabase } from '../../utils/test-database.js';
 
 test('percentiles run 0 to 100 with ties at their midpoint', () => {
   const ranks = percentiles(new Map([['A', 1], ['B', 2], ['C', 2], ['D', 5]]));
@@ -76,8 +77,8 @@ test('the Census client asks for one state, retries a timeout, and reads no rows
   assert.equal(attempts, 1, 'a bad answer is not asked again');
 });
 
-test('imports, GDP, jobs and diesel stored together give every state a score', { skip: !process.env.TEST_DATABASE_URL }, async () => {
-  const db = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+test('imports, GDP, jobs and diesel stored together give every state a score', { skip: !testDatabase('TEST_DATABASE_URL') }, async () => {
+  const db = new PrismaClient({ datasources: { db: { url: testDatabase('TEST_DATABASE_URL') } } });
   const sourceKey = 'census-trade-test';
   const states = ['MI', 'TX', 'VT', 'CA'];
   const cleanup = async () => {
@@ -134,8 +135,8 @@ test('imports, GDP, jobs and diesel stored together give every state a score', {
   }
 });
 
-test('a state whose request fails is left out, never zero, and a year Census lacks stops early', { skip: !process.env.TEST_DATABASE_URL }, async () => {
-  const db = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+test('a state whose request fails is left out, never zero, and a year Census lacks stops early', { skip: !testDatabase('TEST_DATABASE_URL') }, async () => {
+  const db = new PrismaClient({ datasources: { db: { url: testDatabase('TEST_DATABASE_URL') } } });
   const sourceKey = 'census-trade-partial-test';
   const states = Object.keys(STATE_REGION);
   const cleanup = async () => {

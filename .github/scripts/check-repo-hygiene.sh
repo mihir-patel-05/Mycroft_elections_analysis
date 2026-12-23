@@ -29,10 +29,11 @@ if [[ -n "$collisions" ]]; then
   printf '%s\n' "$collisions"
 fi
 
-# 3. Files that must never be committed: real environment files, private keys, build output.
-forbidden="$(git ls-files | grep -E '(^|/)(\.env(\.[^/]*)?|[^/]*\.(pem|p12|pfx|key)|id_(rsa|ed25519)[^/]*|\.DS_Store)$|(^|/)(node_modules|dist)/' | grep -vE '(^|/)\.env\.example$' || true)"
+# 3. Files that must never be committed: real environment files, private keys, database dumps, build output.
+#    .gitignore names the same files, so a plain `git add .` leaves them out in the first place.
+forbidden="$(git ls-files | grep -E '(^|/)(\.env(\.[^/]*)?|[^/]*\.(pem|p12|pfx|key|dump|dump\.(age|gz)|sql\.gz)|[^/]*(dump|backup)[^/]*\.sql|id_(rsa|ed25519)[^/]*|\.DS_Store)$|(^|/)(node_modules|dist)/' | grep -vE '(^|/)\.env\.example$' || true)"
 if [[ -n "$forbidden" ]]; then
-  problem "Environment files, private keys or build output are committed (only .env.example may be):"
+  problem "Environment files, private keys, database dumps or build output are committed (only .env.example may be):"
   printf '%s\n' "$forbidden"
 fi
 

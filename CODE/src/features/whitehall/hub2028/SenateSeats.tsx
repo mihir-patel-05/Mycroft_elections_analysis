@@ -1,10 +1,10 @@
 import { Link } from "react-router-dom";
 import type { Side } from "@/features/simulator/model";
+import { webLink } from "@/lib/webLink";
 import { PARTY_PLURALS } from "../format";
 import { placePath } from "../paths";
 import { SENATE_SEAT_NOTES, type SenateSeat2028 } from "../seats2028";
 import { Chip, NoData, Pane, PartyMark } from "../ui/parts";
-import { webLink } from "./field";
 import { seatsHeldBy } from "./senate";
 
 function Holder({ seats, holder }: { seats: Record<string, SenateSeat2028>; holder: Side }) {

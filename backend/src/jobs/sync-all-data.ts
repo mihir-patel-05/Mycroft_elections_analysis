@@ -9,6 +9,7 @@
 
 import { prisma } from '../config/database.js';
 import { runScheduledSync } from './scheduler.js';
+import { logError } from '../utils/safe-error.js';
 
 async function main() {
   try {
@@ -18,7 +19,7 @@ async function main() {
     await prisma.$disconnect();
     process.exit(0);
   } catch (error) {
-    console.error('❌ Sync job failed:', error);
+    logError('❌ Sync job failed:', error);
     await prisma.$disconnect();
     process.exit(1);
   }

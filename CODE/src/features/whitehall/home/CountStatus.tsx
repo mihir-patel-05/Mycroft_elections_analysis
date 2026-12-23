@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { WebLink } from "@/components/WebLink";
 import type { LiveBoard } from "@/features/war-room/results/liveResults";
 import { votes as whole } from "../format";
 import { racePath } from "../paths";
@@ -20,7 +21,7 @@ function OpenTable({ rows }: { rows: OpenRace[] }) {
               <td>{row.call}</td>
               <td>{row.leader ? <><PartyMark party={row.leader.party} label />{row.leader.name}</> : <span className="small">No leader</span>}</td>
               <td className="r num">{row.margin}</td>
-              <td>{row.sourceUrl ? <a href={row.sourceUrl} target="_blank" rel="noreferrer">{row.outstanding}</a> : row.outstanding}</td>
+              <td>{row.sourceUrl ? <WebLink href={row.sourceUrl}>{row.outstanding}</WebLink> : row.outstanding}</td>
               <td className="num">{row.changed ? dayEt.format(new Date(row.changed)) : "Not known"}</td>
             </tr>
           ))}

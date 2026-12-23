@@ -11,6 +11,8 @@
  * it adds. Advisories already on the base branch are listed, and the weekly audit
  * (security-audit.yml) keeps reporting them.
  *
+ * Moderate advisories never fail it. They are listed as a warning, so they do not build up unseen.
+ *
  * Without a base commit (a push, a manual run) it lists what it finds and passes.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -24,8 +26,9 @@ if (!dir) {
   process.exit(2);
 }
 const SERIOUS = new Set(['high', 'critical']);
+const REPORTED = new Set([...SERIOUS, 'moderate']);
 
-/** High and critical advisories for the lockfile in `cwd`, keyed by advisory and package. */
+/** Moderate, high and critical advisories for the lockfile in `cwd`, keyed by advisory and package. */
 function audit(cwd) {
   const run = spawnSync('npm', ['audit', '--json', '--package-lock-only'], { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   let report;
@@ -40,7 +43,7 @@ function audit(cwd) {
   for (const [name, entry] of Object.entries(report.vulnerabilities ?? {})) {
     for (const via of entry.via) {
       // A string names another vulnerable package this one depends on; the advisory is listed under that one.
-      if (typeof via === 'string' || !SERIOUS.has(via.severity)) continue;
+      if (typeof via === 'string' || !REPORTED.has(via.severity)) continue;
       found.set(`${via.source}:${name}`, { name, severity: via.severity, title: via.title, url: via.url, range: via.range });
     }
   }
@@ -49,7 +52,14 @@ function audit(cwd) {
 
 const describe = (advisory) => `${advisory.severity.toUpperCase()}  ${advisory.name} ${advisory.range}: ${advisory.title} (${advisory.url})`;
 
-const current = audit(dir);
+const found = audit(dir);
+const current = new Map([...found].filter(([, advisory]) => SERIOUS.has(advisory.severity)));
+const moderate = [...found.values()].filter((advisory) => advisory.severity === 'moderate');
+if (moderate.length > 0) {
+  // Shown on the pull request when run by GitHub Actions.
+  console.log(`${process.env.GITHUB_ACTIONS ? '::warning::' : ''}${dir}: ${moderate.length} moderate ${moderate.length === 1 ? 'advisory' : 'advisories'}, which this check does not fail on: ${moderate.map((advisory) => `${advisory.name} (${advisory.url})`).join(', ')}`);
+}
+
 let onBase = new Map();
 let compared = false;
 

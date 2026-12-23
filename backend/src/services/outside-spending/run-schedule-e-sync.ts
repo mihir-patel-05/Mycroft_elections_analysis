@@ -6,6 +6,7 @@
 import { prisma } from '../../config/database.js';
 import { env } from '../../config/env.js';
 import { fecClient } from '../../config/fec-client.js';
+import { reportAlert } from '../monitoring/sentry.js';
 import { acquireSyncLease, releaseSyncLease, SyncAlreadyRunningError } from '../sync-lock.service.js';
 import { recordScheduleEError, syncScheduleE, type ScheduleESyncStats } from './schedule-e-sync.js';
 
@@ -37,10 +38,12 @@ async function execute(cycle: number, token: string): Promise<ScheduleESyncStats
       windowDays: env.SCHEDULE_E_WINDOW_DAYS,
       maxPages: env.SCHEDULE_E_MAX_PAGES,
     });
+    if (stats.deleteRefused) reportAlert('outside-spending-cut-off', `Outside spending: ${stats.deleteRefused}`, { cycle });
     await prisma.syncLog.update({
       where: { id: log.id },
       data: {
         status: 'completed',
+        errorMessage: stats.deleteRefused,
         recordsProcessed: stats.window.rows + stats.backfill.rows,
         recordsSkipped: stats.window.skipped + stats.backfill.skipped,
         completedAt: new Date(),

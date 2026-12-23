@@ -47,7 +47,7 @@ export function mapColors(tokens: MapTokens) {
     } satisfies MapTheme,
     odds: { ...four, even: tokens.q2, no_price: tokens.zero, no_market: noFigure, no_race: noRace } as Record<string, string>,
     results: { ...four, ...Object.fromEntries(["D", "R", "O"].map((party) => [`${party}-call`, four[`${party}3`]])), no_votes: tokens.zero, no_result: noFigure } as Record<string, string>,
-    past: { ...partyBins(tokens, 5), no_race: noRace, unopposed: tokens.q2, not_reported: noFigure, not_comparable: noFigure, no_shift: tokens.zero } as Record<string, string>,
+    past: { ...partyBins(tokens, 5), no_race: noRace, unopposed: tokens.q2, not_reported: noFigure, not_comparable: noFigure, no_shift: tokens.zero, tie: tokens.zero } as Record<string, string>,
     // The simulator numbers its bins the other way round (model.ts): D0 is Safe, D4 is Lean.
     simulator: { ...partyBins(tokens, 5, true), tossup: tokens.q2, no_race: tokens.zero, not_reported: tokens.zero } as Record<string, string>,
     census: keyed("c", ramp([tokens.q1, tokens.q3, tokens.q5], 6)),

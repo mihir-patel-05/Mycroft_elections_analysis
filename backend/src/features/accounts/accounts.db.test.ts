@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { after, beforeEach, describe, test } from 'node:test';
 import { PrismaClient } from '@prisma/client';
 import { createSession, findSession, hashSessionToken, revokeSession, upsertGoogleUser } from './accounts.js';
+import { testDatabase } from '../../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
 // Fictional Google subjects (principle VIII); every row these tests make starts with this.
 const SUB = 'test-accounts-';
 const ann = { sub: `${SUB}1`, email: 'ann.alder@example.com', name: 'Ann Alder' };

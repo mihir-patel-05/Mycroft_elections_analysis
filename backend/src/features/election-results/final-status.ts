@@ -9,12 +9,15 @@
  * civicAPI's share-counted estimate decides nothing here: after election night it reads 75% in states that
  * finished counting long ago.
  */
+import { normalizedName } from '../../services/ballot/civicapi-ballot.js';
 import type { FinalStatus, FinalStatusKind } from './contracts.js';
 
 /** Totals unchanged for this long read "no change since" instead of "still counting". */
 export const STABLE_AFTER_HOURS = 72;
 /** States whose federal races are counted by ranked choice. */
 export const RANKED_CHOICE_STATES = new Set(['AK', 'ME']);
+/** States where the top two go to a runoff when nobody has more than half of the votes. */
+export const MAJORITY_STATES = new Set(['GA', 'LA']);
 
 export interface CertificationEventInput {
   type: 'UNOFFICIAL_RESULTS_PUBLISHED' | 'CANVASS_STARTED' | 'AUDIT_STARTED' | 'CERTIFIED' | 'RECOUNT_STARTED' | 'RECOUNT_COMPLETED' | 'CONTESTED' | 'CORRECTED';
@@ -49,6 +52,36 @@ export function currentEvent<T extends RecordedEvent>(events: T[]): T | null {
     const later = event.effectiveAt.getTime() - latest.effectiveAt.getTime() || event.createdAt.getTime() - latest.createdAt.getTime();
     return later >= 0 ? event : latest;
   }, null);
+}
+
+/** What `isCertified` reads from a contest. */
+export const certifiedSelect = {
+  currentSnapshot: { select: { certification: true } },
+  certificationEvents: { include: { ingestionRun: { select: { id: true, metadata: true } } } },
+} as const;
+
+/** True when a race's result is certified: only an admin's entry changes it then, never a feed or a sync. */
+export function isCertified(contest: { currentSnapshot: { certification: string } | null; certificationEvents: RecordedEvent[] }): boolean {
+  return contest.currentSnapshot?.certification === 'CERTIFIED' || currentEvent(contest.certificationEvents)?.certification === 'CERTIFIED';
+}
+
+/** The candidate with strictly the most votes, by normalized name, a candidate's party lines added together. Null when nobody leads. */
+export function voteLeader(rows: Array<{ name: string; votes: number }>): { name: string; votes: number } | null {
+  const totals = new Map<string, number>();
+  for (const row of rows) totals.set(normalizedName(row.name), (totals.get(normalizedName(row.name)) ?? 0) + row.votes);
+  const [first, second] = [...totals].sort((a, b) => b[1] - a[1]);
+  return first && first[1] > (second?.[1] ?? 0) ? { name: first[0], votes: first[1] } : null;
+}
+
+/**
+ * The normalized name of the candidate these votes alone elect, or null. The most votes do not decide a tie, a
+ * ranked-choice race, a race that went to a runoff, or one without the majority its state asks for.
+ */
+export function electedOnVotes(race: { stateCode: string | null; hasAdvancedCall: boolean; hasFinalRound: boolean; totalVotes: number; votes: Array<{ name: string; votes: number }> }): string | null {
+  if (!race.stateCode || RANKED_CHOICE_STATES.has(race.stateCode) || race.hasAdvancedCall || race.hasFinalRound) return null;
+  const leader = voteLeader(race.votes);
+  if (!leader || (MAJORITY_STATES.has(race.stateCode) && leader.votes * 2 <= race.totalVotes)) return null;
+  return leader.name;
 }
 
 export interface FinalStatusInput {

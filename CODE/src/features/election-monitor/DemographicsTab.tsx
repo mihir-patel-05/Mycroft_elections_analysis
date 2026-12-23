@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Check, ClipboardCopy, CloudOff, Database, Download, Loader2, MousePointerClick, Users, X } from "lucide-react";
+import { WebLink } from "@/components/WebLink";
 import { districtLabel, formatShortDate, numberFormat } from "./constants";
 import { RaceMixBar } from "./AreaBrief";
 import { comparisonFor, demographicsTable, formatMoe, formatValue, percent, toCsv, toTsv, useCountyNames, useDemographics, DemographicsError, type Comparison, type DemographicMetric, type DemographicsData } from "./demographics";
@@ -302,7 +303,7 @@ export function DemographicsTab({
       )}
       {data?.combined && (
         <p className="em-demo-source">
-          Source: <a className="em-link" href={data.source.homepageUrl ?? "https://www.census.gov/programs-surveys/acs"} target="_blank" rel="noopener noreferrer">{data.source.dataset} ↗</a>, U.S. Census Bureau
+          Source: <WebLink className="em-link" href={data.source.homepageUrl ?? "https://www.census.gov/programs-surveys/acs"}>{data.source.dataset} ↗</WebLink>, U.S. Census Bureau
           {data.congress ? `, ${data.congress}th Congress districts` : ""}
           {data.source.fetchedAt ? `. Loaded ${formatShortDate(data.source.fetchedAt)}` : ""}.
           {" "}± values are 90% margins of error; * marks estimates whose margin is large relative to the value. Figures describe the area and are not a forecast of how it votes.

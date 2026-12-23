@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
+import { logError } from './safe-error.js';
 
 /**
  * Shared answers for the read-only /api/v1 routes added in Phase 2 (past results, comparison, replay, scorecard),
@@ -90,29 +91,115 @@ export function envelope<T>(data: T, meta: Partial<Omit<V1Envelope<T>['meta'], '
   };
 }
 
-const MAX_KEYS = 500;
-const answers = new Map<string, { at: number; promise: Promise<{ text: string; etag: string } | null> }>();
+/** An answer ready to send: a large one is turned into JSON and hashed once, not once per request. */
+interface Answer { body: Buffer; etag: string }
+interface Entry { at: number; promise: Promise<Answer | null>; bytes: number; loading: boolean }
 
-export function clearV1Cache() {
-  answers.clear();
+export interface AnswerStoreOptions {
+  maxKeys?: number;
+  /** Of all answers together. */
+  maxBytes?: number;
+  /** Loads that may run at once. The others wait their turn, so many different questions can't take every database connection. */
+  maxLoads?: number;
 }
 
-/** The body as text and its ETag, so a large answer is turned into JSON once per `ttlMs` and not once per request. */
-function read(key: string, ttlMs: number, load: () => Promise<unknown>, now: number) {
-  const hit = answers.get(key);
-  if (hit && now - hit.at < ttlMs) return hit.promise;
-  const promise = load().then((body) => {
-    if (body === null || body === undefined) return null;
-    const stable = JSON.stringify(body, (name, value) => (name === 'generatedAt' ? undefined : value));
-    return { text: JSON.stringify(body), etag: `"${createHash('sha256').update(stable).digest('hex')}"` };
-  });
-  if (answers.size >= MAX_KEYS) answers.clear();
-  answers.set(key, { at: now, promise });
-  // A failed read is not kept, so the next request tries again.
-  promise.catch(() => {
-    if (answers.get(key)?.promise === promise) answers.delete(key);
-  });
-  return promise;
+const MAX_WAITING_LOADS = 200;
+/** A load that never ends gives up its turn after this long. */
+const LOAD_TURN_MS = 30_000;
+
+/** The ETag of a body, leaving out its `generatedAt` stamps, so unchanged data still revalidates. */
+export function stableEtagFor(body: unknown) {
+  const stable = JSON.stringify(body, (name, value) => (name === 'generatedAt' ? undefined : value));
+  return `"${createHash('sha256').update(stable).digest('hex')}"`;
+}
+
+/**
+ * Answers kept in memory. Each family of routes has a store of its own, so many different questions to one can't push
+ * out another's answers. A full store drops its oldest answers, never one that is still loading.
+ */
+export class AnswerStore {
+  private readonly entries = new Map<string, Entry>();
+  private readonly waiting: Array<() => void> = [];
+  private readonly maxKeys: number;
+  private readonly maxBytes: number;
+  private readonly maxLoads: number;
+  private bytes = 0;
+  private running = 0;
+
+  constructor({ maxKeys = 500, maxBytes = 32 * 1024 * 1024, maxLoads = 4 }: AnswerStoreOptions = {}) {
+    this.maxKeys = maxKeys;
+    this.maxBytes = maxBytes;
+    this.maxLoads = maxLoads;
+  }
+
+  clear() {
+    this.entries.clear();
+    this.bytes = 0;
+  }
+
+  /** The kept answer, or one from `load`, which runs at most once per `ttlMs` for a key. */
+  read(key: string, ttlMs: number, load: () => Promise<unknown>, now = Date.now()): Promise<Answer | null> {
+    const hit = this.entries.get(key);
+    if (hit && now - hit.at < ttlMs) return hit.promise;
+    if (hit) this.drop(key, hit);
+    const promise = this.inTurn(load).then((body) => (body === null || body === undefined ? null : { body: Buffer.from(JSON.stringify(body)), etag: stableEtagFor(body) }));
+    const entry: Entry = { at: now, promise, bytes: 0, loading: true };
+    this.entries.set(key, entry);
+    promise.then((answer) => {
+      entry.loading = false;
+      if (this.entries.get(key) !== entry) return;
+      entry.bytes = answer?.body.length ?? 0;
+      this.bytes += entry.bytes;
+      this.trim(entry);
+    }, () => {
+      // A failed read is not kept, so the next request tries again.
+      if (this.entries.get(key) === entry) this.drop(key, entry);
+    });
+    return promise;
+  }
+
+  private drop(key: string, entry: Entry) {
+    this.entries.delete(key);
+    this.bytes -= entry.bytes;
+  }
+
+  private trim(newest: Entry) {
+    for (const [key, entry] of this.entries) {
+      if (this.entries.size <= this.maxKeys && this.bytes <= this.maxBytes) return;
+      if (entry !== newest && !entry.loading) this.drop(key, entry);
+    }
+  }
+
+  private async inTurn(load: () => Promise<unknown>): Promise<unknown> {
+    if (this.running < this.maxLoads) this.running++;
+    else {
+      if (this.waiting.length >= MAX_WAITING_LOADS) throw new Error('too many reads are already waiting');
+      // Whoever finishes hands over its turn, so `running` stays the same.
+      await new Promise<void>((resolve) => this.waiting.push(resolve));
+    }
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      const next = this.waiting.shift();
+      if (next) next();
+      else this.running--;
+    };
+    const timer = setTimeout(finish, LOAD_TURN_MS);
+    timer.unref();
+    try {
+      return await load();
+    } finally {
+      clearTimeout(timer);
+      finish();
+    }
+  }
+}
+
+const shared = new AnswerStore();
+
+export function clearV1Cache() {
+  shared.clear();
 }
 
 export interface V1ReadOptions {
@@ -124,18 +211,22 @@ export interface V1ReadOptions {
   /** Resolve null for "no such thing", which answers 404 with `missing`. */
   load: () => Promise<unknown>;
   missing?: string;
+  /** The status for `missing`, 404 unless given. */
+  missingStatus?: number;
+  /** The route family's own store. */
+  store?: AnswerStore;
 }
 
-export async function respondV1(req: Request, res: Response, { key, ttlMs, cache: policy, load, missing = 'Not found' }: V1ReadOptions) {
+export async function respondV1(req: Request, res: Response, { key, ttlMs, cache: policy, load, missing = 'Not found', missingStatus = 404, store = shared }: V1ReadOptions) {
   try {
-    const answer = await read(key, ttlMs, load, Date.now());
-    if (!answer) return res.status(404).json({ error: missing });
+    const answer = await store.read(key, ttlMs, load);
+    if (!answer) return res.status(missingStatus).json({ error: missing });
     res.set('ETag', answer.etag);
     setCache(res, policy);
     if (req.headers['if-none-match'] === answer.etag) return res.status(304).end();
-    return res.type('application/json').send(answer.text);
+    return res.type('application/json').send(answer.body);
   } catch (error) {
-    console.error(`[v1] ${key} failed:`, error instanceof Error ? error.message : error);
+    logError(`[v1] ${key} failed:`, error);
     setCache(res, 'private');
     return res.status(503).json({ error: 'Temporarily unavailable' });
   }

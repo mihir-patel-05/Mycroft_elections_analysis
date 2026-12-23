@@ -11,10 +11,19 @@ export function isOpenPath(pathname: string): boolean {
   return OPEN.some((pattern) => pattern.test(pathname));
 }
 
-/** The sign-in page, remembering the address that was asked for (path, query and hash). */
+/**
+ * The sign-in page, remembering the address that was asked for. The hash stays a hash: a screen may keep there what it
+ * promises never to send to a server (Your map's picks), and `next` is sent.
+ */
 export function loginPath({ pathname, search = "", hash = "" }: { pathname: string; search?: string; hash?: string }): string {
-  const next = `${pathname}${search}${hash}`;
-  return next === "/" ? LOGIN_PATH : `${LOGIN_PATH}?next=${encodeURIComponent(next)}`;
+  const next = `${pathname}${search}`;
+  return `${LOGIN_PATH}${next === "/" ? "" : `?next=${encodeURIComponent(next)}`}${hash}`;
+}
+
+/** Where the sign-in page leads: its `next` and its own hash, as `loginPath` left them. */
+export function nextFrom({ search, hash }: { search: string; hash: string }): string {
+  const next = new URLSearchParams(search).get("next") ?? "/";
+  return safeNext(next.includes("#") ? next : `${next}${hash}`);
 }
 
 /**

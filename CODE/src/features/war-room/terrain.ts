@@ -4,6 +4,7 @@ import { partyLetter } from "./party";
 /** "R+5.2" from a past race, or what kept it from having a margin. */
 export function marginText(result: AreaResult) {
   if (result.status === "unopposed") return `Unopposed (${partyLetter(result.winner?.party)})`;
+  if (result.tied) return "Tie";
   if (result.status !== "ok" || result.margin === undefined || !result.winner) return "No result on file";
   return `${partyLetter(result.winner.party)}+${result.margin.toFixed(1)}`;
 }

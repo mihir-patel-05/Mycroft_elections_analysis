@@ -1,6 +1,9 @@
 import { Request, Response } from 'express';
 import { electionService } from '../services/election.service.js';
 import { parseCalendarDate } from '../utils/calendar-date.js';
+import { answerGenerateElections } from './generate-elections.js';
+import { cycleQuery, electionsQuery, queryProblem, stateText } from '../utils/query-params.js';
+import { logError } from '../utils/safe-error.js';
 
 export class ElectionController {
   /**
@@ -16,22 +19,18 @@ export class ElectionController {
    * - perPage: Results per page (default: 50)
    */
   async getElections(req: Request, res: Response): Promise<void> {
-    try {
-      const { state, district, officeType, electionType, cycle, page, perPage } = req.query;
+    const query = electionsQuery.safeParse(req.query);
+    if (!query.success) {
+      res.status(400).json({ error: queryProblem(query.error) });
+      return;
+    }
 
-      const result = await electionService.getElections({
-        state: state as string,
-        district: district as string,
-        officeType: officeType as string,
-        electionType: electionType as string,
-        cycle: cycle ? parseInt(cycle as string) : undefined,
-        page: page ? parseInt(page as string) : undefined,
-        perPage: perPage ? parseInt(perPage as string) : undefined,
-      });
+    try {
+      const result = await electionService.getElections(query.data);
 
       res.json(result);
     } catch (error: any) {
-      console.error('Error getting elections:', error);
+      logError('Error getting elections:', error);
       res.status(500).json({ error: 'Failed to fetch elections' });
     }
   }
@@ -41,28 +40,31 @@ export class ElectionController {
    * Get all elections for a specific state
    */
   async getElectionsByState(req: Request, res: Response): Promise<void> {
-    try {
-      const { state } = req.params;
-      const { cycle } = req.query;
+    const query = cycleQuery.safeParse(req.query);
+    if (!query.success) {
+      res.status(400).json({ error: queryProblem(query.error) });
+      return;
+    }
 
-      if (!state || state.length !== 2) {
+    try {
+      const cycle = query.data.cycle ?? 2026;
+      const state = stateText.safeParse(req.params.state);
+
+      if (!state.success) {
         res.status(400).json({ error: 'Invalid state code. Must be a 2-letter state code (e.g., CA, TX)' });
         return;
       }
 
-      const elections = await electionService.getElectionsByState(
-        state,
-        cycle ? parseInt(cycle as string) : undefined
-      );
+      const elections = await electionService.getElectionsByState(state.data, cycle);
 
       res.json({
-        state: state.toUpperCase(),
-        cycle: cycle ? parseInt(cycle as string) : 2026,
+        state: state.data,
+        cycle,
         elections,
         count: elections.length,
       });
     } catch (error: any) {
-      console.error('Error getting elections by state:', error);
+      logError('Error getting elections by state:', error);
       res.status(500).json({ error: 'Failed to fetch elections for state' });
     }
   }
@@ -72,19 +74,23 @@ export class ElectionController {
    * Get race counts by state for map visualization
    */
   async getStateElectionCounts(req: Request, res: Response): Promise<void> {
-    try {
-      const { cycle } = req.query;
+    const query = cycleQuery.safeParse(req.query);
+    if (!query.success) {
+      res.status(400).json({ error: queryProblem(query.error) });
+      return;
+    }
 
-      const counts = await electionService.getStateElectionCounts(
-        cycle ? parseInt(cycle as string) : undefined
-      );
+    try {
+      const cycle = query.data.cycle ?? 2026;
+
+      const counts = await electionService.getStateElectionCounts(cycle);
 
       res.json({
-        cycle: cycle ? parseInt(cycle as string) : 2026,
+        cycle,
         states: counts,
       });
     } catch (error: any) {
-      console.error('Error getting state election counts:', error);
+      logError('Error getting state election counts:', error);
       res.status(500).json({ error: 'Failed to fetch state election counts' });
     }
   }
@@ -106,7 +112,7 @@ export class ElectionController {
 
       res.json(election);
     } catch (error: any) {
-      console.error('Error getting election:', error);
+      logError('Error getting election:', error);
       res.status(500).json({ error: 'Failed to fetch election' });
     }
   }
@@ -139,7 +145,7 @@ export class ElectionController {
 
       res.status(201).json(election);
     } catch (error: any) {
-      console.error('Error creating election:', error);
+      logError('Error creating election:', error);
       res.status(500).json({ error: 'Failed to create election' });
     }
   }
@@ -161,7 +167,7 @@ export class ElectionController {
 
       res.json(election);
     } catch (error: any) {
-      console.error('Error updating election:', error);
+      logError('Error updating election:', error);
       if ((error as any).code === 'P2025') {
         res.status(404).json({ error: 'Election not found' });
         return;
@@ -182,7 +188,7 @@ export class ElectionController {
 
       res.status(204).send();
     } catch (error: any) {
-      console.error('Error deleting election:', error);
+      logError('Error deleting election:', error);
       if ((error as any).code === 'P2025') {
         res.status(404).json({ error: 'Election not found' });
         return;
@@ -197,23 +203,7 @@ export class ElectionController {
    * Creates Election records for each unique race and links candidates
    */
   async generateElections(req: Request, res: Response): Promise<void> {
-    try {
-      const { cycle } = req.query;
-      const cycleNum = cycle ? parseInt(cycle as string) : 2026;
-
-      console.log(`🗳️  Starting election generation for cycle ${cycleNum}...`);
-
-      const result = await electionService.generateElections(cycleNum);
-
-      res.json({
-        message: `Successfully generated elections for cycle ${cycleNum}`,
-        cycle: cycleNum,
-        ...result,
-      });
-    } catch (error: any) {
-      console.error('Error generating elections:', error);
-      res.status(500).json({ error: 'Failed to generate elections' });
-    }
+    await answerGenerateElections(req, res);
   }
 }
 

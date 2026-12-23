@@ -5,8 +5,9 @@ import { after, test } from 'node:test';
 import { PrismaClient } from '@prisma/client';
 import { importPastResults, PAST_SOURCE_KEYS, storedTotals, totalsOf, type PastDataset } from './import.js';
 import { checkPastFile, rowsOf, type PastFile, type PastOffice } from './past-file.js';
+import { testDatabase } from '../../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
 const skip = !testDatabaseUrl;
 const db = new PrismaClient({ datasources: { db: { url: testDatabaseUrl ?? 'postgresql://unused' } } });
 // The real files, moved to years no real file has, so the test never touches real rows.

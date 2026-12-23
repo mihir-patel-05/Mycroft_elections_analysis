@@ -11,6 +11,8 @@
 
 import { prisma } from '../config/database.js';
 import { financeService } from '../services/finance.service.js';
+import { acquireSyncLease, releaseSyncLease, SyncAlreadyRunningError } from '../services/sync-lock.service.js';
+import { logError } from '../utils/safe-error.js';
 
 // Configuration - OPTIMIZED FOR SPEED
 const CONFIG = {
@@ -195,7 +197,7 @@ async function syncFinancialsOnly(): Promise<SyncStats> {
 
     return stats;
   } catch (error) {
-    console.error('\n❌ Fatal error during sync:', error);
+    logError('\n❌ Fatal error during sync:', error);
     throw error;
   }
 }
@@ -256,7 +258,14 @@ async function main() {
     console.log('✅ Database connected\n');
 
     // Run sync
-    const stats = await syncFinancialsOnly();
+    // The full sync writes the same rows and uses the same FEC allowance.
+    const lease = await acquireSyncLease('fec-full');
+    if (!lease) throw new SyncAlreadyRunningError();
+    try {
+      await syncFinancialsOnly();
+    } finally {
+      await releaseSyncLease('fec-full', lease);
+    }
 
     // Disconnect
     await prisma.$disconnect();
@@ -265,7 +274,7 @@ async function main() {
     // Exit with success
     process.exit(0);
   } catch (error) {
-    console.error('❌ Script failed:', error);
+    logError('❌ Script failed:', error);
     await prisma.$disconnect();
     process.exit(1);
   }

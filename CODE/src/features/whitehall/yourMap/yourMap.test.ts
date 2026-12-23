@@ -4,9 +4,10 @@ import { ELECTORAL_VOTES } from "@/features/simulator/electoralVotes";
 import type { Outcome, Side } from "@/features/simulator/model";
 import type { FieldCandidate } from "../api/types";
 import { SENATE_NOT_UP_2028, SENATE_SEAT_NOTES, SENATE_SEATS_2028 } from "../seats2028";
-import { mapFromText, mapText, readMap, readMode, writeMap, writeMode } from "./address";
-import { brushesFor, initials, nomineeName } from "./brushes";
-import { countElectoral, countSenate, countStates, electoralVerdict, electoralWinner, isTie, leaders, picksFrom2024, senateMajority, senateVerdict } from "./count";
+import { isOldLink, mapFromText, mapText, readAddress, readMap, readMode, writeAddress, writeMap, writeMode } from "./address";
+import { brushesFor, brushesOfResult, initials, nomineeName } from "./brushes";
+import { countElectoral, countSenate, countStates, electoralVerdict, electoralWinner, isResult, isTie, leaders, picksFrom2024, senateMajority, senateVerdict } from "./count";
+import { cameFromLink, readMine, rememberMine } from "./origin";
 import { clearMode, EMPTY_MAP, paint, UNITS, unitVotes, type YourMap } from "./picks";
 import { addSaved, readSaved, removeSaved, SAVED_LIMIT, savedSummary } from "./saved";
 import { buildYourLayer, unitLabel } from "./yourMapLayer";
@@ -34,6 +35,20 @@ describe("the address", () => {
   it("comes back the same", () => {
     expect(readMap(new URLSearchParams(writeMap(new URLSearchParams(), map).toString()))).toEqual(map);
     expect(mapText(EMPTY_MAP)).toBe("");
+  });
+  it("keeps the map behind the #, which is never sent to a server", () => {
+    const written = writeAddress({ search: "?mode=senate&x=1", hash: "" }, map);
+    expect(written).toEqual({ search: "mode=senate&x=1", hash: `#${mapText(map)}` });
+    expect(readAddress(written)).toEqual(map);
+    expect(writeAddress(written, EMPTY_MAP)).toEqual({ search: "mode=senate&x=1", hash: "" });
+  });
+  it("opens an old link that holds the map in its query string, and moves it", () => {
+    const old = { search: `?mode=dem&${mapText(map)}`, hash: "" };
+    expect(isOldLink(old)).toBe(true);
+    expect(readAddress(old)).toEqual(map);
+    const moved = writeAddress(old, readAddress(old));
+    expect(moved).toEqual({ search: "mode=dem", hash: `#${mapText(map)}` });
+    expect(isOldLink(moved)).toBe(false);
   });
   it("writes equal maps the same way, whatever order they were filled in", () => {
     const again = { ...map, president: Object.fromEntries(Object.entries(map.president).reverse()) };
@@ -169,6 +184,27 @@ describe("nominations", () => {
   });
 });
 
+describe("the 2024 result", () => {
+  const data = JSON.parse(readFileSync("public/data/past-results/president-2024.json", "utf8"));
+  const result = picksFrom2024(data);
+  const source = { name: "MIT", url: null, asOf: "2026-02-25", note: null };
+  it("is only a map with no 2028 nominee, so a link can't rename who ran", () => {
+    expect(isResult({ ...EMPTY_MAP, president: result }, result)).toBe(true);
+    expect(isResult(EMPTY_MAP, result)).toBe(false);
+    expect(isResult({ ...EMPTY_MAP, president: result }, null)).toBe(false);
+    const renamed = mapFromText(`${mapText({ ...EMPTY_MAP, president: result })}&radd=Pat+Invented&rnom=pat-invented`);
+    expect(nomineeName(FIELD, renamed, "R")).toBe("Pat Invented");
+    expect(isResult(renamed, result)).toBe(false);
+  });
+  it("names the candidates who ran", () => {
+    const map = { ...EMPTY_MAP, president: result };
+    const view = buildYourLayer(map, "president", brushesOfResult(brushesFor("president", map, FIELD), data.candidates), "2026-12-21", source).views.state!;
+    expect(view.heading).toBe("The actual 2024 result, to start from");
+    expect(view.legend.slice(0, 2).map((item) => item.label)).toEqual(["Kamala D Harris (D)", "Donald J Trump (R)"]);
+    expect(view.describe("OH").lines).toContain("2024 result: Donald J Trump.");
+  });
+});
+
 describe("the map layer", () => {
   it("says in words and letters what the colour says", () => {
     const map = mapFromText("sen=R_OH");
@@ -179,6 +215,26 @@ describe("the map layer", () => {
     expect(view.tags?.get("OH")).toBe("R");
     expect(view.describe("OH").lines).toEqual(["Sherrod Brown's seat, held by a Democrat.", "Your pick: Republican wins."]);
     expect(view.describe("TX").lines).toEqual(["No Senate seat up in 2028."]);
+  });
+});
+
+describe("where a map came from", () => {
+  const link = "dadd=Someone+Else&pres=D_CA";
+  it("says a map came from a link unless it was made in this tab or is saved here", () => {
+    expect(cameFromLink(link, null, [])).toBe(true);
+    expect(cameFromLink(link, "pres=D_CA", [])).toBe(true);
+    expect(cameFromLink(link, link, [])).toBe(false);
+    expect(cameFromLink(link, null, [{ savedAt: "2026-12-01T00:00:00.000Z", map: link }])).toBe(false);
+    expect(cameFromLink("", null, [])).toBe(false);
+  });
+  it("remembers this tab's own map, with or without storage", () => {
+    const kept = new Map<string, string>();
+    const store = () => ({ getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) });
+    rememberMine("pres=D_CA", store);
+    expect(readMine(store)).toBe("pres=D_CA");
+    const blocked = () => { throw new Error("blocked"); };
+    rememberMine("sen=R_OH", blocked);
+    expect(readMine(blocked)).toBe("sen=R_OH");
   });
 });
 

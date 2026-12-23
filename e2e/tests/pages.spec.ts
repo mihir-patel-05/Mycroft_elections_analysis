@@ -87,13 +87,8 @@ async function watch(page: Page): Promise<Problems> {
 
   await page.route(
     (url) => url.origin !== webUrl && url.origin !== apiUrl && url.protocol.startsWith('http'),
-    (route) => {
-      // The app's stylesheets @import Google Fonts. Chrome fails a stylesheet whose @import fails, and
-      // a lazy screen whose stylesheet fails lands on the error boundary, so answer those with an
-      // empty stylesheet. (In production that means the site needs fonts.googleapis.com.)
-      if (route.request().resourceType() === 'stylesheet') return route.fulfill({ status: 200, contentType: 'text/css', body: '' });
-      return route.abort('blockedbyclient');
-    },
+    // Fonts included: every screen has to open when Google Fonts is blocked or down.
+    (route) => route.abort('blockedbyclient'),
   );
   page.on('pageerror', (error) => problems.pageErrors.push(error.stack ?? error.message));
   page.on('console', (message) => {

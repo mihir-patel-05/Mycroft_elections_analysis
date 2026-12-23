@@ -2,6 +2,7 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { env } from '../../config/env.js';
 import { loadSpend } from '../../services/news/budget.js';
+import { maskSecrets } from '../../services/monitoring/scrub.js';
 import { compareByLastName } from '../presidential-field/names.js';
 import { listCandidates } from '../presidential-field/service.js';
 import {
@@ -9,7 +10,7 @@ import {
   type AdminArticle, type AdminListQuery, type AdminNewsList, type AdminNewsStatus, type NewsPerson, type RelabelInput, type RunMetadata,
 } from './contracts.js';
 import { partiesOf } from './match.js';
-import { electionNewsProblem, withoutSecrets } from './run.js';
+import { electionNewsProblem } from './run.js';
 
 export const ADMIN_PAGE_SIZE = 50;
 export const ADMIN_LABEL_VERSION = 'admin';
@@ -157,7 +158,7 @@ export async function newsStatus(db: PrismaClient, now = new Date(), sourceKey =
   const problem = electionNewsProblem();
   return {
     enabled: env.NEWS_2028_ENABLED,
-    problem: problem && withoutSecrets(problem),
+    problem,
     aiEnabled: env.NEWS_2028_AI_ENABLED,
     spend: { last24hUsd: spend.last24hUsd, last30dUsd: spend.totalUsd, dailyLimitUsd: env.NEWS_2028_DAILY_BUDGET_USD, monthlyLimitUsd: env.NEWS_2028_MONTHLY_BUDGET_USD },
     runs: runs.map((run) => {
@@ -166,7 +167,7 @@ export async function newsStatus(db: PrismaClient, now = new Date(), sourceKey =
       return {
         id: run.id, status: run.status, startedAt: run.startedAt?.toISOString() ?? null, completedAt: run.completedAt?.toISOString() ?? null,
         found: run.recordsFetched, newArticles: metadataPart(run.metadata, 'newArticles'), perSearch: metadataPart(run.metadata, 'perSearch'),
-        costUsd: metadataPart(run.metadata, 'costUsd'), reason: reason && withoutSecrets(reason),
+        costUsd: metadataPart(run.metadata, 'costUsd'), reason: reason && maskSecrets(reason),
       };
     }),
   };

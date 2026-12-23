@@ -1,13 +1,15 @@
 import 'dotenv/config';
 import assert from 'node:assert/strict';
+import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import { PrismaClient } from '@prisma/client';
 import { syncAcs } from './census/acs-sync.js';
 import { CensusClient } from './census/census-client.js';
 import { fakeCensusFetch } from './census/test-fixtures.js';
 import { DemographicsNotLoadedError, getDemographics } from './demographics.service.js';
+import { testDatabase } from '../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
 // Its own vintage, so it never collides with acs-sync.db.test.ts or real rows.
 const YEAR = 2098;
 let db: PrismaClient;
@@ -86,6 +88,28 @@ test('unknown areas are reported as missing', { skip: !testDatabaseUrl }, async 
 test('at-large and delegate seats are addressed as district 00', { skip: !testDatabaseUrl }, async () => {
   const result = await getDemographics(db, { state: 'DC', counties: [], districts: ['00'], year: YEAR });
   assert.deepEqual(result.areas.map((area) => area.label), ['DC at-large']);
+});
+
+test('the map answers from memory after the first read', { skip: !testDatabaseUrl }, async () => {
+  const { default: express } = await import('express');
+  // The route reads through the shared client, so it must be the test database.
+  process.env.DATABASE_URL = testDatabaseUrl;
+  const { default: router } = await import('../routes/demographics.routes.js');
+  const { prisma } = await import('../config/database.js');
+  const app = express();
+  app.use(router);
+  const server = app.listen(0);
+  try {
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/map?level=county&metric=population&year=${YEAR}`;
+    const get = async () => (await (await fetch(url)).json() as { data: { values: Record<string, number> } }).data.values;
+    const first = await get();
+    assert.ok(first['48201'] > 0);
+    await db.areaDemographics.update({ where: { geoType_geoid_acsYear: { geoType: 'COUNTY', geoid: '48201', acsYear: YEAR } }, data: { estimates: {} } });
+    assert.deepEqual(await get(), first);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    await prisma.$disconnect();
+  }
 });
 
 test('a vintage that was never synced is reported as not loaded', { skip: !testDatabaseUrl }, async () => {

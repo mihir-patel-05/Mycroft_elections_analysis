@@ -7,7 +7,7 @@ function ElectionSelect({ label, value, elections, onChange }: { label: string; 
     <label className="field">
       {label}
       <select className="sel" value={value} onChange={(event) => onChange(event.target.value)}>
-        {held ? null : <option value={value}>{value ? `${value} (not held)` : "Pick one"}</option>}
+        {held ? null : <option value={value}>{value ? `${value.slice(0, 20)} (not held)` : "Pick one"}</option>}
         {electionGroups(elections).map((group) => (
           <optgroup key={group.office} label={OFFICE_LABELS[group.office]}>
             {group.elections.map((election) => <option key={election.id} value={election.id}>{election.label}</option>)}

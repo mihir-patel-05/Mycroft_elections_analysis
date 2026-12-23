@@ -14,3 +14,11 @@ test('a 429 pauses FEC requests until the cooldown ends', () => {
   // Without Retry-After the default cooldown applies and never shortens an open circuit.
   assert.ok(tripFecRateLimit(undefined).retryAt.getTime() - Date.now() > 59 * 60 * 1000);
 });
+
+test('an absurd Retry-After pauses for two hours at most, and stays the usual error', () => {
+  const error = tripFecRateLimit('100000000000000');
+  assert.ok(error instanceof FecRateLimitedError);
+  const pausedFor = error.retryAt.getTime() - Date.now();
+  assert.ok(pausedFor > 119 * 60 * 1000 && pausedFor <= 120 * 60 * 1000);
+  assert.throws(assertFecNotRateLimited, FecRateLimitedError);
+});

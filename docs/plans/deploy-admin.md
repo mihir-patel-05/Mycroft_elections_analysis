@@ -28,7 +28,7 @@ In the Mycroft project: **Create → GitHub Repo → this repository**, then in 
 
 | Variable | Value | Notes |
 |---|---|---|
-| `VITE_API_URL` | `https://${{api.RAILWAY_PUBLIC_DOMAIN}}` | The public address of `api`. Read when the image is built, so changing it needs a new deploy, not a restart. It's published in the page, so it's the only `VITE_` variable here and never a secret |
+| `VITE_API_URL` | `https://${{api.RAILWAY_PUBLIC_DOMAIN}}` | The public address of `api`. Read when the image is built, so changing it needs a new deploy, not a restart. The build stops when it's empty. It's published in the page, so it's the only `VITE_` variable here and never a secret |
 
 Railway sets `PORT` itself. Put no database address, key or password on this service: it needs none.
 
@@ -57,7 +57,8 @@ the container's disk and are lost on the next deploy; the entries themselves are
 ## 4. The first admin user
 
 There's no sign-up page. A script in `api` creates the user and stores only a bcrypt hash of the password. Make a random
-password of 20 or more characters in a password manager first. The script refuses fewer than 16.
+password of 20 or more characters in a password manager first. The script refuses fewer than 16 characters, more than 72 bytes,
+and the example value from `.env.example`.
 
 With the Railway CLI, linked to the Mycroft project:
 
@@ -75,12 +76,12 @@ exit
 Don't put the password in a Railway variable or on the command line: variables stay visible to everyone in the project, and
 commands stay in the shell's history. Use one username per editor, because each entry records who made it.
 
-Running the script again for the same username changes that user's password. It doesn't end their open sessions, which last up
-to 24 hours. To end them, or to remove someone, run this against the database:
+Running the script again for the same username changes that user's password and ends their open sessions. Sign in within 15
+minutes of it if you are at a new address and someone is guessing at your username (see section 5). It refuses an account
+that was disabled, unless you add `--reactivate`. To remove someone, which also ends their access at the next request:
 
 ```sql
-DELETE FROM admin_sessions WHERE admin_user_id = (SELECT id FROM admin_users WHERE username = '<username>');
-UPDATE admin_users SET is_active = false WHERE username = '<username>';  -- only to remove them
+UPDATE admin_users SET is_active = false WHERE username = '<username>';
 ```
 
 ## 5. Check it
@@ -94,8 +95,8 @@ UPDATE admin_users SET is_active = false WHERE username = '<username>';  -- only
 
 | If | Then |
 |---|---|
-| "Cannot connect to server" at sign-in | `ADMIN_URL` on `api` doesn't match the address in the browser (look for `[CORS] Rejected origin` in `api`'s log), or `VITE_API_URL` was missing when `admin` was built (the browser console shows requests to `localhost`) |
-| "Too many login attempts" | 10 sign-ins from one address in 15 minutes, good or bad. Wait |
+| "Cannot connect to server" at sign-in | `ADMIN_URL` on `api` doesn't match the address in the browser (look for `[CORS] Rejected origin` in `api`'s log), or `VITE_API_URL` is wrong. The image does not build when it is missing, and nginx does not start when it is not a plain `https://` address |
+| "Too many login attempts" | Either 10 failed sign-ins from this address in 15 minutes, or wrong passwords for this username from 10 or more addresses within an hour. The second wait is at most 5 minutes at a time and never applies at an address where you signed in during the last 180 days. If it keeps you out at a new address, run the script in section 4 for your username: for 15 minutes after it, that wait applies nowhere. A few addresses guessing at your username never make you wait |
 | The health check fails | Look at `admin`'s deploy log. nginx prints the line of the config it refused |
 
 ## 6. Rolling back
@@ -112,9 +113,16 @@ UPDATE admin_users SET is_active = false WHERE username = '<username>';  -- only
 
 **In place**
 
-- Sign-in: bcrypt password hashes, and a random 256-bit session token stored only as a SHA-256 hash. Sessions end after 24 hours
-  or at sign-out.
-- 10 sign-in attempts per address per 15 minutes, and 500 admin requests per address per 15 minutes.
+- Sign-in: bcrypt password hashes, and a random 256-bit session token stored only as a SHA-256 hash. Sessions end after 24 hours,
+  after 1 hour without use, at sign-out, or when the password is reset. Typing, clicking or scrolling in the dashboard counts as
+  use; the progress check it makes by itself during a sync doesn't.
+- 10 failed sign-ins per address per 15 minutes, and 500 admin requests per address per 15 minutes. When 10 or more addresses
+  send wrong passwords for one username within an hour, a growing wait per username (up to 5 minutes, counted in the database),
+  except at addresses where its owner signed in before.
+- Each sign-in attempt logs one line with the account's id and the address, never what was typed. Ten failures in a row on a
+  real account raise an alert.
+- Every change made here adds a row to `admin_audit`: who, when, from which address, what was sent, and what it replaced. To
+  read the latest: `SELECT at, username, address, method, path, status, before, sent FROM admin_audit ORDER BY id DESC LIMIT 50;`
 - Every admin endpoint checks the session. The API answers only the listed addresses, and the token travels in a header rather
   than a cookie, so another site can't use an editor's session.
 - The page runs scripts only from its own files, can send data only to the API, can't be framed, is HTTPS-only, and asks search
@@ -122,12 +130,11 @@ UPDATE admin_users SET is_active = false WHERE username = '<username>';  -- only
 
 **Weak, in order of importance**
 
-1. **No second factor and no lockout per account.** The limit is per address, so guesses from many addresses aren't slowed. A long
-   random password is the protection today. Better: put the site behind Cloudflare Access, or add TOTP.
+1. **No second factor.** Whoever has the password is in. A long random password is the protection today. Better: put both the
+   site and the API's `/api/admin` behind Cloudflare Access, or add TOTP.
 2. **The session token is in `sessionStorage`** (L1 in the security review). A script injected into the page could read it. The
    script policy now blocks injected scripts; an `HttpOnly` cookie would remove the risk, and needs `admin` and `api` on one domain.
-3. **Attempt counters are in memory.** They start again when `api` restarts, and each replica counts separately.
-4. **Sign-in logs the typed username** (L3), so a password typed in the wrong box ends up in the logs.
-5. **All admins have the same rights,** and creating or removing one needs database or shell access.
-6. **Sync FEC Data** can miss candidates (M1) and **Generate Elections** can remove links (L6). Both now ask first. Prefer the
-   scheduled sync.
+3. **The per-address counters are in memory.** They start again when `api` restarts, and each replica counts separately. They are
+   the only limit on guesses from fewer than 10 addresses. The wait per username is in the database.
+4. **All admins have the same rights,** and creating or removing one needs database or shell access.
+5. **Generate Elections** can remove links (L6). It asks first. Prefer the scheduled sync.

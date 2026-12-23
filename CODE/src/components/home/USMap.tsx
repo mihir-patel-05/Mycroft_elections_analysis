@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { ComposableMap, Geographies, Geography, Annotation } from "react-simple-maps";
 import { geoCentroid } from "d3-geo";
 
-const geoUrl = "https://cdn.jsdelivr.net/npm/us-atlas@3/states-10m.json";
+import statesUrl from "us-atlas/states-10m.json?url";
 
 interface State {
   code: string;
@@ -138,7 +138,7 @@ export function USMap({ states, hoveredState, onStateHover }: USMapProps) {
             scale: 1000,
           }}
         >
-          <Geographies geography={geoUrl}>
+          <Geographies geography={statesUrl}>
             {({ geographies }) =>
               geographies.map((geo) => {
                 const stateCode = stateNameToCode[geo.properties.name];
@@ -185,7 +185,7 @@ export function USMap({ states, hoveredState, onStateHover }: USMapProps) {
               })
             }
           </Geographies>
-          <Geographies geography={geoUrl}>
+          <Geographies geography={statesUrl}>
             {({ geographies }) =>
               geographies.map((geo) => {
                 const centroid = geoCentroid(geo);

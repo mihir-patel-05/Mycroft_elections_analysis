@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { PrismaClient, type Prisma } from '@prisma/client';
 import { getCandidateOutsideSpending, getRaceOutsideSpending } from './outside-spending.service.js';
+import { testDatabase } from '../../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
 // A cycle no real sync uses, so the test never touches real rows.
 const CYCLE = 2094;
 let db: PrismaClient;

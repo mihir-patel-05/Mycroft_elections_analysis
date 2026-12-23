@@ -12,8 +12,9 @@ import { join } from 'node:path';
 import type { PrismaClient } from '@prisma/client';
 import { acquireSyncLease, releaseSyncLease } from '../../../services/sync-lock.service.js';
 import { CivicApiClient, sha256, type FetchedDocument } from './client.js';
+import { isElectionId } from '../../../services/ballot/civicapi-ballot.js';
 import { currentEvent } from '../final-status.js';
-import { civicSource, IngestMemory, ingestDocument, loadCycleContext, purgeTestData, recordIssues, type CycleContext, type IngestOutcome } from './ingest.js';
+import { civicSource, IngestMemory, ingestDocument, loadCycleContext, purgeTestData, recordIssues, retryUnstored, type CycleContext, type IngestOutcome } from './ingest.js';
 import { CIVICAPI_PARSER_VERSION, parseAggregateResults, parseDetailResults, raceSignature, type ParsedDocument, type RaceUpdate } from './parser.js';
 import { chooseTierA } from './tiers.js';
 
@@ -59,6 +60,8 @@ export interface FinalsReport extends CycleReport {
   /** Races read in this pass, and races skipped because their state certified. */
   races: number;
   certifiedSkipped: number;
+  /** Calls the feed sent that were not taken, each in a sentence. */
+  callsHeld: string[];
   failures: Array<{ label: string; reason: string }>;
 }
 
@@ -98,7 +101,7 @@ export class CivicApiIngestor {
   }
 
   private async record(doc: FetchedDocument, id: string) {
-    if (!this.options.recordDir || doc.notModified) return;
+    if (!this.options.recordDir || doc.notModified || !isElectionId(id)) return;
     const dir = join(this.options.recordDir, String(this.cycleNumber).padStart(4, '0'));
     await mkdir(dir, { recursive: true });
     await writeFile(join(dir, `race-${id}.json`), doc.bytes);
@@ -143,8 +146,15 @@ export class CivicApiIngestor {
     total.rejected.push(...next.rejected);
     total.callsMade.push(...next.callsMade);
     total.callsRetracted.push(...next.callsRetracted);
+    total.callsHeld.push(...next.callsHeld);
     total.needCallTime.push(...next.needCallTime);
     total.warnings.push(...next.warnings);
+  }
+
+  private async ingest(ctx: CycleContext, doc: FetchedDocument, parsed: ParsedDocument, options: Parameters<typeof ingestDocument>[5]): Promise<IngestOutcome> {
+    const outcome = await ingestDocument(this.db, this.memory, ctx, doc, parsed, options);
+    if (outcome.recheck) this.client.forget(doc.sourceUrl);
+    return outcome;
   }
 
   /** One polling cycle. Never throws for a civicAPI problem; the report says what happened. */
@@ -217,7 +227,7 @@ export class CivicApiIngestor {
       const ctx = await loadCycleContext(this.db, source.id);
       await this.chooseTiers(ctx);
       const tierA = this.tierA!;
-      const total: IngestOutcome = { published: [], unchanged: 0, rejected: [], callsMade: [], callsRetracted: [], needCallTime: [], warnings: [] };
+      const total: IngestOutcome = { published: [], unchanged: 0, rejected: [], callsMade: [], callsRetracted: [], callsHeld: [], needCallTime: [], warnings: [], recheck: false };
       for (const { doc, parsed } of docs) {
         if (doc.notModified) continue;
         for (const update of parsed.races) {
@@ -227,13 +237,14 @@ export class CivicApiIngestor {
           if (signature !== state.aggregateSignature) state.changed = true;
           state.aggregateSignature = signature;
         }
-        this.merge(total, await ingestDocument(this.db, this.memory, ctx, doc, parsed, {
+        this.merge(total, await this.ingest(ctx, doc, parsed, {
           ...this.options, runId: run.id, now, snapshotRaces: (update) => !tierA.has(update.sourceContestId),
         }));
       }
       for (const id of total.needCallTime) if (!tierA.has(id)) this.callTimeQueue.add(id);
 
       const details = await this.detailPhase(ctx, run.id, now, total, started);
+      await retryUnstored(this.db, this.memory, this.options);
       total.warnings.push(...fetchFailures.map((failure) => `${failure}; that chamber keeps its last numbers this cycle`));
       await recordIssues(this.db, run.id, issues, total, ctx);
       const degraded = total.rejected.length > 0 || fetchFailures.length > 0;
@@ -260,7 +271,7 @@ export class CivicApiIngestor {
     const report = (status: CycleReport['status'], message: string, outcome?: IngestOutcome, races = 0, certifiedSkipped = 0): FinalsReport => ({
       status, message, published: outcome?.published.length ?? 0, unchanged: outcome?.unchanged ?? 0, rejected: outcome?.rejected.length ?? 0,
       calls: [...(outcome?.callsMade ?? []), ...(outcome?.callsRetracted ?? [])], details: races, durationMs: Date.now() - started,
-      races, certifiedSkipped, failures,
+      races, certifiedSkipped, callsHeld: outcome?.callsHeld ?? [], failures,
     });
     const leaseToken = await acquireSyncLease(LEASE_NAME, FINALS_LEASE_MS, this.db);
     if (!leaseToken) return report('skipped', 'another ingestor holds the results-civicapi lease');
@@ -278,14 +289,14 @@ export class CivicApiIngestor {
         .filter(([, contest]) => !states || (contest.stateCode !== null && states.includes(contest.stateCode)))
         .sort((a, b) => a[1].label.localeCompare(b[1].label));
       const due = races.filter(([, contest]) => !certified.has(contest.id));
-      const total: IngestOutcome = { published: [], unchanged: 0, rejected: [], callsMade: [], callsRetracted: [], needCallTime: [], warnings: [] };
+      const total: IngestOutcome = { published: [], unchanged: 0, rejected: [], callsMade: [], callsRetracted: [], callsHeld: [], needCallTime: [], warnings: [], recheck: false };
       const { detailRps } = this.options.tierA;
       let fetched = 0;
       for (const [id, contest] of due) {
         if (fetched > 0) await new Promise((resolve) => setTimeout(resolve, 1000 / Math.max(detailRps, 0.1)));
         fetched++;
         try {
-          const doc = await this.client.get(`race/${id}`);
+          const doc = await this.client.get(`race/${encodeURIComponent(id)}`);
           await this.record(doc, id);
           if (doc.notModified) {
             total.unchanged++;
@@ -302,7 +313,7 @@ export class CivicApiIngestor {
             failures.push({ label: contest.label, reason: 'civicAPI marked this document test data; held back' });
             continue;
           }
-          this.merge(total, await ingestDocument(this.db, this.memory, ctx, doc, parsed, {
+          this.merge(total, await this.ingest(ctx, doc, parsed, {
             ...this.options, runId: run.id, now: new Date(), snapshotRaces: () => true, stampWithFetchTime: true,
           }));
           await recordIssues(this.db, run.id, parsed.issues.filter((issue) => issue.severity === 'ERROR'), null, null);
@@ -310,6 +321,7 @@ export class CivicApiIngestor {
           failures.push({ label: contest.label, reason: error instanceof Error ? error.message : String(error) });
         }
       }
+      await retryUnstored(this.db, this.memory, this.options);
       failures.push(...total.rejected);
       total.warnings.push(...failures.filter((failure) => !total.rejected.includes(failure)).map((failure) => `${failure.label}: ${failure.reason}; keeps its current numbers`));
       await recordIssues(this.db, run.id, [], total, ctx);
@@ -360,19 +372,20 @@ export class CivicApiIngestor {
       fetched++;
       const state = tierA.get(item.id);
       try {
-        const doc = await this.client.get(`race/${item.id}`);
+        const doc = await this.client.get(`race/${encodeURIComponent(item.id)}`);
         await this.record(doc, item.id);
         if (doc.notModified) continue;
         const race = { state: contest.stateCode!, officeType: contest.officeType, district: contest.officeType === 'SENATE' ? null : contest.label.slice(3) };
         const parsed = parseDetailResults(doc.payload, race, item.id);
         if (parsed.testData && !this.options.acceptTestData) continue;
-        this.merge(total, await ingestDocument(this.db, this.memory, ctx, doc, parsed, {
+        const outcome = await this.ingest(ctx, doc, parsed, {
           ...this.options, runId, now, snapshotRaces: () => item.owned && tierA.has(item.id),
-        }));
+        });
+        this.merge(total, outcome);
         await recordIssues(this.db, runId, parsed.issues.filter((issue) => issue.severity === 'ERROR'), null, null);
         if (state) {
           state.lastFetchedAt = Date.now();
-          state.changed = false;
+          state.changed = outcome.recheck;
           state.failures = 0;
         }
         this.callTimeQueue.delete(item.id);

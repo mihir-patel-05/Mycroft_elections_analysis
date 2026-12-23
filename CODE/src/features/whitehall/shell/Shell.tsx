@@ -4,10 +4,12 @@ import { useWarRoomFlags } from "@/features/war-room/flags";
 import { CallWatcher } from "@/features/war-room/results/CallAlerts";
 import { MarketWatcher } from "@/features/war-room/results/MarketAlerts";
 import { useLiveResults } from "@/features/war-room/results/useLiveResults";
+import { loadFonts, WHITEHALL_FONTS } from "@/lib/webFonts";
 import { removeSkin, useTheme, wearSkin } from "../theme";
 import { addAppHead } from "./appHead";
 import { AppBar, TabStrip } from "./AppBar";
 import { testDataNote } from "./feeds";
+import { hashId } from "./hashId";
 import { StalePrices, StatusBar, StatusBar2028 } from "./StatusBar";
 import { viewOf } from "./tabs";
 import "../whitehall.css";
@@ -17,6 +19,7 @@ import "@/features/war-room/warRoom.css";
 function useSkin() {
   const theme = useTheme();
   useState(wearSkin);
+  useEffect(() => loadFonts(WHITEHALL_FONTS), []);
   useLayoutEffect(() => {
     wearSkin();
     return removeSkin;
@@ -42,10 +45,11 @@ function useScreenChange(main: RefObject<HTMLElement>) {
   }, [pathname]);
   // "#polls" scrolls once its panel has rendered, and once more after the data above it has loaded and moved it down.
   useEffect(() => {
-    if (!hash) return;
-    const scroll = () => document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView({ block: "start" });
-    const ids = [0, 900].map((delay) => window.setTimeout(scroll, delay));
-    return () => ids.forEach((id) => window.clearTimeout(id));
+    const id = hashId(hash);
+    if (!id) return;
+    const scroll = () => document.getElementById(id)?.scrollIntoView({ block: "start" });
+    const timers = [0, 900].map((delay) => window.setTimeout(scroll, delay));
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
   }, [hash, pathname]);
 }
 
@@ -62,7 +66,8 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <>
       <div className="wh shell">
-        <a className="skip" href="#main">Skip to content</a>
+        {/* Moves the focus without changing the address: some screens keep their state behind the "#". */}
+        <a className="skip" href="#main" onClick={(event) => { event.preventDefault(); main.current?.focus(); }}>Skip to content</a>
         {testData ? <div className="band" role="note"><div className="wrap"><span className="t">{testData}</span></div></div> : null}
         <AppBar results={results} />
         <TabStrip />

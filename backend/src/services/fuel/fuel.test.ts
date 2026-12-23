@@ -7,6 +7,7 @@ import { AREAS, areaForState, FUEL_SERIES, STATE_REGION } from './fuel-catalog.j
 import { changeOver, costOfLiving, fuelView } from './fuel-read.js';
 import { syncFuel } from './fuel-sync.js';
 import { fuelSyncIsCurrent, fuelSyncLine } from './run-fuel-sync.js';
+import { testDatabase } from '../../utils/test-database.js';
 
 /** Weekly Mondays back from `last`, oldest first, priced by `price(weeksAgo)`. */
 function weeks(last: string, count: number, price: (weeksAgo: number) => number) {
@@ -58,8 +59,8 @@ test('the log line says why the first series failed', () => {
   assert.equal(fuelSyncLine('after boot', { status: 'FAILED', inserted: 0, updated: 0, failures }), '⛽ Fuel sync (after boot) FAILED: 0 new weeks, 2 series failed (first EMM_EPMR_PTE_NUS_DPG: EIA answered 403)');
 });
 
-test('the sync stores weeks once, updates revisions, and the read serves a state with its region', { skip: !process.env.TEST_DATABASE_URL }, async () => {
-  const db = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+test('the sync stores weeks once, updates revisions, and the read serves a state with its region', { skip: !testDatabase('TEST_DATABASE_URL') }, async () => {
+  const db = new PrismaClient({ datasources: { db: { url: testDatabase('TEST_DATABASE_URL') } } });
   const sourceKey = 'eia-test';
   const catalog = FUEL_SERIES.filter((def) => ['NUS', 'R20'].includes(def.area.code));
   const cleanup = async () => {

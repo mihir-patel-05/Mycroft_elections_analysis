@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { WebLink } from "@/components/WebLink";
 import { districtLabel, numberFormat } from "./constants";
 import { useCountyNames } from "./demographics";
 import {
@@ -69,9 +70,9 @@ function MarginHistory({ series, years, title }: { series: Array<number | null> 
                 <th scope="row">{year}</th>
                 <td>{value === null ? "Not reported" : leanLabel(value)}</td>
                 <td aria-hidden="true">
-                  {value !== null && (
-                    <span className="em-past-bar" data-side={value >= 0 ? "d" : "r"}
-                      style={{ "--w": `${(Math.abs(value) / max) * 50}%`, "--c": value >= 0 ? BIN_COLORS.D2 : BIN_COLORS.R2 } as CSSProperties} />
+                  {value !== null && value !== 0 && (
+                    <span className="em-past-bar" data-side={value > 0 ? "d" : "r"}
+                      style={{ "--w": `${(Math.abs(value) / max) * 50}%`, "--c": value > 0 ? BIN_COLORS.D2 : BIN_COLORS.R2 } as CSSProperties} />
                   )}
                 </td>
               </tr>
@@ -265,7 +266,7 @@ export function PastResultsTab({ view, stateCode, stateName, district, county }:
       {office === "president" && <PresidentPanel view={view} stateCode={stateCode} stateName={stateName} county={county} />}
       {office === "senate" && <SenatePanel view={view} stateCode={stateCode} stateName={stateName} />}
       {office === "house" && <HousePanel view={view} stateCode={stateCode} stateName={stateName} district={district} />}
-      {source && <p className="em-past-source">Source: <a href={source.doi} target="_blank" rel="noopener noreferrer">{source.attribution}</a></p>}
+      {source && <p className="em-past-source">Source: <WebLink href={source.doi}>{source.attribution}</WebLink></p>}
     </div>
   );
 }

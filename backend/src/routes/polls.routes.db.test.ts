@@ -6,8 +6,9 @@ import { PrismaClient as PollsPrismaClient } from '@prisma-polls/client';
 import { syncPolls } from '../services/polls/poll-sync.js';
 import { fakeVoteHubFetch, subjectPoll } from '../services/polls/test-fixtures.js';
 import { VoteHubClient } from '../services/polls/votehub-client.js';
+import { testDatabase } from '../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_POLLS_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_POLLS_DATABASE_URL');
 process.env.DATABASE_URL ||= 'postgresql://unused:unused@localhost:5432/unused';
 // The routes read the configured polls database; here that is the test one.
 if (testDatabaseUrl) process.env.POLLS_DATABASE_URL = testDatabaseUrl;
@@ -70,5 +71,28 @@ test('the national and primary routes answer from the polls database, with VoteH
     await clear();
     server.close();
     await db.$disconnect();
+  }
+});
+
+test('a failed read of the polls database logs what went wrong, without a login in the error', { skip: !testDatabaseUrl }, async (t) => {
+  const express = (await import('express')).default;
+  const { getPollsDb } = await import('../config/polls-database.js');
+  const { default: router } = await import('./polls.routes.js');
+  const db = getPollsDb()!;
+  const failing = async () => { throw new Error('connection refused: postgresql://made-up-user:made-up-login@polls.example:5432/polls'); };
+  const averages = db.voteHubAverage;
+  Object.assign(db, { voteHubAverage: { findMany: failing, aggregate: failing } });
+  const logged = t.mock.method(console, 'error', () => {});
+  const app = express();
+  app.use('/api/polls', router);
+  const server = app.listen(0);
+  try {
+    const answer = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/polls/national/trends`);
+    assert.equal(answer.status, 503);
+    assert.deepEqual(await answer.json(), { error: 'Polls are unavailable', code: 'UNAVAILABLE' });
+    assert.deepEqual(logged.mock.calls.map((call) => call.arguments.join(' ')), ['Polls lookup failed: connection refused: postgresql://[redacted]@polls.example:5432/polls']);
+  } finally {
+    Object.assign(db, { voteHubAverage: averages });
+    server.close();
   }
 });

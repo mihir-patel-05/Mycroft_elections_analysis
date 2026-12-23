@@ -1,7 +1,11 @@
-/** Railway gives service addresses as bare hosts; without https:// the browser would ask this site instead of the API. */
-function apiUrl(raw: string | undefined): string {
+/**
+ * Railway gives service addresses as bare hosts; without https:// the browser would ask this site instead of the API.
+ * Only `npm run dev` falls back to localhost. A built app with no address says so and sends nothing: a password must
+ * not go to whatever listens on the editor's own computer.
+ */
+function apiUrl(raw: string | undefined): string | null {
   const value = raw?.trim().replace(/\/+$/, '');
-  if (!value) return 'http://localhost:3001';
+  if (!value) return import.meta.env.DEV ? 'http://localhost:3001' : null;
   return /^https?:\/\//i.test(value) ? value : `${/^(localhost|127\.0\.0\.1)(:|$)/.test(value) ? 'http' : 'https'}://${value}`;
 }
 const API_URL = apiUrl(import.meta.env.VITE_API_URL);
@@ -45,7 +49,6 @@ interface SyncStatus {
 
 interface SyncResult {
   message: string;
-  syncId: string;
   status: string;
 }
 
@@ -89,6 +92,10 @@ interface DeadlineResult {
   deadline: Deadline;
 }
 
+/** `background`: asked by the page, not by someone using it, so it doesn't keep the session from ending. */
+interface Asked { background?: boolean }
+const asked = ({ background }: Asked): RequestInit => (background ? { headers: { 'x-admin-background': '1' } } : {});
+
 class AdminAPI {
   private adminKey: string | null = null;
   /** Called when the API says the session is over, so the app can show the sign-in page. */
@@ -117,6 +124,7 @@ class AdminAPI {
   }
 
   private async fetch<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+    if (!API_URL) throw new Error('This build has no API address. Set VITE_API_URL and deploy again.');
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
     };
@@ -170,21 +178,23 @@ class AdminAPI {
     }
   }
 
+  /** Ends the session on the server. Throws, and keeps the token so it can be tried again, when the server didn't answer. */
   async logout(): Promise<void> {
     try {
       await this.fetch<{ message: string }>('/logout', { method: 'POST' });
-    } catch {
-      // Ignore errors — we're logging out anyway
+    } catch (error) {
+      // A 401 has already cleared the token: the session was over.
+      if (this.getAdminKey()) throw error;
     }
     this.clearAdminKey();
   }
 
-  async getStats(): Promise<AdminStats> {
-    return this.fetch<AdminStats>('/stats');
+  async getStats(options: Asked = {}): Promise<AdminStats> {
+    return this.fetch<AdminStats>('/stats', asked(options));
   }
 
-  async getSyncStatus(): Promise<SyncStatus> {
-    return this.fetch<SyncStatus>('/sync-status');
+  async getSyncStatus(options: Asked = {}): Promise<SyncStatus> {
+    return this.fetch<SyncStatus>('/sync-status', asked(options));
   }
 
   async triggerSync(): Promise<SyncResult> {
@@ -331,7 +341,7 @@ export const certificationAPI = {
   undo: (state: string, body: { entryId: string; race: string | null }) => send<{ races: string[] }>(`${stateUrl(state)}/entries/undo`, 'POST', body),
   setDeadlines: (body: { text: string } | { deadlines: Array<{ state: string; deadline: string; sourceUrl: string; notes: string | null }> }) =>
     send<{ saved: string[] }>('/certification/deadlines', 'PUT', body),
-  setFinalRound: (contestId: string, body: { round: number; sourceUrl: string; certifiedAt: string | null; results: Array<{ candidacyId: string; votes: number; isWinner: boolean }> }) =>
+  setFinalRound: (contestId: string, body: { expected: CertificationRaceTotals['rankedChoice']; round: number; sourceUrl: string; certifiedAt: string | null; tieNote: string | null; results: Array<{ candidacyId: string; votes: number; isWinner: boolean }> }) =>
     send<{ saved: number }>(`/certification/races/${encodeURIComponent(contestId)}/final-round`, 'PUT', body),
   settlementDisagreements: () => adminAPI.request<{ settled: number; disagreements: Array<{ race: string; market: string; settledOutcome: string; winner: string }> }>('/certification/settlements/disagreements'),
 };

@@ -27,6 +27,16 @@ export function authHeaders(keyId: string, privateKey: KeyObject, method: string
   };
 }
 
+/** Node's own error quotes the path, which is the key itself when the key was put in this setting by mistake. */
+function readKeyFile(path: string): string {
+  if (/BEGIN|[\r\n]|\\n/.test(path)) throw new Error('KALSHI_PRIVATE_KEY_PATH holds a key, not a file path; put the key in KALSHI_PRIVATE_KEY');
+  try {
+    return readFileSync(path, 'utf8');
+  } catch (error) {
+    throw new Error(`the file in KALSHI_PRIVATE_KEY_PATH could not be read (${(error as NodeJS.ErrnoException).code ?? 'unknown error'})`);
+  }
+}
+
 /**
  * Accepts an inline PEM (literal or `\n`-escaped newlines), just the PEM's base64 body
  * on one line, or a path to a PEM file.
@@ -36,6 +46,6 @@ export function loadPrivateKey(inline: string | undefined, path: string | undefi
   if (value && !value.includes('BEGIN')) {
     return createPrivateKey({ key: Buffer.from(value.replace(/\s+/g, ''), 'base64'), format: 'der', type: 'pkcs8' });
   }
-  const pem = value ? value.replace(/\\n/g, '\n') : path ? readFileSync(path, 'utf8') : null;
+  const pem = value ? value.replace(/\\n/g, '\n') : path ? readKeyFile(path) : null;
   return pem ? createPrivateKey(pem) : null;
 }

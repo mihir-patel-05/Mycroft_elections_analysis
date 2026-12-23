@@ -31,8 +31,8 @@ defaults:
     shell: bash
 
 env:
-  # The Dockerfiles build on node:20-alpine.
-  NODE_VERSION: ${{ vars.NODE_VERSION || '20' }}
+  # The same major version as the Dockerfiles (node:22-alpine) and `engines` in each package.json, which Railway reads.
+  NODE_VERSION: ${{ vars.NODE_VERSION || '22' }}
 
 jobs:
   # ---------------------------------------------------------------------------------------------
@@ -49,7 +49,7 @@ jobs:
       audit: ${{ steps.areas.outputs.audit }}
       images: ${{ steps.areas.outputs.images }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The merge commit and its two parents: enough to list what the pull request changes.
           fetch-depth: 2
@@ -72,7 +72,7 @@ jobs:
       GITLEAKS_VERSION: 8.30.1
       GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Full history: the secret scan reads every commit the pull request adds.
           fetch-depth: 0
@@ -80,6 +80,12 @@ jobs:
 
       - name: Conflict markers, case collisions, forbidden and oversized files
         run: .github/scripts/check-repo-hygiene.sh
+
+      - name: The migration check stops what it should
+        run: .github/scripts/test-check-migrations.sh
+
+      - name: The admin site starts only with a plain API address
+        run: .github/scripts/test-api-address.sh
 
       - name: Migration history is only added to
         # Compares with the base branch, so it needs a pull request's merge commit.
@@ -119,6 +125,14 @@ jobs:
           mkdir "$RUNNER_TEMP/tree"
           git archive HEAD | tar -x -C "$RUNNER_TEMP/tree"
           gitleaks dir "$RUNNER_TEMP/tree"
+
+          # The rule for database addresses finds a made-up one, written in two parts so that this file passes.
+          mkdir "$RUNNER_TEMP/made-up"
+          printf 'DATABASE_URL=postgresql://postgres:%s%s@db.internal:5432/railway\n' Xk29fLq7Rw4T zB8mNc3vHs6J > "$RUNNER_TEMP/made-up/settings.txt"
+          if gitleaks dir "$RUNNER_TEMP/made-up" > /dev/null 2>&1; then
+            echo "::error file=.gitleaks.toml::The secret scan no longer finds a database address with its password."
+            exit 1
+          fi
 
           # Every commit being added, so a secret committed and then deleted is still caught:
           # it stays in the history, and this repository is public.
@@ -163,11 +177,11 @@ jobs:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ci_main
       POLLS_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ci_polls
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -221,8 +235,14 @@ jobs:
           TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ci_main
           TEST_POLLS_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ci_polls
         run: |
-          npm test 2>&1 | tee "$RUNNER_TEMP/backend-tests.log"
-          # The summary line is "# skipped N" (TAP, Node 20) or "ℹ skipped N" (Node 22 and later).
+          status=0
+          npm test 2>&1 | tee "$RUNNER_TEMP/backend-tests.log" || status=$?
+          if [[ "$status" -ne 0 ]]; then
+            # Names the failed tests on the run's page, which can be read without the log.
+            node ../.github/scripts/report-failed-tests.mjs "$RUNNER_TEMP/backend-tests.log" || true
+            exit "$status"
+          fi
+          # The summary line is "# skipped N" (TAP, Node 22) or "ℹ skipped N" (later versions).
           skipped="$(grep -E '^(#|ℹ) skipped [0-9]+$' "$RUNNER_TEMP/backend-tests.log" | tail -n 1 | grep -oE '[0-9]+$' || true)"
           if [[ "$skipped" != "0" ]]; then
             echo "::error::${skipped:-An unknown number of} backend tests were skipped. CI has both databases, so none should be: a skipped test checks nothing."
@@ -244,11 +264,11 @@ jobs:
         shell: bash
         working-directory: CODE
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -288,11 +308,11 @@ jobs:
         shell: bash
         working-directory: admin-dashboard
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -335,11 +355,11 @@ jobs:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ci_main
       POLLS_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ci_polls
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -386,7 +406,7 @@ jobs:
 
       - name: Keep the report, traces and screenshots of a failed run
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: smoke-test-report
           path: |
@@ -407,17 +427,19 @@ jobs:
       matrix:
         image: ${{ fromJSON(needs.changes.outputs.images) }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: docker/setup-buildx-action@v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Build the image
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ./${{ matrix.image }}
           tags: mycroft-ci:${{ github.sha }}
+          # The admin image does not build without the API's address. No request is made to it here.
+          build-args: ${{ matrix.image == 'admin-dashboard' && 'VITE_API_URL=https://api.example.com' || '' }}
           load: true
           push: false
           cache-from: type=gha,scope=${{ matrix.image }}
@@ -436,7 +458,7 @@ jobs:
             -p 3001:3001 \
             "$IMAGE"
 
-          # The container runs `prisma generate` before the server starts, so poll for up to 60 seconds.
+          # Poll for up to 60 seconds.
           code=000
           for _ in $(seq 1 30); do
             code="$(curl -s -m 5 -o /dev/null -w '%{http_code}' http://localhost:3001/api/health/live || true)"
@@ -449,6 +471,10 @@ jobs:
           if [[ "$code" != "200" || "$ready" != "503" ]]; then
             docker logs api-smoke || true
             echo "::error::Expected liveness 200 and readiness 503 (no database), got $code and $ready."
+            exit 1
+          fi
+          if [[ "$(docker exec api-smoke id -u)" == "0" ]]; then
+            echo "::error::The API container runs as root."
             exit 1
           fi
           docker rm -f api-smoke > /dev/null
@@ -484,11 +510,11 @@ jobs:
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ci_main
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -500,6 +526,9 @@ jobs:
           npm ci
           npx prisma migrate deploy
           npx prisma db execute --file prisma/fixtures/day0-provider-neutral.mock.sql --url "$DATABASE_URL"
+
+      - name: The retention rule keeps what it should
+        run: ops/db-backup/test-expired-backups.sh
 
       - name: Build the backup image
         run: docker build --tag db-backup:ci ops/db-backup
@@ -514,6 +543,24 @@ jobs:
             -e BACKUP_SKIP_UPLOAD=true \
             db-backup:ci
 
+      - name: An encrypted backup decrypts to the same dump
+        run: |
+          mkdir --mode=777 "$RUNNER_TEMP/kept"
+          # A key for this run only.
+          docker run --rm db-backup:ci age-keygen > "$RUNNER_TEMP/backup.key" 2> /dev/null
+          recipient="$(sed -n 's/^# public key: //p' "$RUNNER_TEMP/backup.key")"
+          docker run --rm --network host \
+            -v "$RUNNER_TEMP/kept:/kept" \
+            -e DATABASE_URL="$DATABASE_URL" \
+            -e BACKUP_SKIP_UPLOAD=true \
+            -e BACKUP_KEEP_DIR=/kept \
+            -e BACKUP_AGE_RECIPIENT="$recipient" \
+            db-backup:ci > /dev/null
+          test ! -e "$RUNNER_TEMP/kept/main.dump"
+          decrypted="$(docker run --rm -i -v "$RUNNER_TEMP/backup.key:/backup.key:ro" db-backup:ci \
+            age --decrypt --identity /backup.key < "$RUNNER_TEMP/kept/main.dump.age" | sha256sum | cut -d' ' -f1)"
+          test "$decrypted" = "$(jq -r .dump_sha256 "$RUNNER_TEMP/kept/manifest.json")"
+
   # ---------------------------------------------------------------------------------------------
   audit:
     name: Dependencies (${{ matrix.package }})
@@ -526,12 +573,12 @@ jobs:
       matrix:
         package: [backend, CODE, admin-dashboard, e2e]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
           persist-credentials: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           package-manager-cache: false

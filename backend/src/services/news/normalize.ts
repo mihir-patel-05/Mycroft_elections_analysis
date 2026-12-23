@@ -8,6 +8,7 @@
  */
 import { createHash } from 'crypto';
 import { isExcludedDomain } from './domain-rules.js';
+import { outletLabel } from './outlets.js';
 
 export interface NormalizedArticle {
   /** SHA-256 of the canonical URL. */
@@ -44,6 +45,12 @@ export interface NormalizeOptions {
 }
 
 const SNIPPET_MAX = 300;
+const HEADLINE_MAX = 300;
+const OUTLET_MAX = 100;
+const QUERY_MAX = 500;
+const URL_MAX = 2000;
+/** What is read of any one text, before the patterns below run on it. */
+const RAW_MAX = 5000;
 const FUTURE_SLACK_MS = 60 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 // Decoded publisher links first, then whatever link the actor returns.
@@ -60,10 +67,13 @@ export function itemQuery(item: Record<string, unknown>): string | null {
   const metadata = item.metadata && typeof item.metadata === 'object' ? item.metadata as Record<string, unknown> : {};
   const found = [...QUERY_FIELDS.map((field) => item[field]), metadata.keyword]
     .find((value): value is string => typeof value === 'string' && value.trim() !== '');
-  return found === undefined ? null : storable(found);
+  return found === undefined ? null : cut(storable(found), QUERY_MAX);
 }
 
-/** Lowercase host without `www.`, no tracking parameters, fragment, or AMP suffix. */
+/**
+ * Lowercase host without `www.`, no tracking parameters, fragment, or AMP suffix. Null for a link with a user name or
+ * password, since https://apnews.com@other.example goes to other.example.
+ */
 export function canonicalizeUrl(raw: string): string | null {
   let url: URL;
   try {
@@ -72,12 +82,16 @@ export function canonicalizeUrl(raw: string): string | null {
     return null;
   }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+  if (url.username || url.password) return null;
   url.protocol = 'https:';
   url.hostname = url.hostname.toLowerCase().replace(/^www\./, '').replace(/^amp\./, '');
   url.hash = '';
   for (const key of [...url.searchParams.keys()]) if (TRACKING_PARAMS.test(key)) url.searchParams.delete(key);
   url.searchParams.sort();
-  url.pathname = url.pathname.replace(/\/amp\/?$/i, '/').replace(/\.amp(\.html)?$/i, '$1').replace(/(.)\/+$/, '$1');
+  const path = url.pathname.replace(/\/amp\/?$/i, '/').replace(/\.amp(\.html)?$/i, '$1');
+  let end = path.length;
+  while (end > 1 && path[end - 1] === '/') end -= 1;
+  url.pathname = path.slice(0, end);
   return url.toString();
 }
 
@@ -102,11 +116,14 @@ export function isGoogleNewsLink(url: string): boolean {
 /** Without NUL characters and halves of cut emoji. The database refuses both, and one of them would fail a whole run. */
 const storable = (value: string) => value.replace(/\0|\p{Surrogate}/gu, '');
 
-function text(value: unknown): string | null {
+/** The first `max` characters, never half of an emoji. */
+const cut = (value: string, max: number) => (value.length <= max ? value : [...value.slice(0, max * 2)].slice(0, max).join(''));
+
+function text(value: unknown, max: number): string | null {
   if (typeof value !== 'string') return null;
-  const clean = storable(value).replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&quot;/g, '"')
+  const clean = storable(value.slice(0, RAW_MAX)).replace(/<[^<>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
-  return clean || null;
+  return cut(clean, max) || null;
 }
 
 function first(item: Record<string, unknown>, fields: string[]): unknown {
@@ -119,18 +136,23 @@ function first(item: Record<string, unknown>, fields: string[]): unknown {
 
 function outletName(item: Record<string, unknown>): string | null {
   const value = first(item, OUTLET_FIELDS);
-  if (typeof value === 'string') return text(value);
+  if (typeof value === 'string') return text(value, OUTLET_MAX);
   if (value && typeof value === 'object') {
     const named = value as Record<string, unknown>;
-    return text(named.name) ?? text(named.title);
+    return text(named.name, OUTLET_MAX) ?? text(named.title, OUTLET_MAX);
   }
   return null;
 }
 
 const RELATIVE = /^(\d+)\s*(minute|min|hour|hr|day)s?\s+ago$/i;
 
-/** ISO strings, RSS dates, epoch numbers, and "3 hours ago". */
+/** ISO strings, RSS dates, epoch numbers, and "3 hours ago". Null for a time no calendar holds, which the database would refuse. */
 export function parsePublishedAt(value: unknown, now: Date): Date | null {
+  const date = readTime(value, now);
+  return date && !Number.isNaN(date.getTime()) ? date : null;
+}
+
+function readTime(value: unknown, now: Date): Date | null {
   if (typeof value === 'number' && Number.isFinite(value)) {
     return new Date(value < 1e12 ? value * 1000 : value);
   }
@@ -141,8 +163,7 @@ export function parsePublishedAt(value: unknown, now: Date): Date | null {
     const ms = unit.startsWith('d') ? 24 * HOUR_MS : unit.startsWith('h') ? HOUR_MS : 60_000;
     return new Date(now.getTime() - Number(relative[1]) * ms);
   }
-  const parsed = Date.parse(value);
-  return Number.isNaN(parsed) ? null : new Date(parsed);
+  return new Date(Date.parse(value));
 }
 
 /** Google News titles end in " - Outlet"; the outlet is shown separately. */
@@ -183,14 +204,14 @@ export function describeItemShape(item: unknown): string {
   const links = URL_FIELDS.flatMap((field) => {
     const value = record[field];
     if (typeof value !== 'string' || value.trim() === '') return [];
-    const canonical = canonicalizeUrl(value);
+    const canonical = value.length <= URL_MAX ? canonicalizeUrl(value) : null;
     if (!canonical) return [`${field}=unparseable`];
     const note = isGoogleNewsLink(canonical) ? ' (Google link)' : isHomepage(canonical) ? ' (homepage)' : '';
     return [`${field}=${new URL(canonical).hostname}${note}`];
   });
   const timeField = TIME_FIELDS.find((field) => record[field] !== undefined && record[field] !== null && record[field] !== '');
   const time = timeField ? `${timeField}=${JSON.stringify(record[timeField]).slice(0, 40)}` : '(none)';
-  return `fields ${Object.keys(record).join(', ') || '(none)'}; links ${links.join(', ') || '(none)'}; time ${time}`;
+  return `fields ${Object.keys(record).join(', ').slice(0, 500) || '(none)'}; links ${links.join(', ') || '(none)'}; time ${time}`;
 }
 
 export function normalizeItems(items: unknown[], options: NormalizeOptions = {}): NormalizeResult {
@@ -209,7 +230,7 @@ export function normalizeItems(items: unknown[], options: NormalizeOptions = {})
       continue;
     }
     const item = raw as Record<string, unknown>;
-    const links = URL_FIELDS.map((field) => item[field]).filter((value): value is string => typeof value === 'string' && value.trim() !== '');
+    const links = URL_FIELDS.map((field) => item[field]).filter((value): value is string => typeof value === 'string' && value.trim() !== '' && value.length <= URL_MAX);
     if (links.length === 0) {
       reject('no_url');
       continue;
@@ -229,8 +250,9 @@ export function normalizeItems(items: unknown[], options: NormalizeOptions = {})
       reject('excluded_domain');
       continue;
     }
-    const outlet = outletName(item) ?? domain;
-    const rawHeadline = text(first(item, HEADLINE_FIELDS));
+    const claimedOutlet = outletName(item);
+    const outlet = outletLabel(claimedOutlet, domain);
+    const rawHeadline = text(first(item, HEADLINE_FIELDS), HEADLINE_MAX);
     if (!rawHeadline) {
       reject('no_headline');
       continue;
@@ -248,10 +270,10 @@ export function normalizeItems(items: unknown[], options: NormalizeOptions = {})
       reject('in_future');
       continue;
     }
-    const headline = cleanHeadline(rawHeadline, outlet);
-    const snippetText = text(first(item, SNIPPET_FIELDS));
+    const headline = cleanHeadline(rawHeadline, claimedOutlet ?? domain);
+    const snippetText = text(first(item, SNIPPET_FIELDS), RAW_MAX);
     // Some actors repeat the headline as the description; that adds nothing.
-    const snippet = snippetText && headlineKey(snippetText) !== headlineKey(headline) ? [...snippetText].slice(0, SNIPPET_MAX).join('') : null;
+    const snippet = snippetText && headlineKey(snippetText) !== headlineKey(headline) ? cut(snippetText, SNIPPET_MAX) : null;
     const query = itemQuery(item);
 
     // The same story at the same link, or at another link on the same outlet.

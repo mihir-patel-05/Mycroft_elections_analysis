@@ -10,8 +10,9 @@ import { REMOVED_FROM_SOURCE, syncPolls } from './poll-sync.js';
 import { CANDIDATES, fakeVoteHubFetch, subjectPoll, votehubPoll } from './test-fixtures.js';
 import { AVERAGE_SERIES, readVoteHubTrends, refreshVoteHubAverages } from './votehub-averages.js';
 import { VoteHubClient } from './votehub-client.js';
+import { testDatabase } from '../../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_POLLS_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_POLLS_DATABASE_URL');
 const skip = !testDatabaseUrl;
 const NOW = new Date('2026-12-21T12:00:00Z');
 // A source and a series no real sync uses, so the tests never touch real rows.
@@ -117,7 +118,7 @@ test('a national poll under a new ID, give or take rounding, updates the one we 
 test('a poll that leaves VoteHub is hidden, and one an admin rejected stays rejected', { skip }, async () => {
   const polls = lists();
   await sync(polls);
-  await rejectPoll(db, (await row('a1'))!.id, { reviewer: 'tester', now: NOW });
+  await rejectPoll(db, (await row('a1'))!.id, { reviewer: 'tester', now: NOW, replaces: 'PUBLISHED' });
   polls.approval = (polls.approval as unknown[]).slice(0, 3);
   const run = await sync(polls, at(1));
   assert.equal(run.removed, 1);

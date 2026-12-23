@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FinalStatusSchema } from './contracts.js';
-import { currentEvent, deriveFinalStatus, type FinalStatusInput, type RecordedEvent } from './final-status.js';
+import { currentEvent, deriveFinalStatus, electedOnVotes, type FinalStatusInput, type RecordedEvent } from './final-status.js';
 
 const now = new Date('2026-11-12T20:00:00Z');
 const base: FinalStatusInput = {
@@ -84,4 +84,22 @@ test('the standing event is the latest by date, skipping entries that were undon
   // Entered again with an earlier date.
   const again = event('d', '2026-12-02', '2026-12-08');
   assert.equal(currentEvent([undo, again, first]), again);
+});
+
+test('votes alone elect only a clear leader, and nobody in a ranked-choice, runoff or no-majority race', () => {
+  const race = (input: Partial<Parameters<typeof electedOnVotes>[0]> = {}) => electedOnVotes({
+    stateCode: 'NC', hasAdvancedCall: false, hasFinalRound: false, totalVotes: 1000, votes: [{ name: 'Ann Lee', votes: 480 }, { name: 'José Díaz', votes: 490 }], ...input,
+  });
+  assert.equal(race(), 'jose diaz');
+  assert.equal(race({ votes: [{ name: 'Ann Lee', votes: 490 }, { name: 'José Díaz', votes: 490 }] }), null, 'a tie');
+  assert.equal(race({ votes: [{ name: 'Ann Lee', votes: 0 }] }), null, 'no votes');
+  // New York and Connecticut list one candidate once per party line.
+  assert.equal(race({ votes: [{ name: 'Ann Lee', votes: 400 }, { name: 'José Díaz', votes: 450 }, { name: 'Ann Lee', votes: 100 }] }), 'ann lee');
+  assert.equal(race({ stateCode: 'ME' }), null);
+  assert.equal(race({ stateCode: 'AK' }), null);
+  assert.equal(race({ hasAdvancedCall: true }), null);
+  assert.equal(race({ hasFinalRound: true }), null);
+  assert.equal(race({ stateCode: 'GA' }), null, 'Georgia asks for more than half');
+  assert.equal(race({ stateCode: 'GA', totalVotes: 980 }), null, 'exactly half');
+  assert.equal(race({ stateCode: 'GA', totalVotes: 970 }), 'jose diaz');
 });

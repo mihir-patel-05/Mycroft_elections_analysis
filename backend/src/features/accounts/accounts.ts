@@ -2,7 +2,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import type { GoogleIdentity } from './google-id-token.js';
 
-type Db = Pick<PrismaClient, 'user' | 'userSession'>;
+export type AccountsDb = Pick<PrismaClient, 'user' | 'userSession' | 'usedGoogleToken'>;
+type Db = AccountsDb;
 
 const DAY_MS = 86_400_000;
 // last_used_at is for spotting stale sessions, not an audit trail: one write an hour is enough.
@@ -20,6 +21,22 @@ export async function upsertGoogleUser(db: Db, identity: GoogleIdentity, now = n
     create: { googleSub: identity.sub, email: identity.email, name: identity.name, lastSignInAt: now },
     update: { email: identity.email, name: identity.name, lastSignInAt: now },
   });
+}
+
+// Google's ID tokens last an hour, and the verifier allows a day at most plus five minutes of clock skew.
+const REMEMBER_TOKEN_MS = DAY_MS + 600_000;
+
+/**
+ * Whether this Google ID token is being used for the first time; from then on it is remembered until it can no longer be
+ * valid. Hashes the signed part only: a signature can be written in more than one way and still pass.
+ */
+export async function claimGoogleToken(db: Db, idToken: string, now = new Date()): Promise<boolean> {
+  const tokenHash = hashSessionToken(idToken.split('.').slice(0, 2).join('.'));
+  await db.usedGoogleToken.deleteMany({ where: { expiresAt: { lt: now } } });
+  const { count } = await db.usedGoogleToken.createMany({
+    data: [{ tokenHash, expiresAt: new Date(now.getTime() + REMEMBER_TOKEN_MS) }], skipDuplicates: true,
+  });
+  return count === 1;
 }
 
 /**
@@ -56,4 +73,20 @@ export async function findSession(db: Db, token: string | undefined, now = new D
 export async function revokeSession(db: Db, token: string | undefined) {
   if (!token) return;
   await db.userSession.deleteMany({ where: { tokenHash: hashSessionToken(token) } });
+}
+
+/** Ends every session of the user this token belongs to, on every device. False when the token has no live session. */
+export async function revokeAllSessions(db: Db, token: string | undefined): Promise<boolean> {
+  const session = await findSession(db, token);
+  if (!session) return false;
+  await db.userSession.deleteMany({ where: { userId: session.user.id } });
+  return true;
+}
+
+/** Deletes the user this token belongs to, and with it their sessions. False when the token has no live session. */
+export async function deleteAccount(db: Db, token: string | undefined): Promise<boolean> {
+  const session = await findSession(db, token);
+  if (!session) return false;
+  await db.user.deleteMany({ where: { id: session.user.id } });
+  return true;
 }

@@ -7,12 +7,14 @@
  *
  * A file is the repo's JSON or MIT Election Lab's own CSV. Loading the same file twice changes nothing.
  */
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import { prisma } from '../config/database.js';
+import { providerFetch, ProviderRefusedError } from '../utils/provider-fetch.js';
 import { importPastResults, type ImportResult, type PastDataset } from '../features/history/import.js';
 import { pastFileFromCsv } from '../features/history/medsl-csv.js';
 import { checkPastFile, PAST_OFFICES, parsePastFile, PastFileError, type PastOffice } from '../features/history/past-file.js';
@@ -30,13 +32,19 @@ type Offices = z.infer<typeof Meta>['offices'];
 const datasetFor = (offices: Offices, office: PastOffice, year: number): PastDataset =>
   (office === 'president' && offices.president.earlier?.years.includes(year) ? offices.president.earlier : offices[office]);
 
+/** The repo's largest file is under 1 MB; the Election Lab's county CSV for every year is tens of MB. */
+const MAX_DOWNLOAD_BYTES = 100 * 1024 * 1024;
+const DOWNLOAD_TIMEOUT_MS = 2 * 60_000;
 const isUrl = (path: string) => /^https?:\/\//.test(path);
 
 async function readText(path: string) {
   if (!isUrl(path)) return readFile(path, 'utf8');
-  const response = await fetch(path);
+  // The operator typed this address, so it is its own base. Dataverse sends a download on to its storage host, so any https host may answer.
+  const response = await providerFetch(path, { base: path, redirects: 'https', maxBytes: MAX_DOWNLOAD_BYTES, signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
   if (!response.ok) throw new PastFileError(`${path} answered ${response.status}. Nothing was written.`);
-  return response.text();
+  const bytes = Buffer.from(await response.arrayBuffer());
+  console.log(`Downloaded ${path}\n  SHA-256 ${createHash('sha256').update(bytes).digest('hex')} (compare it with the publisher's, or with an earlier download)`);
+  return bytes.toString('utf8');
 }
 
 async function readMeta(dir: string) {
@@ -103,7 +111,7 @@ async function main() {
 
 main().then(() => prisma.$disconnect(), async (error) => {
   // A wrong option or a missing file is a typo, not a crash: say which, without a stack trace.
-  const typo = error instanceof PastFileError || String(error?.code).startsWith('ERR_PARSE_ARGS') || error?.code === 'ENOENT';
+  const typo = error instanceof PastFileError || error instanceof ProviderRefusedError || String(error?.code).startsWith('ERR_PARSE_ARGS') || error?.code === 'ENOENT';
   console.error(typo ? error.message : error);
   await prisma.$disconnect();
   process.exit(1);

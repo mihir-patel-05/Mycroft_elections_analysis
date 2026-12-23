@@ -176,6 +176,15 @@ export const keptWindow: typeof readWindow = (db, days, now, sourceKey) => {
   return window;
 };
 
+/**
+ * Where a finished answer is kept, and for how long. Anyone can make up names, so only the people in the window get a
+ * place of their own. A name that isn't there matches no story, which costs next to nothing to answer, so it is not reused.
+ */
+export function answerPlace({ days, person, topic, about }: NewsQuery, people: NewsPerson[]): { key: string; ttlMs: number } {
+  if (person && !people.some(({ key }) => key === person)) return { key: 'nobody', ttlMs: 0 };
+  return { key: [days, topic ?? 'all', about ? 'about' : 'any', person ?? ''].join(':'), ttlMs: KEEP_WINDOW_MS };
+}
+
 /* ------------------------------------------- answering ------------------------------------------- */
 
 const SECTION_STORIES: Record<Section, string> = {

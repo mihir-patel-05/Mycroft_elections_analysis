@@ -14,6 +14,8 @@ import { isFecFatalError } from '../config/fec-client.js';
 import { getPaginationParams, createPaginationResult, normalizePagination, PaginationResult } from '../utils/pagination.js';
 import { createHash } from 'crypto';
 import { env } from '../config/env.js';
+import { refuseTotals } from '../utils/money-bounds.js';
+import { logError } from '../utils/safe-error.js';
 
 function stableSourceId(kind: 'receipt' | 'disbursement', sourceId: string | number | undefined, fields: unknown[]): string {
   if (sourceId !== undefined && sourceId !== null && String(sourceId).trim()) {
@@ -399,26 +401,27 @@ export class FinanceService {
       where: { cycle, candidateId: { in: [...totalsByCandidate.keys()] } },
       select: { candidateId: true },
     });
-    const candidateIds = existing.map((row) => row.candidateId);
     const syncedAt = new Date();
+    const totals = existing.map(({ candidateId }) => ({ candidateId, data: detailedTotalsData(combineCommitteeTotals(totalsByCandidate.get(candidateId)!), syncedAt) }))
+      .filter(({ candidateId, data }) => !refuseTotals(candidateId, data));
     let synced = 0;
-    let errors = 0;
+    let errors = existing.length - totals.length;
 
     const batchSize = 100;
-    for (let i = 0; i < candidateIds.length; i += batchSize) {
-      const batch = candidateIds.slice(i, i + batchSize);
+    for (let i = 0; i < totals.length; i += batchSize) {
+      const batch = totals.slice(i, i + batchSize);
       try {
         await prisma.$transaction(
-          batch.map((candidateId) =>
+          batch.map(({ candidateId, data }) =>
             prisma.candidateFinancial.update({
               where: { candidateId_cycle: { candidateId, cycle } },
-              data: detailedTotalsData(combineCommitteeTotals(totalsByCandidate.get(candidateId)!), syncedAt),
+              data,
             }),
           ),
         );
         synced += batch.length;
       } catch (error) {
-        console.error(`❌ Detailed totals ${i + 1}-${i + batch.length} failed to save:`, error);
+        logError(`❌ Detailed totals ${i + 1}-${i + batch.length} failed to save:`, error);
         errors += batch.length;
       }
     }
@@ -445,6 +448,10 @@ export class FinanceService {
       for (const fecTotal of fecTotals) {
         try {
           const financialData = detailedTotalsData(fecTotal, new Date());
+          if (refuseTotals(fecCandidateId, financialData)) {
+            errors++;
+            continue;
+          }
 
           await prisma.candidateFinancial.upsert({
             where: {
@@ -474,7 +481,7 @@ export class FinanceService {
 
       return { synced, errors };
     } catch (error) {
-      console.error('❌ Error syncing candidate financials:', error);
+      logError('❌ Error syncing candidate financials:', error);
       throw error;
     }
   }
@@ -584,13 +591,15 @@ export class FinanceService {
 
       for (const fecSummary of fecSummaries) {
         try {
+          const { total_receipts, total_disbursements, cash_on_hand_end_period, debts_owed_by_committee } = fecSummary;
+          if (refuseTotals(committeeId, { total_receipts, total_disbursements, cash_on_hand_end_period, debts_owed_by_committee })) {
+            errors++;
+            continue;
+          }
           await this.upsertFinancialSummary(fecSummary);
           synced++;
         } catch (error) {
-          console.error(
-            `❌ Error upserting financial summary for ${committeeId}, cycle ${fecSummary.cycle}:`,
-            error
-          );
+          logError(`❌ Error upserting financial summary for ${committeeId}, cycle ${fecSummary.cycle}:`, error);
           errors++;
         }
       }
@@ -599,7 +608,7 @@ export class FinanceService {
 
       return { synced, errors };
     } catch (error) {
-      console.error('❌ Error syncing financial summary:', error);
+      logError('❌ Error syncing financial summary:', error);
       throw error;
     }
   }
@@ -739,7 +748,7 @@ export class FinanceService {
           synced += result.count;
           console.log(`📊 Progress: ${synced}/${fecReceipts.length} receipts synced`);
         } catch (error) {
-          console.error(`❌ Error inserting receipt batch:`, error);
+          logError(`❌ Error inserting receipt batch:`, error);
           errors += batch.length;
         }
       }
@@ -753,7 +762,7 @@ export class FinanceService {
         exhausted: fecBatch.exhausted,
       };
     } catch (error) {
-      console.error('❌ Error syncing receipts:', error);
+      logError('❌ Error syncing receipts:', error);
       throw error;
     }
   }
@@ -847,7 +856,7 @@ export class FinanceService {
           synced += result.count;
           console.log(`📊 Progress: ${synced}/${fecDisbursements.length} disbursements synced`);
         } catch (error) {
-          console.error(`❌ Error inserting disbursement batch:`, error);
+          logError(`❌ Error inserting disbursement batch:`, error);
           errors += batch.length;
         }
       }
@@ -861,7 +870,7 @@ export class FinanceService {
         exhausted: fecBatch.exhausted,
       };
     } catch (error) {
-      console.error('❌ Error syncing disbursements:', error);
+      logError('❌ Error syncing disbursements:', error);
       throw error;
     }
   }
@@ -1118,19 +1127,16 @@ export class FinanceService {
     amount: number;
     percentage: number;
   }[]> {
-    // Get all disbursements for this committee
-    const disbursements = await prisma.disbursement.findMany({
+    // Totals per description, added up by Postgres: a campaign files the same few descriptions thousands of times.
+    const disbursements = await prisma.disbursement.groupBy({
+      by: ['disbursementDescription'],
       where: {
         committeeId: { in: committeeIds },
         memoedSubtotal: false,
         disbursementAmount: { gt: 0 },
         ...disbursementCycleFilter(cycle),
       },
-      select: {
-        disbursementType: true,
-        disbursementDescription: true,
-        disbursementAmount: true,
-      },
+      _sum: { disbursementAmount: true },
     });
 
     // Categorize spending
@@ -1146,11 +1152,10 @@ export class FinanceService {
     };
 
     for (const disbursement of disbursements) {
-      const amount = disbursement.disbursementAmount?.toNumber() || 0;
+      const amount = disbursement._sum.disbursementAmount?.toNumber() || 0;
       const desc = (disbursement.disbursementDescription || '').toLowerCase();
-      const type = (disbursement.disbursementType || '').toUpperCase();
 
-      // Categorize based on description and type
+      // Categorize based on description
       if (desc.includes('media') || desc.includes('advertis') || desc.includes('tv') || 
           desc.includes('radio') || desc.includes('digital') || desc.includes('print')) {
         categories['Media/Advertising'] += amount;

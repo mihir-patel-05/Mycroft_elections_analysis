@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { fetchAccount, signInWithGoogle } from "./api";
+import { deleteAccount, fetchAccount, signInWithGoogle, signOutEverywhere } from "./api";
 import { googleClientId } from "./flags";
 import { loadGoogleIdentity, type GoogleCredentialResponse } from "./googleIdentity";
-import { safeNext } from "./paths";
+import { nextFrom } from "./paths";
 import { ACCOUNT_QUERY_KEY, useAccount } from "./useAccount";
 import { useSignOut } from "./useSignOut";
 
@@ -55,8 +55,7 @@ function GoogleButton({ onCredential, onError }: { onCredential: (credential: st
  * visitor asked for. Someone already signed in can continue or sign out here.
  */
 export default function LoginPage() {
-  const [params] = useSearchParams();
-  const next = safeNext(params.get("next"));
+  const next = nextFrom(useLocation());
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const account = useAccount();
@@ -115,6 +114,21 @@ export default function LoginPage() {
                 </Button>
                 <Button variant="outline" onClick={() => void signOut.signOut()} disabled={signOut.pending}>
                   {signOut.pending ? "Signing out…" : "Sign out"}
+                </Button>
+              </div>
+              <div className="flex gap-4">
+                <Button variant="link" className="h-auto p-0" onClick={() => void signOut.signOut(signOutEverywhere)} disabled={signOut.pending}>
+                  Sign out on every device
+                </Button>
+                <Button
+                  variant="link"
+                  className="h-auto p-0 text-destructive"
+                  onClick={() => {
+                    if (window.confirm("Delete your Whitehall account? This can't be undone.")) void signOut.signOut(deleteAccount);
+                  }}
+                  disabled={signOut.pending}
+                >
+                  Delete account
                 </Button>
               </div>
             </div>

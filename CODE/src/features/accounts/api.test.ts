@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AuthRequestError, fetchAccount, signInWithGoogle, signOut } from "./api";
+import { AuthRequestError, deleteAccount, fetchAccount, signInWithGoogle, signOut, signOutEverywhere } from "./api";
 
 const reply = (status: number, body?: unknown) =>
   vi.fn(async () => new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } }));
@@ -50,5 +50,19 @@ describe("the account client", () => {
     const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toMatch(/\/api\/auth\/logout$/);
     expect((init.headers as Record<string, string>)["Content-Type"]).toBe("application/json");
+  });
+
+  it("signs out everywhere and deletes the account as JSON, with the cookie", async () => {
+    const fetch = vi.fn(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetch);
+    await signOutEverywhere();
+    await deleteAccount();
+    const calls = (fetch.mock.calls as unknown as Array<[string, RequestInit]>).map(([url, init]) => [init.method, url.replace(/^.*\/api\/auth/, ""), init.credentials]);
+    expect(calls).toEqual([["POST", "/logout-all", "include"], ["DELETE", "/me", "include"]]);
+  });
+
+  it("doesn't call a refused deletion done", async () => {
+    vi.stubGlobal("fetch", reply(401, { error: "Not signed in" }));
+    await expect(deleteAccount()).rejects.toMatchObject({ status: 401 });
   });
 });

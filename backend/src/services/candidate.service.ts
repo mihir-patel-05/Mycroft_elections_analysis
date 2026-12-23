@@ -3,7 +3,9 @@ import { Candidate, Committee } from '@prisma/client';
 import { fecApiService, FECCandidate, FECCommittee } from './fec-api.service.js';
 import { getPaginationParams, createPaginationResult, normalizePagination, PaginationResult } from '../utils/pagination.js';
 import { bulkTotalsData } from './finance.service.js';
+import { refuseTotals } from '../utils/money-bounds.js';
 import { findPrimaryLosers } from './primary-pruning.service.js';
+import { logError } from '../utils/safe-error.js';
 
 const publicCommitteeSelect = {
   id: true,
@@ -70,7 +72,8 @@ export class CandidateService {
     }
 
     const where = {
-      ...(search && { name: { contains: search, mode: 'insensitive' as const } }),
+      // Prisma sends this as a LIKE pattern without escaping it, so % and _ would match anything.
+      ...(search && { name: { contains: search.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' as const } }),
       ...(state && { state }),
       ...(officeFilter && { office: officeFilter }),
       ...(party && { party }),
@@ -183,11 +186,16 @@ export class CandidateService {
     const batchSize = 100;
     for (let i = 0; i < rows.length; i += batchSize) {
       const batch = rows.slice(i, i + batchSize);
+      let outOfRange = 0;
       try {
         await prisma.$transaction(
           batch.flatMap((row) => {
             const financial = bulkTotalsData(row, syncedAt);
             const rowCycle = row.cycle ?? cycle;
+            if (refuseTotals(row.candidate_id, financial)) {
+              outOfRange++;
+              return [this.upsertCandidate(row)];
+            }
             return [
               this.upsertCandidate(row),
               prisma.candidateFinancial.upsert({
@@ -198,9 +206,10 @@ export class CandidateService {
             ];
           }),
         );
-        synced += batch.length;
+        synced += batch.length - outOfRange;
+        errors += outOfRange;
       } catch (error) {
-        console.error(`❌ ${office} candidates ${i + 1}-${i + batch.length} failed to save:`, error);
+        logError(`❌ ${office} candidates ${i + 1}-${i + batch.length} failed to save:`, error);
         errors += batch.length;
       }
     }
@@ -277,7 +286,7 @@ export class CandidateService {
           await this.upsertCandidate(fecCandidate);
           synced++;
         } catch (error) {
-          console.error(`❌ Error upserting candidate ${fecCandidate.candidate_id}:`, error);
+          logError(`❌ Error upserting candidate ${fecCandidate.candidate_id}:`, error);
           errors++;
         }
       }
@@ -286,7 +295,7 @@ export class CandidateService {
 
       return { synced, errors };
     } catch (error) {
-      console.error('❌ Error syncing candidates:', error);
+      logError('❌ Error syncing candidates:', error);
       throw error;
     }
   }
@@ -380,7 +389,7 @@ export class CandidateService {
         );
         synced += batch.length;
       } catch (error) {
-        console.error(`❌ Committees ${i + 1}-${i + batch.length} failed to save:`, error);
+        logError(`❌ Committees ${i + 1}-${i + batch.length} failed to save:`, error);
         errors += batch.length;
       }
     }
@@ -407,7 +416,7 @@ export class CandidateService {
           await this.upsertCommittee(fecCommittee);
           synced++;
         } catch (error) {
-          console.error(`❌ Error upserting committee ${fecCommittee.committee_id}:`, error);
+          logError(`❌ Error upserting committee ${fecCommittee.committee_id}:`, error);
           errors++;
         }
       }
@@ -416,7 +425,7 @@ export class CandidateService {
 
       return { synced, errors };
     } catch (error) {
-      console.error('❌ Error syncing committees:', error);
+      logError('❌ Error syncing committees:', error);
       throw error;
     }
   }

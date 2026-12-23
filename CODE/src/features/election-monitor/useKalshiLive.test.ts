@@ -3,7 +3,11 @@ import { reconnectDelayMs, shouldReopen } from "./useKalshiLive";
 
 describe("reconnectDelayMs", () => {
   it("backs off from 2 seconds to a 60-second ceiling", () => {
-    expect([0, 1, 2, 3, 4, 5, 6, 20].map(reconnectDelayMs)).toEqual([2_000, 4_000, 8_000, 16_000, 32_000, 60_000, 60_000, 60_000]);
+    expect([0, 1, 2, 3, 4, 5, 6, 20].map((attempt) => reconnectDelayMs(attempt, () => 1))).toEqual([2_000, 4_000, 8_000, 16_000, 32_000, 60_000, 60_000, 60_000]);
+  });
+  it("spreads tabs out over the second half of each wait", () => {
+    expect([0, 0.5, 1].map((random) => reconnectDelayMs(2, () => random))).toEqual([4_000, 6_000, 8_000]);
+    expect(new Set(Array.from({ length: 20 }, () => reconnectDelayMs(5))).size).toBeGreaterThan(1);
   });
 });
 

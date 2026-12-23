@@ -1,4 +1,5 @@
 import { Clock3, ExternalLink, FlaskConical } from "lucide-react";
+import { WebLink } from "@/components/WebLink";
 import type { ResponseMetadataContract, SourceStatusContract } from "./types";
 
 function formatTimestamp(timestamp: string) {
@@ -27,9 +28,9 @@ export function SourceFreshnessIndicator({ source, metadata }: { source: SourceS
         <div><dt>Coverage</dt><dd>{metadata.coverage}</dd></div>
         <div><dt>Response</dt><dd>{metadata.responseStatus}</dd></div>
       </dl>
-      <a className="ed-source-link" href={source.url} target="_blank" rel="noreferrer">
+      <WebLink className="ed-source-link" href={source.url}>
         Mock source URL <ExternalLink aria-hidden="true" />
-      </a>
+      </WebLink>
       <p className="ed-source-note">This reserved test-domain link is fictional and is present only to exercise the source contract.</p>
     </section>
   );

@@ -61,14 +61,26 @@ function service(responses: Array<{ status: number; body?: unknown }>, options: 
     baseUrl: 'https://api.geocod.io/v2',
     dailyLookupLimit: options.dailyLookupLimit ?? 2000,
     now: () => clock,
-    fetchImpl: (async (url: URL) => {
-      calls.push(url.searchParams.get('q') ?? '');
+    fetchImpl: (async (url: string) => {
+      calls.push(new URL(url).searchParams.get('q') ?? '');
       const next = responses.shift() ?? { status: 500 };
       return new Response(JSON.stringify(next.body ?? {}), { status: next.status });
     }) as typeof fetch,
   });
   return { lookup, calls, advance: (ms: number) => { clock += ms; } };
 }
+
+test('an address is only ever the q of the request, whatever it holds', async () => {
+  const asked: string[] = [];
+  const lookup = new DistrictLookupService({ apiKey: 'test-key', baseUrl: 'https://api.geocod.io/v2', dailyLookupLimit: 2000,
+    fetchImpl: (async (url: string) => { asked.push(url); return new Response(JSON.stringify({ results: [austin] })); }) as unknown as typeof fetch });
+  for (const address of ['https://other.example/x', '//other.example', '../../admin', '@other.example/', '1 Main St&limit=9#x?y']) {
+    await lookup.lookupAddress(address);
+    const url = new URL(asked.pop()!);
+    assert.equal(`${url.origin}${url.pathname}`, 'https://api.geocod.io/v2/geocode');
+    assert.deepEqual([url.searchParams.get('q'), url.searchParams.getAll('limit'), url.hash], [address, ['1'], '']);
+  }
+});
 
 test('repeat lookups are served from cache, ignoring case and spacing', async () => {
   const { lookup, calls } = service([{ status: 200, body: { results: [austin] } }]);
@@ -89,10 +101,42 @@ test('cached results expire after a day', async () => {
   assert.equal(calls.length, 2);
 });
 
+test('people asking for one address at the same time share one lookup', async () => {
+  const { lookup, calls } = service([{ status: 200, body: { results: [austin] } }]);
+  const [first, second] = await Promise.all([lookup.lookupAddress('500 Congress Ave'), lookup.lookupAddress('500 congress ave')]);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(first, second);
+});
+
+test('memory holds no address as typed, and nothing at all after a day', async () => {
+  const { lookup, advance } = service([{ status: 200, body: { results: [austin] } }]);
+  await lookup.lookupAddress('12 Private Lane');
+  const { cache } = lookup as unknown as { cache: Map<string, unknown> };
+  assert.equal(cache.size, 1);
+  assert.doesNotMatch([...cache.keys()].join(), /private lane/i);
+  advance(24 * 60 * 60 * 1000);
+  lookup.dropExpired();
+  assert.equal(cache.size, 0);
+});
+
+test('an address that could not be found is not billed again', async () => {
+  const { lookup, calls } = service([{ status: 422 }, { status: 200, body: { results: [] } }, { status: 500 }, { status: 500 }]);
+  for (const address of ['nonsense words', 'nowhere at all']) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await assert.rejects(lookup.lookupAddress(address), (error: DistrictLookupError) => error.kind === 'unresolvable');
+    }
+  }
+  assert.equal(calls.length, 2);
+  // An outage says nothing about the address, so it is asked for again.
+  for (let attempt = 0; attempt < 2; attempt++) await assert.rejects(lookup.lookupAddress('78701'), (error: DistrictLookupError) => error.kind === 'unavailable');
+  assert.equal(calls.length, 4);
+});
+
 test('the daily cap refuses lookups before Geocodio is called', async () => {
   const { lookup, calls } = service([{ status: 200, body: { results: [austin] } }], { dailyLookupLimit: 3 });
   await lookup.lookupAddress('first address');
-  await assert.rejects(lookup.lookupAddress('second address'), (error: DistrictLookupError) => error.kind === 'unavailable');
+  await assert.rejects(lookup.lookupAddress('second address'), (error: DistrictLookupError) =>
+    error.kind === 'unavailable' && !/limit/i.test(error.message));
   assert.equal(calls.length, 1);
 });
 

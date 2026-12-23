@@ -14,6 +14,7 @@
  */
 import { prisma } from '../config/database.js';
 import { fecApiService } from '../services/fec-api.service.js';
+import { acquireSyncLease, releaseSyncLease, SyncAlreadyRunningError } from '../services/sync-lock.service.js';
 import { loadNomineeRoster, prunePrimaryLosers } from '../services/primary-pruning.service.js';
 
 function parseCycleArg(): number {
@@ -28,7 +29,11 @@ async function main(): Promise<void> {
   const ignoreDate = process.argv.includes('--ignore-date');
   console.log(`🗳️  ${apply ? 'Pruning' : 'Dry run: pruning'} primary losers, ${cycle} cycle`);
 
+  let lease: string | null = null;
   try {
+    // The full sync writes the same rows and uses the same FEC allowance.
+    lease = await acquireSyncLease('fec-full');
+    if (!lease) throw new SyncAlreadyRunningError();
     const committees = await fecApiService.getHouseSenateCommittees(cycle);
     const roster = await loadNomineeRoster(cycle, committees, { ignoreDate });
     if (!roster.ok) throw new Error(`Not pruning: ${roster.reason}`);
@@ -54,10 +59,12 @@ async function main(): Promise<void> {
       `${deleted.committees} committees, ${deleted.receipts} receipts, ${deleted.disbursements} disbursements`,
     );
     if (!apply) console.log('ℹ️  Run again with --apply to delete.');
+    await releaseSyncLease('fec-full', lease);
     await prisma.$disconnect();
     process.exit(0);
   } catch (error) {
     console.error('❌ Pruning failed:', error instanceof Error ? error.message : error);
+    if (lease) await releaseSyncLease('fec-full', lease).catch(() => {}); // it ends by itself otherwise
     await prisma.$disconnect();
     process.exit(1);
   }

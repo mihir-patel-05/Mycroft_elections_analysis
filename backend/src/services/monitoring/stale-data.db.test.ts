@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PrismaClient } from '@prisma/client';
 import { checkFreshness } from './stale-data.js';
+import { testDatabase } from '../../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
 
 // The checks run in a schema of their own, so they never touch the real market_ticks or signal_archive, which other
 // migrations create with these names.

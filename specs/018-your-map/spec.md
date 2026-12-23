@@ -31,8 +31,9 @@ never how someone plans to vote.
   "Start from 2024's result" fills in the actual result and labels it as one while the map still matches it.
 - **R5** **Senate:** the 35 seats in `seats2028.ts`, plus the 65 that aren't up. 51 seats is a majority, or 50 with the
   vice president. With no winner on the presidential map, a 50–50 Senate is undecided.
-- **R6** The map is in the address and nowhere else. Junk is dropped. A candidate key nobody has is kept and shown as
-  unknown.
+- **R6** The map is in the address, after the `#` so it is never sent to a server, and nowhere else. Older links with it
+  in the query string still open. Junk is dropped. A candidate key nobody has is kept and shown as unknown. A map that came in
+  a link, and is not saved in this browser, says so.
 - **R7** Up to 20 dated maps can be saved in the browser, opened and deleted. Blocked or full storage says so and breaks
   nothing. Nothing is sent to the server.
 - **R8** Where the forecast will go, one "Forecasting features will be released soon" per mode. No likelihood or

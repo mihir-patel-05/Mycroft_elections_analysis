@@ -7,8 +7,9 @@ import { syncFred } from './fred-sync.js';
 import { getIndicators, IndicatorsNotLoadedError } from './indicator-read.js';
 import type { FredSeriesDef } from './series-catalog.js';
 import { fakeFredFetch, type FakeSeries } from './test-fixtures.js';
+import { testDatabase } from '../../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
 // A source and series keys no real sync uses, so the test never touches real rows.
 const SOURCE_KEY = 'fred-test';
 const NOW = new Date('2026-10-15T14:00:00Z');

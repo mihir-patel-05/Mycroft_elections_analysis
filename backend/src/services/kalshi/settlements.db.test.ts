@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PrismaClient } from '@prisma/client';
 import { settlementDisagreements, syncSettlements } from './settlements.js';
+import { testDatabase } from '../../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
 
 test('settlements: settled markets are stored once and linked to their race; open ones wait; a winner mismatch is listed', { skip: !testDatabaseUrl }, async (t) => {
   const db = new PrismaClient({ datasources: { db: { url: testDatabaseUrl } } });

@@ -31,7 +31,7 @@ test('a two-party poll is matched and published with each answer linked to its c
 });
 
 test('full names, accents, multi-word last names, and independents match', () => {
-  const ne = matchRace(poll({ answers: [{ choice: 'Dan Osborn', pct: 46 }, { choice: 'Pete Ricketts', pct: 49 }] }), races);
+  const ne = matchRace(poll({ subject: 'Nebraska Senate', answers: [{ choice: 'Dan Osborn', pct: 46 }, { choice: 'Pete Ricketts', pct: 49 }] }), races);
   assert.equal(ne.raceCode, 'NE-SEN');
   assert.equal(ne.status, 'PUBLISHED');
 
@@ -44,7 +44,7 @@ test('full names, accents, multi-word last names, and independents match', () =>
 });
 
 test('a shared last name is told apart by first name, and left unmatched without one', () => {
-  const both = matchRace(poll({ poll_type: 'us-representative', answers: [{ choice: 'John Smith', pct: 49 }, { choice: 'Alice Smith', pct: 47 }] }), races);
+  const both = matchRace(poll({ poll_type: 'us-representative', subject: 'MI-03', answers: [{ choice: 'John Smith', pct: 49 }, { choice: 'Alice Smith', pct: 47 }] }), races);
   assert.equal(both.raceCode, 'MI-03');
   assert.equal(both.status, 'PUBLISHED');
 
@@ -85,6 +85,21 @@ test('a tie between races is broken by the state the record names, or left for r
   const noHint = matchRace(poll({ subject: null }), tied);
   assert.equal(noHint.raceCode, null);
   assert.equal(noHint.reviewReason, 'ambiguous_race');
+});
+
+test('a poll that names another state or district than its candidates waits for review', () => {
+  const answers = [{ choice: 'Dan Osborn', pct: 46 }, { choice: 'Pete Ricketts', pct: 49 }];
+  const otherState = matchRace(poll({ answers }), races);
+  assert.deepEqual([otherState.raceCode, otherState.status, otherState.reviewReason], ['NE-SEN', 'NEEDS_REVIEW', 'other_race_named']);
+  // No place named is nothing to disagree with.
+  assert.equal(matchRace(poll({ subject: null, answers }), races).status, 'PUBLISHED');
+
+  const house = (subject: string, choices: string[]) => matchRace(poll({ poll_type: 'us-representative', subject, answers: choices.map((choice) => ({ choice, pct: 45 })) }), races);
+  assert.equal(house('PA-07', ['Mackenzie', 'Crosswell']).status, 'PUBLISHED');
+  assert.equal(house('Pennsylvania', ['Mackenzie', 'Crosswell']).status, 'PUBLISHED');
+  assert.equal(house('PA-08', ['Mackenzie', 'Crosswell']).reviewReason, 'other_race_named');
+  // One seat, several ways to write it.
+  for (const subject of ['AK-00', 'AK-01', 'Alaska']) assert.equal(house(subject, ['Begich', 'Peltola']).status, 'PUBLISHED', subject);
 });
 
 test('non-candidate answers are recognised', () => {
