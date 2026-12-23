@@ -4,6 +4,7 @@ import { prisma } from '../config/database.js';
 import { env } from '../config/env.js';
 import { claimLoginAttempt, clearLoginFailures } from '../services/login-throttle.service.js';
 import { passwordMatches } from '../services/passwords.js';
+import { logSignIn } from '../services/sign-in-log.js';
 
 const JWT_EXPIRES_IN = '24h';
 /** Named in every token and checked on the way back, so a token made for anything else is refused here. */
@@ -74,6 +75,7 @@ export const researcherAuthController = {
     try {
       const attempt = await claimLoginAttempt(prisma, 'researcher', email.toLowerCase(), req.ip);
       if (!attempt.allowed) {
+        logSignIn('researcher_sign_in', 'refused', { address: req.ip });
         res.set('Retry-After', String(attempt.retryAfterSeconds));
         res.status(429).json({ error: `Too many login attempts. Try again in ${attempt.retryAfterSeconds} seconds.` });
         return;
@@ -83,6 +85,7 @@ export const researcherAuthController = {
       // Checked even without an active account, so the time taken doesn't show whether one exists.
       const ok = await passwordMatches(password, user?.isActive ? user.passwordHash : null);
       if (!user || !ok) {
+        logSignIn('researcher_sign_in', 'failed', { accountId: user?.id, address: req.ip, failures: attempt.failures });
         res.status(401).json({ error: 'Invalid credentials' });
         return;
       }
@@ -99,6 +102,7 @@ export const researcherAuthController = {
         where: { id: user.id },
         data: { lastLoginAt: new Date() },
       });
+      logSignIn('researcher_sign_in', 'ok', { accountId: user.id, address: req.ip });
 
       res.json({
         token,

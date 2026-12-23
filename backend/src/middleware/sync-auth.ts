@@ -3,6 +3,7 @@ import { NextFunction, Request, Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { env } from '../config/env.js';
 import { isPlaceholder } from '../config/placeholders.js';
+import { logSignIn } from '../services/sign-in-log.js';
 
 const MIN_KEY_LENGTH = 32;
 if (env.SYNC_API_KEY && !isPlaceholder(env.SYNC_API_KEY) && env.SYNC_API_KEY.length < MIN_KEY_LENGTH) {
@@ -52,6 +53,7 @@ export function verifySyncAuth(req: Request, res: Response, next: NextFunction):
     }
     const providedKey = req.header('x-sync-key');
     if (!providedKey || !safeEqual(providedKey, expectedKey)) {
+      logSignIn('sync_key', 'failed', { address: req.ip });
       res.status(401).json({ error: 'Unauthorized', message: 'Invalid sync key' });
       return;
     }

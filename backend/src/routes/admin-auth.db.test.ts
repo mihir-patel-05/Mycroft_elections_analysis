@@ -58,6 +58,22 @@ describe('admin sign-in and sessions', { skip: !testDatabaseUrl }, () => {
     assert.equal((await verify(PASSWORD, '203.0.113.30')).status, 401);
   });
 
+  test('each attempt logs the account id and address, never the name or password, and ten failures raise one alert', async (t) => {
+    const lines: string[] = [];
+    t.mock.method(console, 'log', (...parts: unknown[]) => { lines.push(parts.join(' ')); });
+    const alerts = t.mock.method(console, 'error', () => {});
+    const { id } = await db.adminUser.findUniqueOrThrow({ where: { username } });
+    // From the owner's address, so no wait gets in the way; it is under the 10 failures one address may make.
+    await verify(PASSWORD, '203.0.113.60');
+    await verify('wrong password', '203.0.113.60');
+    const [ok, failed] = lines.map((line) => JSON.parse(line) as Record<string, unknown>);
+    assert.deepEqual(ok, { event: 'admin_sign_in', outcome: 'ok', accountId: id, address: '203.0.113.60' });
+    assert.deepEqual(failed, { event: 'admin_sign_in', outcome: 'failed', accountId: id, address: '203.0.113.60' });
+    for (let i = 0; i < 9; i += 1) await verify('wrong password', '203.0.113.60');
+    assert.equal(alerts.mock.callCount(), 1);
+    assert.ok(!lines.join('\n').includes(username) && !lines.join('\n').includes('wrong password'));
+  });
+
   test('good sign-ins do not use up an address\'s attempts', async () => {
     for (let i = 0; i < 12; i += 1) assert.equal((await verify(PASSWORD, '203.0.113.40')).status, 200);
   });

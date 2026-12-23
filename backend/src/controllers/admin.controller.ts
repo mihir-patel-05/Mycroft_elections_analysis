@@ -12,6 +12,7 @@ import {
 } from '../services/sync-lock.service.js';
 import { claimLoginAttempt, clearLoginFailures } from '../services/login-throttle.service.js';
 import { passwordMatches } from '../services/passwords.js';
+import { logSignIn } from '../services/sign-in-log.js';
 
 console.log('🔐 Admin authentication configured: Database-based authentication');
 
@@ -84,6 +85,7 @@ export class AdminController {
     try {
       const attempt = await claimLoginAttempt(prisma, 'admin', username, req.ip);
       if (!attempt.allowed) {
+        logSignIn('admin_sign_in', 'refused', { address: req.ip });
         res.set('Retry-After', String(attempt.retryAfterSeconds));
         res.status(429).json({ error: `Too many login attempts. Try again in ${attempt.retryAfterSeconds} seconds.` });
         return;
@@ -99,7 +101,7 @@ export class AdminController {
 
       if (!adminUser || !isValidPassword) {
         // What was typed is never logged: people type passwords into the username box.
-        console.log('🔍 Admin login failed:', adminUser ? `wrong password for ${adminUser.id}` : 'no user with that name');
+        logSignIn('admin_sign_in', 'failed', { accountId: adminUser?.id, address: req.ip, failures: attempt.failures });
         res.status(401).json({ error: 'Invalid credentials' });
         return;
       }
@@ -127,7 +129,7 @@ export class AdminController {
         data: { lastLoginAt: new Date() }
       });
 
-      console.log('✅ Admin login successful:', adminUser.username);
+      logSignIn('admin_sign_in', 'ok', { accountId: adminUser.id, address: req.ip });
 
       res.json({
         success: true,
