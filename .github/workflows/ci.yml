@@ -453,6 +453,10 @@ jobs:
             echo "::error::Expected liveness 200 and readiness 503 (no database), got $code and $ready."
             exit 1
           fi
+          if [[ "$(docker exec api-smoke id -u)" == "0" ]]; then
+            echo "::error::The API container runs as root."
+            exit 1
+          fi
           docker rm -f api-smoke > /dev/null
 
       - name: nginx serves the app as Railway runs it

@@ -31,6 +31,10 @@ COPY --from=builder /app/node_modules ./node_modules/
 COPY --from=builder /app/dist ./dist/
 COPY --from=builder /app/prisma ./prisma/
 
+# The server does not need root. It writes only to .local, where result documents go when no bucket is set.
+RUN mkdir -p .local && chown node:node .local
+USER node
+
 # For Docker and compose. Railway uses its own health check setting (railway.toml).
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s CMD wget -q -O /dev/null "http://127.0.0.1:${PORT:-3001}/api/health/live" || exit 1
 
