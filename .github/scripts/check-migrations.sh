@@ -34,6 +34,31 @@ warn() {
   if [[ -n "${GITHUB_ACTIONS:-}" ]]; then echo "::warning file=$2::$1"; else echo "WARNING: $2: $1"; fi
 }
 
+# Drops the comments, then prints each statement on one line with single spaces. The first alternative keeps quoted
+# text whole, so a "--" inside it is not taken for a comment.
+one_statement_per_line() {
+  perl -0777 -pe '
+    s{(\x27[^\x27]*\x27)|--[^\n]*|/\*.*?\*/}{$1 // " "}gse;
+    s/\s+/ /g;
+    s/ ?; ?/;\n/g;
+  '
+}
+
+# Prints the statements that can lose stored values.
+#   - ALTER TABLE ... DROP is a column unless it names something else: the word COLUMN is optional.
+#   - UPDATE <table> SET counts anywhere, after a WITH too, but not in ON UPDATE, FOR UPDATE or DO UPDATE SET.
+#   - A column given a new type is rewritten, and a smaller type can round or cut its values.
+removes_or_rewrites_data() {
+  perl -ne '
+    print if /\bDROP (?:TABLE|COLUMN|SCHEMA|TYPE|VIEW|MATERIALIZED)\b/i
+      || /\bTRUNCATE /i
+      || /\bDELETE FROM\b/i
+      || /\bALTER TABLE\b.*\bDROP\b(?! ?(?:CONSTRAINT|DEFAULT|NOT NULL|IDENTITY|EXPRESSION)\b)/i
+      || /(?<!\bON )(?<!\bFOR )(?<!\bDO )\bUPDATE (?:\S+ ){1,4}SET\b/i
+      || /\bALTER (?:COLUMN )?(?:"[^"]+"|\S+) (?:SET DATA )?TYPE\b/i;
+  '
+}
+
 for dir in backend/prisma/migrations backend/prisma/polls/migrations; do
   # 1. Nothing but additions. --no-renames reports a rename as a delete and an add.
   changed="$(git diff --no-renames --name-status "$base" HEAD -- "$dir" | grep -v '^A' || true)"
@@ -64,22 +89,20 @@ for dir in backend/prisma/migrations backend/prisma/polls/migrations; do
       continue
     fi
 
-    # Comment lines are ignored. UPDATE counts only at the start of a statement, so ON UPDATE, FOR UPDATE and
-    # DO UPDATE SET do not match.
-    statements="$(grep -nvE '^[[:space:]]*--' "$sql" || true)"
-    destructive="$(grep -iE '(DROP[[:space:]]+(TABLE|COLUMN|SCHEMA|TYPE|VIEW|MATERIALIZED)|TRUNCATE[[:space:]]|DELETE[[:space:]]+FROM|(^[0-9]+:|;)[[:space:]]*UPDATE[[:space:]])' <<< "$statements" || true)"
+    statements="$(one_statement_per_line < "$sql")"
+    destructive="$(removes_or_rewrites_data <<< "$statements")"
     if [[ -n "$destructive" ]]; then
       if grep -qE '^--[[:space:]]*data-change-approved:[[:space:]]*[^[:space:]].{19,}' "$sql"; then
         warn "This migration removes or rewrites data, and says why. Check the reason, that it cannot touch the locked 2026 record (docs/plans/lock-2026-record.md) and that a backup exists." "$sql"
       else
         problem "$sql removes or rewrites data. Confirm it cannot touch the locked 2026 record (docs/plans/lock-2026-record.md) and that a backup exists, then add a line to it, with a reason of at least 20 characters: -- data-change-approved: <reason>"
       fi
-      sed 's/^/    /' <<< "$destructive"
+      printf '%s\n' "$destructive" | sed 's/^/    /'
     fi
-    loosened="$(grep -iE '(DROP[[:space:]]+(CONSTRAINT|TRIGGER|FUNCTION|POLICY|ROLE)|DISABLE[[:space:]]+(TRIGGER|ROW)|(GRANT|REVOKE)[[:space:]]|(ALTER|CREATE)[[:space:]]+(ROLE|USER))' <<< "$statements" || true)"
+    loosened="$(grep -iE '(DROP (CONSTRAINT|TRIGGER|FUNCTION|POLICY|ROLE)|DISABLE (TRIGGER|ROW)|(GRANT|REVOKE) |(ALTER|CREATE) (ROLE|USER))' <<< "$statements" || true)"
     if [[ -n "$loosened" ]]; then
       warn "This migration changes a constraint, a trigger or a right. Check that it is meant." "$sql"
-      sed 's/^/    /' <<< "$loosened"
+      printf '%s\n' "$loosened" | sed 's/^/    /'
     fi
     echo "New migration: $dir/$name"
   done <<< "$added"

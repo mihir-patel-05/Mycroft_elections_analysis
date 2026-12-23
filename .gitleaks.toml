@@ -1,7 +1,7 @@
 # Secret scanning for CI (.github/workflows/ci.yml, "Repository checks").
 #
 # Uses gitleaks' built-in rules for real credential formats: cloud and API provider keys, tokens,
-# private keys, and passwords in URLs or curl commands.
+# private keys, and passwords in curl commands. They do not read a database address, so a rule below does.
 #
 # `generic-api-key` is turned off. It guesses from a variable name such as `key` or `token` next to
 # a string, and in this repository it only finds fixture names (`providerKey: 'fictional-day0-fixture'`)
@@ -54,6 +54,18 @@ regex = '''(?i)[?&](?:api_?key|registrationkey|key)=([A-Za-z0-9_-]{20,})'''
 secretGroup = 1
 entropy = 3
 keywords = ["key="]
+
+  [[rules.allowlists]]
+  description = "Values that say they are made up"
+  regexes = ['''(?i)(?:^|[-_.])(?:test|tests|testing|fake|dummy|example|placeholder|fixture|fictional|mock|sample|only|dev|your)(?:[-_.]|$)''', '''(?i)made-up|replace-with|change-?me''']
+
+[[rules]]
+id = "mycroft-database-url"
+description = "A Postgres address with its password, as Railway gives it"
+regex = '''(?i)\bpostgres(?:ql)?://[^\s:/@]+:([^\s@/$<>{}\[\]]{16,})@'''
+secretGroup = 1
+entropy = 3
+keywords = ["postgres"]
 
   [[rules.allowlists]]
   description = "Values that say they are made up"

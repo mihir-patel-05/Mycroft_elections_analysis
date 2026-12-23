@@ -81,6 +81,12 @@ jobs:
       - name: Conflict markers, case collisions, forbidden and oversized files
         run: .github/scripts/check-repo-hygiene.sh
 
+      - name: The migration check stops what it should
+        run: .github/scripts/test-check-migrations.sh
+
+      - name: The admin site starts only with a plain API address
+        run: .github/scripts/test-api-address.sh
+
       - name: Migration history is only added to
         # Compares with the base branch, so it needs a pull request's merge commit.
         if: github.event_name == 'pull_request'
@@ -119,6 +125,14 @@ jobs:
           mkdir "$RUNNER_TEMP/tree"
           git archive HEAD | tar -x -C "$RUNNER_TEMP/tree"
           gitleaks dir "$RUNNER_TEMP/tree"
+
+          # The rule for database addresses finds a made-up one, written in two parts so that this file passes.
+          mkdir "$RUNNER_TEMP/made-up"
+          printf 'DATABASE_URL=postgresql://postgres:%s%s@db.internal:5432/railway\n' Xk29fLq7Rw4T zB8mNc3vHs6J > "$RUNNER_TEMP/made-up/settings.txt"
+          if gitleaks dir "$RUNNER_TEMP/made-up" > /dev/null 2>&1; then
+            echo "::error file=.gitleaks.toml::The secret scan no longer finds a database address with its password."
+            exit 1
+          fi
 
           # Every commit being added, so a secret committed and then deleted is still caught:
           # it stays in the history, and this repository is public.

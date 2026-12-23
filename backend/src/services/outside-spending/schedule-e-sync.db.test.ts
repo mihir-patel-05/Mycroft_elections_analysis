@@ -191,3 +191,68 @@ test("a pass that read fewer lines than OpenFEC's own count deletes nothing", { 
   const withdrawn = await syncScheduleE(db, client, options({ now: new Date(NOW.getTime() + 2000) }));
   assert.equal(withdrawn.window.deleted, 1);
 });
+
+test("an amended report in a quiet month replaces its old lines when OpenFEC's count matches", { skip: !testDatabaseUrl }, async () => {
+  const others = Array.from({ length: 5 }, (_, index) => line(`q${index}`, '2026-10-01'));
+  const report = (version: string) => Array.from({ length: 12 }, (_, index) => line(`${version}${index}`, '2026-10-02'));
+  let data = [...others, ...report('old')];
+  const { client } = fakeFec(() => data, () => data.length);
+  await syncScheduleE(db, client, options());
+  data = [...others, ...report('new')];
+  const stats = await syncScheduleE(db, client, options({ now: new Date(NOW.getTime() + 1000) }));
+  assert.deepEqual([stats.window.deleted, stats.deleteRefused], [12, null]);
+  assert.deepEqual(await stored(), data.map((item) => item.sub_id).sort());
+
+  // More gone than read is refused even when the count matches.
+  data = others;
+  const cut = await syncScheduleE(db, client, options({ now: new Date(NOW.getTime() + 2000) }));
+  assert.equal(cut.window.deleted, 0);
+  assert.match(cut.deleteRefused ?? '', /read 5 lines but not 12 others/);
+});
+
+test('a short report amended or withdrawn in a nearly empty window loses its old lines', { skip: !testDatabaseUrl }, async () => {
+  const report = (version: string, length: number) => Array.from({ length }, (_, index) => line(`${version}${index}`, '2026-10-02'));
+  let data = report('a', 3);
+  const { client } = fakeFec(() => data, () => data.length);
+  await syncScheduleE(db, client, options());
+
+  // Three lines amended to two.
+  data = report('b', 2);
+  const amended = await syncScheduleE(db, client, options({ now: new Date(NOW.getTime() + 1000) }));
+  assert.deepEqual([amended.window.deleted, amended.deleteRefused], [3, null]);
+  assert.deepEqual(await stored(), ['b0', 'b1']);
+
+  // Three of four lines withdrawn.
+  data = report('c', 4);
+  await syncScheduleE(db, client, options({ now: new Date(NOW.getTime() + 2000) }));
+  data = data.slice(0, 1);
+  const now = new Date(NOW.getTime() + 3000);
+  const withdrawn = await syncScheduleE(db, client, options({ now }));
+  assert.deepEqual([withdrawn.window.deleted, withdrawn.deleteRefused], [3, null]);
+  assert.deepEqual(await stored(), ['c0']);
+  assert.deepEqual((await db.scheduleESyncState.findUniqueOrThrow({ where: { cycle: CYCLE } })).lastWindowSyncedAt, now);
+
+  // An empty answer still deletes nothing, however few lines are stored.
+  data = [];
+  const empty = await syncScheduleE(db, client, options({ now: new Date(NOW.getTime() + 4000) }));
+  assert.equal(empty.window.deleted, 0);
+  assert.match(empty.deleteRefused ?? '', /read 0 lines but not 1 others/);
+  assert.deepEqual(await stored(), ['c0']);
+});
+
+test('an empty answer with a count of 0 deletes nothing when a backfill resumes', { skip: !testDatabaseUrl }, async () => {
+  const old = Array.from({ length: 100 }, (_, index) => line(`r${String(index).padStart(3, '0')}`, '2026-06-01'));
+  let data = old;
+  const { client } = fakeFec(() => data, () => data.length);
+  await syncScheduleE(db, client, options());
+  assert.equal((await stored()).length, 100);
+
+  // The weekly backfill reads 80 of the 100 lines, then OpenFEC answers with nothing.
+  const later = (minutes: number) => new Date(NOW.getTime() + 8 * 24 * 60 * 60 * 1000 + minutes * 60_000);
+  assert.equal((await syncScheduleE(db, client, options({ now: later(0), maxPages: 41 }))).backfill.rows, 80);
+  data = [];
+  const resumed = await syncScheduleE(db, client, options({ now: later(1), maxPages: 41 }));
+  assert.deepEqual([resumed.backfill.deleted, resumed.backfill.complete], [0, false]);
+  assert.match(resumed.deleteRefused ?? '', /backfill read 80 lines but not 20 others/);
+  assert.equal((await stored()).length, 100);
+});

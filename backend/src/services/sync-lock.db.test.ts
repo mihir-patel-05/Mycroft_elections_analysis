@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { after, before, beforeEach, test } from 'node:test';
 import { PrismaClient } from '@prisma/client';
 import { acquireSyncLease, recoverStaleSyncLogs, releaseHeldSyncLeases, releaseSyncLease, renew } from './sync-lock.service.js';
-import { testDatabase } from '../utils/test-database.js';
+import { holdTestLock, testDatabase } from '../utils/test-database.js';
 
 const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
 const skip = !testDatabaseUrl;
@@ -11,6 +11,7 @@ const NAME = 'test-sync-lock';
 const MARK = { test: NAME };
 const MINUTE = 60_000;
 let db: PrismaClient;
+let unlock = async () => {};
 
 const expiry = async (name = NAME) => (await db.syncLease.findUnique({ where: { name } }))?.expiresAt.getTime() ?? null;
 const log = (syncType: string, startedAt = new Date(Date.now() - 1000)) => db.syncLog.create({ data: { syncType, status: 'running', startedAt, metadata: MARK } });
@@ -21,11 +22,16 @@ const clear = async () => {
   await db.syncLog.deleteMany({ where: { metadata: { equals: MARK } } });
 };
 
-before(() => { if (testDatabaseUrl) db = new PrismaClient({ datasources: { db: { url: testDatabaseUrl } } }); });
+before(async () => {
+  if (!testDatabaseUrl) return;
+  db = new PrismaClient({ datasources: { db: { url: testDatabaseUrl } } });
+  unlock = await holdTestLock(testDatabaseUrl, 'fec-full');
+});
 beforeEach(async () => { if (!skip) await clear(); });
 after(async () => {
   if (skip) return;
   await clear();
+  await unlock();
   await db.$disconnect();
 });
 
