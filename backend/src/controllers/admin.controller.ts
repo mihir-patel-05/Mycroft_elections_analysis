@@ -4,13 +4,14 @@ import { candidateService } from '../services/candidate.service.js';
 import { electionService } from '../services/election.service.js';
 import { financeService } from '../services/finance.service.js';
 import { isFecFatalError } from '../config/fec-client.js';
-import bcrypt from 'bcrypt';
 import { createHash, randomBytes } from 'crypto';
 import {
   acquireSyncLease,
   recoverStaleSyncLogs,
   releaseSyncLease,
 } from '../services/sync-lock.service.js';
+import { claimLoginAttempt, clearLoginFailures } from '../services/login-throttle.service.js';
+import { passwordMatches } from '../services/passwords.js';
 
 console.log('🔐 Admin authentication configured: Database-based authentication');
 
@@ -81,26 +82,29 @@ export class AdminController {
     }
 
     try {
+      const attempt = await claimLoginAttempt(prisma, 'admin', username, req.ip);
+      if (!attempt.allowed) {
+        res.set('Retry-After', String(attempt.retryAfterSeconds));
+        res.status(429).json({ error: `Too many login attempts. Try again in ${attempt.retryAfterSeconds} seconds.` });
+        return;
+      }
+
       // Find admin user by username
       const adminUser = await prisma.adminUser.findUnique({
         where: { username }
       });
 
-      if (!adminUser || !adminUser.isActive) {
+      // Checked even without an active account, so the time taken doesn't show whether one exists.
+      const isValidPassword = await passwordMatches(password, adminUser?.isActive ? adminUser.passwordHash : null);
+
+      if (!adminUser || !isValidPassword) {
         // What was typed is never logged: people type passwords into the username box.
-        console.log('🔍 Admin login failed: no active user with that name');
+        console.log('🔍 Admin login failed:', adminUser ? `wrong password for ${adminUser.id}` : 'no user with that name');
         res.status(401).json({ error: 'Invalid credentials' });
         return;
       }
 
-      // Verify password
-      const isValidPassword = await bcrypt.compare(password, adminUser.passwordHash);
-
-      if (!isValidPassword) {
-        console.log('🔍 Admin login failed: wrong password for', adminUser.id);
-        res.status(401).json({ error: 'Invalid credentials' });
-        return;
-      }
+      await clearLoginFailures(prisma, 'admin', username, req.ip);
 
       const sessionToken = randomBytes(32).toString('base64url');
       const expiresAt = new Date(Date.now() + ADMIN_SESSION_TTL_MS);

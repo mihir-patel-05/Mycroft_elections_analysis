@@ -10,6 +10,8 @@ const loginLimiter = rateLimit({
   max: 10,
   standardHeaders: true,
   legacyHeaders: false,
+  // Only failures count, so colleagues on one network don't use up each other's attempts.
+  skipSuccessfulRequests: true,
   message: { error: 'Too many login attempts. Please try again later.' },
 });
 

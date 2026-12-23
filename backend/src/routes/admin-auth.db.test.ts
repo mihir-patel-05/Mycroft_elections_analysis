@@ -1,0 +1,64 @@
+import 'dotenv/config';
+import assert from 'node:assert/strict';
+import { after, before, beforeEach, describe, test } from 'node:test';
+import { randomUUID } from 'node:crypto';
+import type { PrismaClient } from '@prisma/client';
+import { hashPassword } from '../services/passwords.js';
+import { startStaffServer } from './staff-test-server.js';
+
+const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+if (testDatabaseUrl) process.env.DATABASE_URL = testDatabaseUrl;
+const PASSWORD = 'a fictional admin password';
+const PREFIX = 'test-admin-auth-';
+
+describe('admin sign-in and sessions', { skip: !testDatabaseUrl }, () => {
+  let db: PrismaClient;
+  let api: Awaited<ReturnType<typeof startStaffServer>>;
+  let username: string;
+  const verify = (password: string, from?: string, name = username) => api.send('POST', '/api/admin/verify', { username: name, password }, { from });
+  const clean = () => db.adminUser.deleteMany({ where: { username: { startsWith: PREFIX } } });
+
+  before(async () => {
+    ({ prisma: db } = await import('../config/database.js'));
+    const { default: adminRoutes } = await import('./admin.routes.js');
+    api = await startStaffServer({ '/api/admin': adminRoutes });
+  });
+  beforeEach(async () => {
+    await clean();
+    username = `${PREFIX}${randomUUID()}`;
+    await db.adminUser.create({ data: { username, passwordHash: await hashPassword(PASSWORD) } });
+  });
+  after(async () => {
+    await api.close();
+    await clean();
+    await db.$disconnect();
+  });
+
+  test('guesses from many addresses make the account wait, but not at the owner\'s own address', async () => {
+    assert.equal((await verify(PASSWORD, '192.0.2.77')).status, 200);
+    for (let i = 0; i < 5; i += 1) assert.equal((await verify('wrong password', `198.51.100.${i}`)).status, 401);
+    const refused = await verify(PASSWORD, '198.51.100.9');
+    assert.equal(refused.status, 429);
+    assert.ok(Number(refused.headers.get('retry-after')) > 0);
+    assert.equal((await verify(PASSWORD, '192.0.2.77')).status, 200);
+  });
+
+  test('a name with no account gets the same answers as a real one', async () => {
+    const missing = `${PREFIX}nobody-${randomUUID()}`;
+    for (let i = 0; i < 5; i += 1) {
+      const [real, made] = [await verify('wrong password', `203.0.113.${i}`), await verify('wrong password', `203.0.113.${i + 10}`, missing)];
+      assert.deepEqual([made.status, await made.json()], [real.status, await real.json()]);
+    }
+    assert.equal((await verify('wrong password', '203.0.113.20')).status, 429);
+    assert.equal((await verify('wrong password', '203.0.113.21', missing)).status, 429);
+  });
+
+  test('a disabled account can not sign in', async () => {
+    await db.adminUser.update({ where: { username }, data: { isActive: false } });
+    assert.equal((await verify(PASSWORD, '203.0.113.30')).status, 401);
+  });
+
+  test('good sign-ins do not use up an address\'s attempts', async () => {
+    for (let i = 0; i < 12; i += 1) assert.equal((await verify(PASSWORD, '203.0.113.40')).status, 200);
+  });
+});
