@@ -18,8 +18,22 @@ const loginLimiter = rateLimit({
   message: { error: 'Too many login attempts. Please try again later.' },
 });
 
+// Per address, and before the token is checked. Each research page asks /me once or twice as it opens, and the site signs
+// someone out if that fails, so this is far above what an office sharing one address sends.
+const sessionLimit = {
+  keyGenerator: rateLimitKey,
+  windowMs: 60 * 1000,
+  max: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many requests, please wait a minute and try again.' },
+};
+const meLimiter = rateLimit(sessionLimit);
+// Counted apart from /me, so a busy page never stops anyone signing out.
+const logoutLimiter = rateLimit(sessionLimit);
+
 router.post('/login', loginLimiter, (req, res) => researcherAuthController.login(req, res));
-router.get('/me', researcherAuth, (req, res) => researcherAuthController.me(req, res));
-router.post('/logout', researcherAuth, (req, res) => researcherAuthController.logout(req, res));
+router.get('/me', meLimiter, researcherAuth, (req, res) => researcherAuthController.me(req, res));
+router.post('/logout', logoutLimiter, researcherAuth, (req, res) => researcherAuthController.logout(req, res));
 
 export default router;

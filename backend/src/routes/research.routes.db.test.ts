@@ -56,6 +56,7 @@ before(async () => {
     ],
   });
   const app = express();
+  app.set('trust proxy', 1);
   app.use(express.json());
   app.use(router);
   server = app.listen(0);
@@ -103,4 +104,27 @@ test('each researcher has their own limit', { skip: !testDatabaseUrl }, async ()
   for (let attempt = 0; attempt < 61; attempt++) statuses.push((await call(`/races?cycle=${CYCLE}`, undefined, tokens[1])).status);
   assert.deepEqual([statuses.filter((status) => status === 200).length, statuses.at(-1)], [60, 429]);
   assert.equal((await call(`/races?cycle=${CYCLE}`)).status, 200);
+});
+
+test('an address has a limit too, counted before the token is checked', { skip: !testDatabaseUrl }, async () => {
+  const get = (from: string, headers: Record<string, string> = {}) =>
+    fetch(`${base}/races?cycle=${CYCLE}`, { headers: { 'X-Forwarded-For': from, ...headers } });
+  const signedIn = { Authorization: `Bearer ${tokens[0]}` };
+  const statuses: number[] = [];
+  for (let sent = 0; sent < 600; sent += 50) {
+    statuses.push(...await Promise.all(Array.from({ length: 50 }, async () => {
+      const response = await get('203.0.113.60');
+      await response.arrayBuffer();
+      return response.status;
+    })));
+  }
+  assert.deepEqual([...new Set(statuses)], [401]);
+  const refused = await get('203.0.113.60', signedIn);
+  assert.equal(refused.status, 429);
+  assert.equal(refused.headers.get('ratelimit-limit'), '600');
+  assert.ok(Number(refused.headers.get('retry-after')) > 0);
+  assert.match(((await refused.json()) as { error: string }).error, /wait a minute/);
+  // Another address isn't affected, and an answer that got through shows the researcher's own limit.
+  const other = await get('203.0.113.61', signedIn);
+  assert.deepEqual([other.status, other.headers.get('ratelimit-limit')], [200, '60']);
 });
