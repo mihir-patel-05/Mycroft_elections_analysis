@@ -23,32 +23,45 @@ export class TooBusyError extends Error {
   }
 }
 
+/** One load's place in the queue. */
+interface Turn {
+  /** Who asked for it first. */
+  visitor?: string;
+  /** That visitor, and everyone who asked for the same key while it waited. */
+  visitors: Set<string | undefined>;
+  start?: () => void;
+}
+
 /**
  * Answers kept in memory for `ttlMs`. The read in progress is what is kept, so everyone who asks for the same key
  * while it runs shares one load. A failed load is not kept, so the next request tries again.
  */
 export class LoadCache<T> {
-  private readonly entries = new Map<string, { at: number; promise: Promise<T> }>();
-  private readonly waiting: Array<{ visitor?: string; start: () => void }> = [];
-  /** Who each running load is for. */
-  private readonly running: Array<string | undefined> = [];
+  private readonly entries = new Map<string, { at: number; promise: Promise<T>; turn: Turn }>();
+  private readonly waiting: Turn[] = [];
+  private readonly running: Turn[] = [];
 
   constructor(private readonly options: LoadCacheOptions) {}
 
   /**
    * `key` must be built from checked parameters, never from the raw URL. With `visitor`, the next turn goes to someone
-   * who has no load running, so one visitor's many questions don't hold up everybody else's.
+   * who has no load running, so one visitor's many questions don't hold up everybody else's. A load that
+   * waits counts for everyone who asked for it.
    */
   get(key: string, load: () => Promise<T>, visitor?: string): Promise<T> {
     const now = (this.options.now ?? Date.now)();
     const hit = this.fresh(key, now);
-    if (hit) return hit.promise;
+    if (hit) {
+      if (this.waiting.includes(hit.turn)) hit.turn.visitors.add(visitor);
+      return hit.promise;
+    }
     if (this.isFull(visitor)) return Promise.reject(new TooBusyError());
 
-    const promise = this.run(load, visitor);
+    const turn: Turn = { visitor, visitors: new Set([visitor]) };
+    const promise = this.run(load, turn);
     // Removed first so a renewed key moves to the end: the front of the map is always the oldest.
     this.entries.delete(key);
-    this.entries.set(key, { at: now, promise });
+    this.entries.set(key, { at: now, promise, turn });
     if (this.entries.size > (this.options.maxKeys ?? 500)) this.entries.delete(this.entries.keys().next().value!);
     promise.catch(() => {
       if (this.entries.get(key)?.promise === promise) this.entries.delete(key);
@@ -81,15 +94,15 @@ export class LoadCache<T> {
       || (visitor !== undefined && this.waiting.filter((each) => each.visitor === visitor).length >= maxWaitingPerVisitor);
   }
 
-  private async run(load: () => Promise<T>, visitor?: string): Promise<T> {
+  private async run(load: () => Promise<T>, turn: Turn): Promise<T> {
     // Whoever starts a waiting load has already counted it as running.
-    if (this.isBusy()) await new Promise<void>((start) => this.waiting.push({ visitor, start }));
-    else this.running.push(visitor);
+    if (this.isBusy()) await new Promise<void>((start) => { turn.start = start; this.waiting.push(turn); });
+    else this.running.push(turn);
     let done = false;
     const finish = () => {
       if (done) return;
       done = true;
-      this.running.splice(this.running.indexOf(visitor), 1);
+      this.running.splice(this.running.indexOf(turn), 1);
       this.startNext();
     };
     const timer = setTimeout(finish, LOAD_TURN_MS);
@@ -103,10 +116,11 @@ export class LoadCache<T> {
   }
 
   private startNext(): void {
-    const other = this.waiting.findIndex(({ visitor }) => !this.running.includes(visitor));
+    const hasNoneRunning = (visitor?: string) => !this.running.some(({ visitors }) => visitors.has(visitor));
+    const other = this.waiting.findIndex(({ visitors }) => [...visitors].some(hasNoneRunning));
     const [next] = this.waiting.splice(Math.max(other, 0), 1);
     if (!next) return;
-    this.running.push(next.visitor);
-    next.start();
+    this.running.push(next);
+    next.start?.();
   }
 }

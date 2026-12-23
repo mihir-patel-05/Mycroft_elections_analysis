@@ -98,3 +98,27 @@ test('visitors who wait take turns, and each may have only so many waiting', asy
   assert(order.indexOf('y1') < order.indexOf('x4'), order.join());
   assert.equal(order.length, 6);
 });
+
+test('a visitor who joins a load that waits brings it forward', async () => {
+  const cache = new LoadCache<string>({ ttlMs: 1000, maxConcurrent: 2, maxWaitingPerVisitor: 3 });
+  const order: string[] = [];
+  const ask = (key: string, visitor: string) => cache.get(key, async () => { order.push(key); await tick(); return key; }, visitor);
+  const busy = ['x1', 'x2', 'x3', 'x4', 'x5'].map((key) => ask(key, 'x'));
+  const joined = ask('x5', 'y');
+  assert.equal(joined, busy[4]);
+  const own = ['y1', 'y2', 'y3'].map((key) => ask(key, 'y'));
+  await Promise.all([...busy, ...own]);
+  assert.equal(order[2], 'x5', order.join());
+  assert.equal(order.length, 8, 'joining takes none of the places a visitor may have waiting');
+});
+
+test('joining a load that already runs does not use up a visitor\'s turn', async () => {
+  const cache = new LoadCache<string>({ ttlMs: 1000, maxConcurrent: 2 });
+  const order: string[] = [];
+  const ask = (key: string, visitor: string) => cache.get(key, async () => { order.push(key); await tick(); return key; }, visitor);
+  const busy = ['x1', 'x2', 'x3', 'x4'].map((key) => ask(key, 'x'));
+  // The second of the two that run, so it still runs when the first turn comes free.
+  void ask('x2', 'y');
+  await Promise.all([...busy, ask('y1', 'y')]);
+  assert.equal(order[2], 'y1', order.join());
+});
