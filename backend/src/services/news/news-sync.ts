@@ -22,6 +22,8 @@ import { buildNewsQueries, NEWS_QUERY_VERSION, plainQuery } from './queries.js';
 import { groupStories } from './stories.js';
 
 export const NEWS_SOURCE_KEY = 'apify-google-news';
+/** Outlasts Apify's 10 minute wait, reading its answer, and the agent. A run still marked as running after this has died. */
+export const NEWS_LEASE_MS = 45 * 60 * 1000;
 export const AGENT_RUN_RETENTION_DAYS = 30;
 const MAX_ALSO_COVERED = 4;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -107,6 +109,12 @@ export async function syncNews(db: PrismaClient, options: NewsSyncOptions): Prom
   const source = await ensureNewsSource(db, sourceKey);
   await db.dataSource.update({ where: { id: source.id }, data: { lastCheckedAt: now } });
 
+  const abandoned = await db.ingestionRun.updateMany({
+    where: { sourceId: source.id, status: 'RUNNING', startedAt: { lt: new Date(now.getTime() - NEWS_LEASE_MS) } },
+    data: { status: 'FAILED', completedAt: now, errorSummary: 'The run stopped before it finished, most likely because the server restarted. Its full cap counts as spent.' },
+  });
+  if (abandoned.count > 0) log(`⚠️  ${abandoned.count} earlier news run${abandoned.count === 1 ? '' : 's'} never finished, now marked as failed`);
+
   const queries = buildNewsQueries(now);
   const spend = await loadSpend(db, source.id, now);
   const plan: RunPlan = planRun({ wantedItems: queries.length * resultsPerQuery, pricePer1000Usd, limits: budget, spend });
@@ -117,8 +125,12 @@ export async function syncNews(db: PrismaClient, options: NewsSyncOptions): Prom
     plan: { maxItems: plan.maxItems, maxChargeUsd: plan.maxChargeUsd, estimateUsd: plan.estimateUsd },
     spendBefore: { last24hUsd: spend.last24hUsd, totalUsd: spend.totalUsd },
   };
+  // The run holds its whole cap until its cost is known, so a crash at any point leaves it counted.
   const run = await db.ingestionRun.create({
-    data: { sourceId: source.id, status: 'RUNNING', parserVersion: NEWS_QUERY_VERSION, startedAt: now, metadata: baseMetadata },
+    data: {
+      sourceId: source.id, status: 'RUNNING', parserVersion: NEWS_QUERY_VERSION, startedAt: now,
+      metadata: { ...baseMetadata, costUsd: plan.maxChargeUsd, costEstimated: true },
+    },
   });
   const empty = { fetched: 0, accepted: 0, rejected: 0, candidates: 0, stories: 0, method: null, costUsd: 0 } as const;
 
@@ -137,8 +149,10 @@ export async function syncNews(db: PrismaClient, options: NewsSyncOptions): Prom
     log(`📰 Searching ${queries.length} queries, up to ${plan.maxItems} results (cap $${plan.maxChargeUsd.toFixed(2)})`);
     const maxItemsPerQuery = Math.max(1, Math.floor(plan.maxItems / queries.length));
     const result = await search.search({ queries, maxItemsPerQuery, maxItems: plan.maxItems, maxChargeUsd: plan.maxChargeUsd });
-    const costEstimated = result.costUsd === null;
-    costUsd = result.costUsd ?? Math.round(result.items.length * pricePer1000Usd * 10) / 10_000;
+    // Apify's figure may leave out the charge per article, so the listed price counts when it is higher.
+    const listedUsd = Math.round(result.items.length * pricePer1000Usd * 10) / 10_000;
+    const costEstimated = result.costUsd === null || result.costUsd < listedUsd;
+    costUsd = costEstimated ? listedUsd : result.costUsd!;
 
     const { articles, rejected } = normalizeItems(result.items, { now });
     const rejectedCount = Object.values(rejected).reduce((total, count) => total + (count ?? 0), 0);

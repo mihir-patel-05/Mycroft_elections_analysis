@@ -5,7 +5,7 @@ import { PrismaClient } from '@prisma/client';
 import { ApifyApiError } from 'apify-client';
 import type { PickerClient } from '../../agents/top-stories.js';
 import { NewsSearchError, type NewsSearchClient, type NewsSearchRequest } from './apify-client.js';
-import { pruneAgentRuns, syncNews, type NewsSyncOptions } from './news-sync.js';
+import { NEWS_LEASE_MS, pruneAgentRuns, syncNews, type NewsSyncOptions } from './news-sync.js';
 import { apifyItems, NEWS_NOW } from './test-fixtures.js';
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
@@ -25,6 +25,42 @@ function fakeSearch(result: unknown[] | Error, costUsd: number | null = 0.05) {
   };
   return { client, requests };
 }
+
+test('a run counts its cap from the start, and the higher price at the end; one that died is closed and stays counted', { skip: !testDatabaseUrl }, async () => {
+  const db = new PrismaClient({ datasources: { db: { url: testDatabaseUrl } } });
+  const sourceKey = `${SOURCE_KEY}-cost`;
+  const cleanup = async () => {
+    await db.newsStory.deleteMany({ where: { ingestionRun: { source: { key: sourceKey } } } });
+    await db.ingestionRun.deleteMany({ where: { source: { key: sourceKey } } });
+    await db.dataSource.deleteMany({ where: { key: sourceKey } });
+  };
+  const costs = async () => (await db.ingestionRun.findMany({ where: { source: { key: sourceKey } }, orderBy: { startedAt: 'asc' } }))
+    .map(({ status, metadata }) => [status, (metadata as Record<string, unknown>).costUsd]);
+  const sync = (search: NewsSearchClient, now = NEWS_NOW) => syncNews(db, {
+    search, picker: null, pickerModel: MODEL, limit: 12, resultsPerQuery: 25, pricePer1000Usd: 2, budget: { dailyUsd: 10, totalUsd: 180 }, now, sourceKey, log: () => {},
+  });
+  try {
+    await cleanup();
+    const { client } = fakeSearch(apifyItems(), 0.001);
+    let during: unknown;
+    const stats = await sync({ ...client, search: async (request) => {
+      during = await costs();
+      return client.search(request);
+    } });
+    assert.deepEqual(during, [['RUNNING', 0.48]]);
+    assert.equal(stats.costUsd, 0.014, 'seven results at $2 per 1,000 is more than Apify reported');
+
+    // The process dies during the next run.
+    await db.ingestionRun.updateMany({ where: { id: stats.ingestionRunId }, data: { status: 'RUNNING', completedAt: null } });
+    await sync(client, new Date(NEWS_NOW.getTime() + NEWS_LEASE_MS - 1000));
+    assert.equal((await costs())[0][0], 'RUNNING', 'it may still be going');
+    await sync(client, new Date(NEWS_NOW.getTime() + NEWS_LEASE_MS + 1000));
+    assert.deepEqual(await costs(), [['FAILED', 0.014], ['SUCCEEDED', 0.014], ['SUCCEEDED', 0.014]]);
+  } finally {
+    await cleanup();
+    await db.$disconnect();
+  }
+});
 
 test('a news run stores only the top stories, replaces them, and keeps them through failures', { skip: !testDatabaseUrl }, async () => {
   const db = new PrismaClient({ datasources: { db: { url: testDatabaseUrl } } });

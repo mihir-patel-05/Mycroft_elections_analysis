@@ -6,11 +6,9 @@ import { env } from '../../config/env.js';
 import { AnthropicPickerClient } from '../../agents/top-stories.js';
 import { acquireSyncLease, releaseSyncLease, SyncAlreadyRunningError } from '../sync-lock.service.js';
 import { ApifyNewsClient, parseInputOverrides } from './apify-client.js';
-import { syncNews, type NewsSyncStats } from './news-sync.js';
+import { NEWS_LEASE_MS, syncNews, type NewsSyncStats } from './news-sync.js';
 
 export const NEWS_LEASE = 'news';
-// The Apify run waits up to 10 minutes; the lease outlasts it.
-const LEASE_MS = 20 * 60 * 1000;
 
 /** Why a run cannot start with the current settings, or null when it can. */
 export function newsConfigProblem(): string | null {
@@ -38,7 +36,7 @@ export function newsSyncSettings() {
 export async function runNewsSync(log: (message: string) => void = console.log): Promise<NewsSyncStats> {
   const problem = newsConfigProblem();
   if (problem) throw new Error(`News sync is unavailable: ${problem}`);
-  const token = await acquireSyncLease(NEWS_LEASE, LEASE_MS);
+  const token = await acquireSyncLease(NEWS_LEASE, NEWS_LEASE_MS);
   if (!token) throw new SyncAlreadyRunningError();
   try {
     const search = new ApifyNewsClient({
