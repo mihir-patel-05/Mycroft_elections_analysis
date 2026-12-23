@@ -11,7 +11,7 @@
  * doubtful one publishes with a WARNING issue. Numbers stay as civicAPI reports them; nothing is
  * filled in. civicAPI's `winner` flag is its decision desk's call (civicapi.org/faq).
  */
-import { candidateIdentity, isPlaceholderCandidate, normalizedName, raceFromRegion } from '../../../services/ballot/civicapi-ballot.js';
+import { candidateIdentity, isElectionId, isPlaceholderCandidate, normalizedName, raceFromRegion } from '../../../services/ballot/civicapi-ballot.js';
 import { raceLabel, type Race } from '../../../utils/races.js';
 import type { ResultsParseIssue } from '../parser.js';
 
@@ -242,8 +242,8 @@ export function parseAggregateResults(body: unknown, officeType: Race['officeTyp
       continue;
     }
     const sourceContestId = text(region.election_id);
-    if (!sourceContestId) {
-      issues.push({ severity: 'ERROR', code: 'NO_ELECTION_ID', message: `${raceLabel(race)} has no election_id` });
+    if (!isElectionId(sourceContestId)) {
+      issues.push({ severity: 'ERROR', code: 'NO_ELECTION_ID', message: `${raceLabel(race)} has no usable election_id` });
       continue;
     }
     if (seen.has(sourceContestId)) continue;

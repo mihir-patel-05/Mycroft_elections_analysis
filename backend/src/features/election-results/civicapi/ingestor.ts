@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import type { PrismaClient } from '@prisma/client';
 import { acquireSyncLease, releaseSyncLease } from '../../../services/sync-lock.service.js';
 import { CivicApiClient, sha256, type FetchedDocument } from './client.js';
+import { isElectionId } from '../../../services/ballot/civicapi-ballot.js';
 import { currentEvent } from '../final-status.js';
 import { civicSource, IngestMemory, ingestDocument, loadCycleContext, purgeTestData, recordIssues, type CycleContext, type IngestOutcome } from './ingest.js';
 import { CIVICAPI_PARSER_VERSION, parseAggregateResults, parseDetailResults, raceSignature, type ParsedDocument, type RaceUpdate } from './parser.js';
@@ -98,7 +99,7 @@ export class CivicApiIngestor {
   }
 
   private async record(doc: FetchedDocument, id: string) {
-    if (!this.options.recordDir || doc.notModified) return;
+    if (!this.options.recordDir || doc.notModified || !isElectionId(id)) return;
     const dir = join(this.options.recordDir, String(this.cycleNumber).padStart(4, '0'));
     await mkdir(dir, { recursive: true });
     await writeFile(join(dir, `race-${id}.json`), doc.bytes);
@@ -285,7 +286,7 @@ export class CivicApiIngestor {
         if (fetched > 0) await new Promise((resolve) => setTimeout(resolve, 1000 / Math.max(detailRps, 0.1)));
         fetched++;
         try {
-          const doc = await this.client.get(`race/${id}`);
+          const doc = await this.client.get(`race/${encodeURIComponent(id)}`);
           await this.record(doc, id);
           if (doc.notModified) {
             total.unchanged++;
@@ -360,7 +361,7 @@ export class CivicApiIngestor {
       fetched++;
       const state = tierA.get(item.id);
       try {
-        const doc = await this.client.get(`race/${item.id}`);
+        const doc = await this.client.get(`race/${encodeURIComponent(item.id)}`);
         await this.record(doc, item.id);
         if (doc.notModified) continue;
         const race = { state: contest.stateCode!, officeType: contest.officeType, district: contest.officeType === 'SENATE' ? null : contest.label.slice(3) };

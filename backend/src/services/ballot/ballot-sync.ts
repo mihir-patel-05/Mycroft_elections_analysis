@@ -15,7 +15,7 @@ import { fecApiService, type FECCandidate } from '../fec-api.service.js';
 import { certifiedSelect, isCertified } from '../../features/election-results/final-status.js';
 import { ballotRaces, raceKey } from '../../utils/races.js';
 import { majorParty, nameParts, sameFirstName, sharesSurname } from '../../utils/person-name.js';
-import { parseAggregate, type BallotCandidate, type BallotRace } from './civicapi-ballot.js';
+import { isElectionId, parseAggregate, type BallotCandidate, type BallotRace } from './civicapi-ballot.js';
 
 export const CIVICAPI_SOURCE_KEY = 'civicapi';
 const ATTRIBUTION = 'Ballot and results: civicAPI (civicapi.org), aggregated from state and county election offices. Unofficial until certified.';
@@ -358,7 +358,8 @@ async function writeRace(
         stateCode: race.state,
         districtCode: race.district,
       },
-      update: { sourceId: ids.sourceId, sourceContestId: race.sourceContestId, name: race.name },
+      // Results are matched by civicAPI's id, so a run without one keeps the id stored.
+      update: { sourceId: ids.sourceId, ...(isElectionId(race.sourceContestId) ? { sourceContestId: race.sourceContestId } : {}), name: race.name },
       select: { id: true },
     });
     // No list says nothing about who is on the ballot, so the candidates stored stay.

@@ -76,6 +76,14 @@ test('impossible numbers reject one race and leave the others', () => {
   assert.deepEqual(parsed.issues.filter((issue) => issue.severity === 'ERROR').map((issue) => issue.code).sort(), ['INVALID_VOTES', 'PERCENT_OUT_OF_RANGE']);
 });
 
+test('a race whose election_id is not a number is left out', () => {
+  const body = fixture('senate-aggregate.json');
+  body.region_results.ga.election_id = '87087/../87088';
+  const parsed = parseAggregateResults(body, 'SENATE', 2026);
+  assert(!parsed.races.some((race) => race.label === 'GA-SEN'));
+  assert.deepEqual(parsed.issues.filter((issue) => issue.severity === 'ERROR').map((issue) => issue.code), ['NO_ELECTION_ID']);
+});
+
 test('an unknown shape is an issue, never a crash', () => {
   const parsed = parseAggregateResults({ unexpected: true }, 'HOUSE', 2026);
   assert.equal(parsed.races.length, 0);
