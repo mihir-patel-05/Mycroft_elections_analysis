@@ -71,9 +71,6 @@
     "@aws-sdk/client-s3": "3.1156.0",
     "@prisma/client": "^6.19.3",
     "@sentry/node": "^11.29.0",
-    "@types/bcrypt": "^6.0.0",
-    "@types/compression": "^1.8.1",
-    "@types/node-cron": "^3.0.11",
     "apify-client": "^2.25.0",
     "axios": "^1.22.0",
     "bcrypt": "^6.0.0",
@@ -93,10 +90,13 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/bcrypt": "^6.0.0",
+    "@types/compression": "^1.8.1",
     "@types/cors": "^2.8.17",
     "@types/express": "^5.0.0",
     "@types/jsonwebtoken": "^9.0.7",
     "@types/node": "^22.16.5",
+    "@types/node-cron": "^3.0.11",
     "@types/ws": "^8.18.2",
     "tsx": "^4.19.2",
     "typescript": "^5.8.3"
