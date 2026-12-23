@@ -10,6 +10,7 @@ import { outletLabel } from './outlets.js';
 import { buildNewsQueries, plainQuery } from './queries.js';
 import { groupStories, guessTopic, looksPolitical, rankStories } from './stories.js';
 import { article } from './test-fixtures.js';
+import { cpuMs } from '../../utils/test-speed.js';
 
 const NOW = new Date('2026-10-28T16:00:00Z');
 const hoursAgo = (hours: number) => new Date(NOW.getTime() - hours * 3_600_000).toISOString();
@@ -203,19 +204,30 @@ test('links with a login in them, links too long to be real and times no calenda
   assert.deepEqual([[...headline].length <= 300, !/\p{Surrogate}/u.test(headline), outlet, queries[0].length], [true, true, `${'N'.repeat(100)} (paper.com)`, 500]);
 });
 
+/** Processor time for cleaning 50 results whose every text and link is `part` over and over. */
+function cleaningMs(part: string): number {
+  const long = part.repeat(100_000);
+  const items = Array.from({ length: 50 }, () => ({ title: long, description: long, source: long, publishedAt: long, query: long, url: `https://paper.com/${part.repeat(Math.floor(1900 / part.length))}`, link: `https://google.${long}1/` }));
+  return cpuMs(() => { normalizeItems(items, { now: NOW }); describeItemShape(items[0]); });
+}
+
+// These limits leave room for a slow machine: a batch takes up to 0.2 s of processor time on a laptop, and 0.9 s on its slow cores.
 test('no text or link from the feed makes cleaning slow', () => {
   for (const part of ['<', '<a', '>', '&amp;', ' ', '/', '/a', '/amp', '.amp', '9', '\ud83d', '🗳']) {
-    const long = part.repeat(100_000);
-    const items = Array.from({ length: 50 }, () => ({ title: long, description: long, source: long, publishedAt: long, query: long, url: `https://paper.com/${part.repeat(Math.floor(1900 / part.length))}`, link: `https://google.${long}1/` }));
-    const started = performance.now();
-    normalizeItems(items, { now: NOW });
-    describeItemShape(items[0]);
-    const ms = performance.now() - started;
-    assert(ms < 1000, `${JSON.stringify(part)} took ${Math.round(ms)} ms`);
+    const ms = cleaningMs(part);
+    assert(ms < 3000, `${JSON.stringify(part)} took ${Math.round(ms)} ms`);
   }
-  const started = performance.now();
-  canonicalizeUrl(`https://paper.com/${'/'.repeat(100_000)}a`);
-  assert(performance.now() - started < 500);
+  const ms = cpuMs(() => canonicalizeUrl(`https://paper.com/${'/'.repeat(100_000)}a`));
+  assert(ms < 500, `a long run of slashes took ${Math.round(ms)} ms`);
+});
+
+// Text is cut to 5000 characters first, so a slow tag pattern costs about a second here and a fixed limit could miss it. A run of
+// "<" should cost about the same as a run of ">" on any machine; a pattern that rescans the text from every "<" costs 28 times as much.
+test('tags that never close cost no more to clean than plain text', () => {
+  const rounds = Array.from({ length: 3 }, () => ({ open: cleaningMs('<'), close: cleaningMs('>') }));
+  const open = Math.min(...rounds.map((round) => round.open));
+  const close = Math.min(...rounds.map((round) => round.close));
+  assert(open < close * 10, `"<" took ${Math.round(open)} ms and ">" ${Math.round(close)} ms`);
 });
 
 test('HTML codes are read once: a code that was itself written as text stays text', () => {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { maskSecrets, scrubBreadcrumb, scrubEvent, scrubText, stripQuery, stripUrlsInText } from './scrub.js';
+import { cpuMs } from '../../utils/test-speed.js';
 
 test('scrub: query strings and fragments come off URLs', () => {
   assert.equal(stripQuery('https://api.example.com/api/v1/races?state=PA&q=main+street#top'), 'https://api.example.com/api/v1/races');
@@ -166,9 +167,7 @@ test('scrub: no text makes it slow', () => {
     '-----BEGIN ', '-----BEGIN PRIVATE KEY-----', '-----END ', 'apify_api_', 'sk-ant-', 'ghp_', 'api_key: ', 'api_key : 1', '?', '#', '&key', 'key=',
   ]) {
     const text = part.repeat(Math.ceil(100_000 / part.length));
-    const started = performance.now();
-    scrubText(text);
-    const ms = performance.now() - started;
+    const ms = cpuMs(() => scrubText(text));
     assert(ms < 500, `${JSON.stringify(part)} took ${Math.round(ms)} ms`);
   }
 });
