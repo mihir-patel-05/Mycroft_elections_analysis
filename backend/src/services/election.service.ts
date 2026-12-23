@@ -61,6 +61,15 @@ const ballotInclude = {
   },
 };
 
+/** Fewer links than this can all go at once: a test cycle, or a race or two. */
+const SMALL_LINK_COUNT = 20;
+
+/** Whether so many of a cycle's links have lost their active candidate that the candidate list itself looks wrong. */
+export function tooManyStaleLinks(stale: number, stored: number, activeCandidates: number): boolean {
+  if (stale === 0) return false;
+  return activeCandidates === 0 || (stale > SMALL_LINK_COUNT && stale > stored / 2);
+}
+
 export class ElectionService {
   /**
    * Get elections with filters and pagination
@@ -324,16 +333,22 @@ export class ElectionService {
       console.log(`  📋 Found ${candidates.length} candidates for cycle ${cycle}`);
 
       const activeCandidateIds = candidates.map((candidate) => candidate.candidateId);
-      await prisma.candidateElection.deleteMany({
-        where: {
-          election: { cycle },
-          ballotStatus: 'UNCONFIRMED',
-          result: 'PENDING',
-          ...(activeCandidateIds.length > 0
-            ? { candidateId: { notIn: activeCandidateIds } }
-            : {}),
-        },
-      });
+      const removable = { election: { cycle }, ballotStatus: 'UNCONFIRMED', result: 'PENDING' };
+      const stale = { ...removable, candidateId: { notIn: activeCandidateIds } };
+      const [storedLinks, staleLinks] = await Promise.all([
+        prisma.candidateElection.count({ where: removable }),
+        prisma.candidateElection.count({ where: stale }),
+      ]);
+      if (tooManyStaleLinks(staleLinks, storedLinks, candidates.length)) {
+        // Far more likely a bad candidate list than a field that emptied overnight. New links are still added below.
+        console.error(
+          `  ❌ Kept ${staleLinks} of ${storedLinks} candidate link(s) that no longer match an active candidate: ` +
+          `too many to be right. Check the ${cycle} candidate list.`
+        );
+        stats.errors++;
+      } else {
+        await prisma.candidateElection.deleteMany({ where: stale });
+      }
 
       // Group candidates by race (state + office + district)
       const races: Record<string, Race & { candidates: typeof candidates }> = {};
