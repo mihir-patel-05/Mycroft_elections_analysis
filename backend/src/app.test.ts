@@ -140,3 +140,11 @@ test('CORS: the answer varies by origin, the cookie is for sign-in only, and ref
   assert.equal(refusals.length, 20);
   assert(refusals.every((line) => line.length < 150 && !line.includes('web.example')), 'cut short, and without the list of allowed origins');
 });
+
+test('answers and errors tell browsers to use https from now on', async () => {
+  await logged(async () => {
+    for (const path of ['/', '/api/no-such-route']) {
+      assert.equal((await send(path, { ip: '192.0.2.15' })).headers['strict-transport-security'], 'max-age=31536000', path);
+    }
+  });
+});
