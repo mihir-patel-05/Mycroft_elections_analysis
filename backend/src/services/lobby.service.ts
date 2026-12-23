@@ -114,8 +114,9 @@ export class LobbyService {
    * Strategy:
    *   1. Find the candidate's committees.
    *   2. Pre-filter receipts in SQL via a giant OR of ILIKE substrings
-   *      (so we don't scan tens of thousands of rows in JS).
-   *   3. Classify each candidate receipt in JS using the compiled regexes,
+   *      (so we don't scan tens of thousands of rows in JS), added up per
+   *      contributor, employer and contributing committee.
+   *   3. Classify each of those in JS using the compiled regexes,
    *      bucket by lobby, and track top contributors.
    *   4. Compute percentage of *total* receipts for context.
    */
@@ -218,19 +219,16 @@ export class LobbyService {
     };
 
     const [candidateReceipts, totalAgg] = await Promise.all([
-      prisma.receipt.findMany({
+      prisma.receipt.groupBy({
+        by: ['contributorName', 'contributorEmployer', 'contributorCommitteeId'],
         where: {
           committeeId: { in: committeeIds },
           memoedSubtotal: false,
           contributionReceiptAmount: { gt: 0 },
           AND: [cycleFilter, { OR: orFilters }],
         },
-        select: {
-          contributorName: true,
-          contributorEmployer: true,
-          contributorCommitteeId: true,
-          contributionReceiptAmount: true,
-        },
+        _sum: { contributionReceiptAmount: true },
+        _count: { _all: true },
       }),
       prisma.receipt.aggregate({
         where: {
@@ -253,12 +251,13 @@ export class LobbyService {
       );
       if (!lobby) continue;
 
-      const amount = r.contributionReceiptAmount?.toNumber() ?? 0;
+      const amount = r._sum.contributionReceiptAmount?.toNumber() ?? 0;
       if (amount <= 0) continue;
+      const count = r._count._all;
 
       const bucket = buckets.get(lobby.id)!;
       bucket.totalAmount += amount;
-      bucket.contributionCount += 1;
+      bucket.contributionCount += count;
       totalLobbyAmount += amount;
 
       const key = (r.contributorName ?? 'Unknown').trim().toUpperCase();
@@ -266,13 +265,13 @@ export class LobbyService {
       const existing = contribMap.get(key);
       if (existing) {
         existing.amount += amount;
-        existing.count += 1;
+        existing.count += count;
       } else {
         contribMap.set(key, {
           name: r.contributorName ?? 'Unknown',
           employer: r.contributorEmployer,
           amount,
-          count: 1,
+          count,
         });
       }
     }
