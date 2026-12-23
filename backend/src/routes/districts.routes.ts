@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { DistrictLookupError, districtLookupService } from '../services/district-lookup.service.js';
@@ -17,14 +17,8 @@ const lookupLimiter = rateLimit({
 
 const lookupQuery = z.object({ address: z.string().trim().min(3).max(200) });
 
-/**
- * GET /api/districts/lookup?address=500 Congress Ave, Austin, TX
- * The 2026 congressional district(s) for an address or ZIP. A ZIP or partial
- * address can span districts; each comes with its share of the matched area.
- */
-// The query is someone's address: never kept by a browser or a shared cache.
-router.get('/lookup', cache('private'), lookupLimiter, async (req, res) => {
-  const parsed = lookupQuery.safeParse(req.query);
+async function answer(input: unknown, res: Response) {
+  const parsed = lookupQuery.safeParse(input);
   if (!parsed.success) {
     res.status(400).json({ error: 'Provide an address or ZIP code (3-200 characters)' });
     return;
@@ -40,6 +34,18 @@ router.get('/lookup', cache('private'), lookupLimiter, async (req, res) => {
     console.error('District lookup failed:', error instanceof Error ? error.message : error);
     res.status(503).json({ error: 'District lookup is unavailable' });
   }
-});
+}
+
+/**
+ * POST /api/districts/lookup { "address": "500 Congress Ave, Austin, TX" }
+ * The 2026 congressional district(s) for an address or ZIP. A ZIP or partial
+ * address can span districts; each comes with its share of the matched area.
+ * The address is in the body because hosts and proxies often log full URLs.
+ */
+// The answer names someone's address: never kept by a browser or a shared cache.
+router.post('/lookup', cache('private'), lookupLimiter, (req, res) => answer(req.body, res));
+
+/** GET /api/districts/lookup?address=...: the older form, kept while pages loaded before the change still use it. */
+router.get('/lookup', cache('private'), lookupLimiter, (req, res) => answer(req.query, res));
 
 export default router;
