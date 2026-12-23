@@ -64,7 +64,8 @@ async function fetchText(url: string): Promise<string> {
  */
 export async function fetchFecToGovtrackCrosswalk(): Promise<FecToGovtrackMap> {
   const url = env.IDEOLOGY_LEGISLATORS_URL;
-  console.log(`🔗 Fetching FEC↔GovTrack crosswalk: ${url}`);
+  // The host only: an address from the settings can hold a login or a key. The same below.
+  console.log(`🔗 Fetching FEC↔GovTrack crosswalk from ${new URL(url).host}`);
 
   return parseCrosswalk(await fetchText(url));
 }
@@ -134,7 +135,7 @@ async function fetchGovtrackChamber(
   chamber: 'house' | 'senate'
 ): Promise<GovtrackScore[]> {
   const url = `${env.IDEOLOGY_GOVTRACK_BASE_URL}/${congress}/${CHAMBER_FILES[chamber]}`;
-  console.log(`📥 Fetching GovTrack ${chamber} ideology analysis: ${url}`);
+  console.log(`📥 Fetching GovTrack ${chamber} ideology analysis for Congress ${congress} from ${new URL(url).host}`);
 
   return parseGovtrackScores(await fetchText(url), congress, chamber);
 }
