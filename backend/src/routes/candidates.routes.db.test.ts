@@ -111,3 +111,10 @@ test('a filter the API does not offer is refused, never passed to the database',
     assert.equal(typeof body.error, 'string', path);
   }
 });
+
+test('search takes % and _ as the characters they are', { skip: !testDatabaseUrl }, async () => {
+  const count = async (search: string) => (await get(`/candidates?cycle=${CYCLE}&search=${encodeURIComponent(search)}`)).body.data.length;
+  assert.equal(await count('zztest'), 1);
+  assert.equal(await count('PAT 50%'), 1);
+  for (const search of ['%', 'PAT%50', 'ZZTES_', '\\', '5\\0']) assert.equal(await count(search), search === '%' ? 1 : 0, search);
+});

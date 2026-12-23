@@ -70,7 +70,8 @@ export class CandidateService {
     }
 
     const where = {
-      ...(search && { name: { contains: search, mode: 'insensitive' as const } }),
+      // Prisma sends this as a LIKE pattern without escaping it, so % and _ would match anything.
+      ...(search && { name: { contains: search.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' as const } }),
       ...(state && { state }),
       ...(officeFilter && { office: officeFilter }),
       ...(party && { party }),
