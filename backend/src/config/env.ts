@@ -1,5 +1,6 @@
 import { config } from 'dotenv';
 import { z } from 'zod';
+import { deployedMode } from './deployed-mode.js';
 import { settingProblems } from './env-problems.js';
 
 config();
@@ -112,6 +113,7 @@ const envSchema = z.object({
   NEWS_2028_AI_MODEL: z.string().trim().default('claude-haiku-5-5'),
   NEWS_2028_AI_DAILY_BUDGET_USD: z.string().regex(/^\d+(\.\d+)?$/).default('0.10'),
   PORT: z.string().default('3001'),
+  // A Railway deployment without it runs as production (deployed-mode.ts).
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   FEC_API_MAX_REQUESTS_PER_HOUR: z.string().default('1000'),
   // After the primaries, keep only general election candidates: the scheduled FEC
@@ -251,8 +253,12 @@ if (
   throw new Error('RESEARCHER_JWT_SECRET must be explicitly set to at least 32 characters in production');
 }
 
+const { warnings, ...deployed } = deployedMode(process.env, parsed.data.RESEARCHER_JWT_SECRET);
+for (const warning of warnings) console.warn(`⚠️  ${warning}`);
+
 export const env = {
   ...parsed.data,
+  ...deployed,
   PORT: parseInt(parsed.data.PORT, 10),
   FEC_API_MAX_REQUESTS_PER_HOUR: parseInt(parsed.data.FEC_API_MAX_REQUESTS_PER_HOUR, 10),
   ITEMIZED_COMMITTEES_PER_RUN: parseInt(parsed.data.ITEMIZED_COMMITTEES_PER_RUN, 10),
