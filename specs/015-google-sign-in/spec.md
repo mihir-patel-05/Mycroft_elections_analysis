@@ -67,10 +67,12 @@ unset Whitehall behaves exactly as it does today.
   It is never in the response body, `localStorage` or `sessionStorage` (decision 1).
 - **FR-005** `GET /api/auth/me` answers the signed-in user's email and name and the session's expiry, or 401.
   `POST /api/auth/logout` deletes the session on the server and clears the cookie, and answers 204 whether or not there
-  was one.
+  was one. `POST /api/auth/logout-all` ends every session of the signed-in user, and `DELETE /api/auth/me` deletes the
+  user and their sessions; both answer 401 without a live session. Each Google ID token starts one session: its hash is
+  kept until it can no longer be valid.
 - **FR-006** Every `/api/auth/*` response (Google sign-in, logout, me) sends `Cache-Control: no-store`.
 - **FR-007** `POST /api/auth/google` is rate-limited per IP: `AUTH_RATE_LIMIT_MAX` (20) attempts per 15 minutes, then 429.
-- **FR-008** The two `POST` routes accept only `Content-Type: application/json`, and answer 415 otherwise.
+- **FR-008** The `POST` routes and `DELETE /me` accept only `Content-Type: application/json`, and answer 415 otherwise.
 - **FR-009** With `ACCOUNTS_ENABLED` not `true` or `GOOGLE_CLIENT_ID` unset, every `/api/auth/google`, `/logout` and
   `/me` call answers 503 "Sign-in is not configured", and nothing is written. The researcher login
   (`/api/auth/researcher/*`) is unchanged.
@@ -105,9 +107,8 @@ unset Whitehall behaves exactly as it does today.
 
 ## Out of scope
 
-- The `/account` page, deleting an account (`DELETE /api/auth/me`), and the research assistant itself (section 4.12).
-  Deleting a user already deletes its sessions (`ON DELETE CASCADE`), so constitution principle VII holds when deletion
-  lands.
+- The `/account` page and the research assistant itself (section 4.12). Until the page exists, `/login` holds "Delete
+  account" and "Sign out on every device".
 - API keys and accounts shared across Mycroft's apps (F-01's other parts).
 - Gating the public API. It's read-only public data, and Cloudflare will cache it (Phase 1 step 1.2).
 - Allow-listing which Google accounts may sign in. Any Google account with a verified email can; see "Open questions".
