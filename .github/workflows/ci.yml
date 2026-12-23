@@ -81,6 +81,9 @@ jobs:
       - name: Conflict markers, case collisions, forbidden and oversized files
         run: .github/scripts/check-repo-hygiene.sh
 
+      - name: The migration check stops what it should
+        run: .github/scripts/test-check-migrations.sh
+
       - name: Migration history is only added to
         # Compares with the base branch, so it needs a pull request's merge commit.
         if: github.event_name == 'pull_request'
