@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Response } from 'express';
-import { failWithReference, safeJobError } from './error-answers.js';
+import { answerIfBusy, failWithReference, safeJobError } from './error-answers.js';
+import { TooBusyError } from './load-cache.js';
 
 test('a failure answers a fixed sentence and a reference, and the log has the reason beside it', (t) => {
   const logged = t.mock.method(console, 'error', () => {});
@@ -25,6 +26,19 @@ test('the log of a failure leaves out secrets and what a query was given', (t) =
   assert.match(sync, /api_key=\[redacted\] failed/);
   assert.match(search, /Argument `mode`: Invalid value provided/);
   assert(!search.includes('Visitor Search'));
+});
+
+test('a refusal because too many reads wait is a 503 that says when to try again', () => {
+  const sent: Record<string, unknown> = {};
+  const res = {
+    set(name: string, value: string) { sent[name] = value; return this; },
+    status(code: number) { sent.status = code; return this; },
+    json() {},
+  } as unknown as Response;
+  assert.equal(answerIfBusy(res, new Error('database down')), false);
+  assert.deepEqual(sent, {});
+  assert.equal(answerIfBusy(res, new TooBusyError()), true);
+  assert.deepEqual(sent, { 'Retry-After': '10', status: 503 });
 });
 
 test('stored job errors are shown when plain and replaced when they name internals', () => {

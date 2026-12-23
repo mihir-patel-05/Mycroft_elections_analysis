@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { LoadCache } from './load-cache.js';
+import { LoadCache, TooBusyError } from './load-cache.js';
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -48,4 +48,52 @@ test('only so many loads run at once, and a failure still gives its place back',
   assert.equal(most, 2);
   assert.deepEqual(answers.map((answer) => answer.status === 'fulfilled'), [false, true, true, false, true, true, false, true, true]);
   assert.equal(await cache.get('later', async () => 7), 7);
+});
+
+test('a load that never ends gives up its turn after 30 seconds', { timeout: 5_000 }, async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const cache = new LoadCache<string>({ ttlMs: 1000, maxConcurrent: 2 });
+  let release = (_answer: string) => {};
+  void cache.get('stuck', () => new Promise(() => {}));
+  const slow = cache.get('slow', () => new Promise((resolve) => { release = resolve; }));
+  let running = 0;
+  let most = 0;
+  const load = async () => { most = Math.max(most, ++running); await tick(); running--; return 'ok'; };
+  const waiting = ['a', 'b', 'c', 'd'].map((key) => cache.get(key, load));
+  t.mock.timers.tick(29_999);
+  await tick();
+  assert.equal(most, 0);
+  t.mock.timers.tick(1);
+  assert.deepEqual(await Promise.all(waiting), ['ok', 'ok', 'ok', 'ok']);
+  // The slow one gave its turn up already, so its end frees no second one.
+  release('late');
+  assert.equal(await slow, 'late');
+  most = 0;
+  await Promise.all(['e', 'f', 'g', 'h'].map((key) => cache.get(key, load)));
+  assert.equal(most, 2);
+});
+
+test('a load past the waiting limit is refused, and kept answers are not', async () => {
+  const cache = new LoadCache<string>({ ttlMs: 1000, maxConcurrent: 1, maxWaiting: 2 });
+  assert.equal(await cache.get('kept', async () => 'kept'), 'kept');
+  let release = (_answer: string) => {};
+  const first = cache.get('first', () => new Promise((resolve) => { release = resolve; }));
+  const waiting = [cache.get('a', async () => 'a'), cache.get('b', async () => 'b')];
+  await assert.rejects(cache.get('c', async () => 'c'), TooBusyError);
+  assert.equal(await cache.get('kept', async () => 'new'), 'kept');
+  assert.equal(cache.get('a', async () => 'new'), waiting[0], 'joining a load that waits takes no place');
+  release('first');
+  assert.deepEqual(await Promise.all([first, ...waiting]), ['first', 'a', 'b']);
+  assert.equal(await cache.get('c', async () => 'c'), 'c', 'a refusal is not kept');
+});
+
+test('visitors who wait take turns, and each may have only so many waiting', async () => {
+  const cache = new LoadCache<string>({ ttlMs: 1000, maxConcurrent: 2, maxWaitingPerVisitor: 3 });
+  const order: string[] = [];
+  const ask = (key: string, visitor: string) => cache.get(key, async () => { await tick(); order.push(key); return key; }, visitor);
+  const busy = ['x1', 'x2', 'x3', 'x4', 'x5'].map((key) => ask(key, 'x'));
+  await assert.rejects(ask('x6', 'x'), TooBusyError);
+  await Promise.all([...busy, ask('y1', 'y')]);
+  assert(order.indexOf('y1') < order.indexOf('x4'), order.join());
+  assert.equal(order.length, 6);
 });

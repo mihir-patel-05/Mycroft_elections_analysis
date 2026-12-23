@@ -5,6 +5,7 @@ import { prisma } from '../config/database.js';
 import { researcherAuth, type ResearcherRequest } from '../controllers/researcher-auth.controller.js';
 import { countyService } from '../services/county.service.js';
 import { simulationService } from '../services/simulation.service.js';
+import { answerIfBusy } from '../utils/error-answers.js';
 import { LoadCache } from '../utils/load-cache.js';
 import { cycleNumber, cycleText, electionsQuery, queryProblem, stateText } from '../utils/query-params.js';
 import { logError } from '../utils/safe-error.js';
@@ -76,6 +77,7 @@ router.get('/races', async (req, res) => {
       })),
     });
   } catch (err: any) {
+    if (answerIfBusy(res, err)) return;
     logError('[research] /races error', err);
     res.status(500).json({ error: 'Failed to list races' });
   }
@@ -171,6 +173,7 @@ router.post('/simulate', async (req, res) => {
     const result = await simulationService.simulate(parsed.data);
     res.json(result);
   } catch (err: any) {
+    if (answerIfBusy(res, err)) return;
     logError('[research] /simulate error', err);
     res.status(500).json({ error: 'Simulation failed' });
   }

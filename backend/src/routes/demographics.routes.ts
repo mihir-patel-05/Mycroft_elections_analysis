@@ -12,6 +12,7 @@ import {
   stateFipsFor,
   type DemographicsMapResult,
 } from '../services/demographics.service.js';
+import { answerIfBusy } from '../utils/error-answers.js';
 import { LoadCache } from '../utils/load-cache.js';
 import { cache } from '../utils/v1-http.js';
 
@@ -71,6 +72,7 @@ router.get('/map', cache('stable'), async (req, res) => {
       res.status(404).json({ error: error.message, code: 'NOT_LOADED' });
       return;
     }
+    if (answerIfBusy(res, error)) return;
     console.error('Demographics map lookup failed:', error instanceof Error ? error.message : error);
     res.status(503).json({ error: 'Demographics are unavailable' });
   }
