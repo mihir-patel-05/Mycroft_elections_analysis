@@ -1,5 +1,6 @@
 # Backend API for 2026 Midterms - multi-stage build
-FROM node:22-alpine AS builder
+# Images are pinned by digest: the same commit always builds on the same base. Dependabot proposes newer ones.
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS builder
 
 WORKDIR /app
 
@@ -18,7 +19,7 @@ RUN npm run build
 RUN npm prune --omit=dev && npm run prisma:generate
 
 # Runner stage
-FROM node:22-alpine AS runner
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS runner
 
 WORKDIR /app
 

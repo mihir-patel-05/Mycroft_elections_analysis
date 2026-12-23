@@ -1,6 +1,8 @@
 # Nightly logical backup of the main database (issue #190). The major version must be at least the
 # source server's (Railway's postgres-ssl:18), or pg_dump refuses to run.
-FROM postgres:18-bookworm
+# Pinned by digest; Dependabot proposes newer ones. The tools below come from the Debian release, at its current
+# security level.
+FROM postgres:18-bookworm@sha256:d010eedf02d9fddccef1645e12d6ea4154b2b412606e130bc2149740613fcbc0
 RUN apt-get update \
  && apt-get install -y --no-install-recommends age awscli ca-certificates curl \
  && rm -rf /var/lib/apt/lists/*

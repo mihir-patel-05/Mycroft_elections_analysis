@@ -1,5 +1,6 @@
 # Frontend - multi-stage build
-FROM node:22-alpine AS builder
+# Images are pinned by digest: the same commit always builds on the same base. Dependabot proposes newer ones.
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS builder
 
 WORKDIR /app
 
@@ -53,7 +54,7 @@ ARG VITE_GOOGLE_CLIENT_ID
 RUN npm run build
 
 # Serve with nginx
-FROM nginx:alpine AS runner
+FROM nginx:alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8 AS runner
 
 COPY --from=builder /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/templates/default.conf.template
