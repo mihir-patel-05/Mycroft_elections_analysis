@@ -77,7 +77,7 @@ const SECRET_FIELD_NAME = /(api|private|access)[_-]?key|token|password|passwd|se
 function scrubValue(value: unknown, depth = 0): unknown {
   if (typeof value === 'string') return scrubText(value);
   if (typeof value !== 'object' || value === null || value instanceof Date) return value;
-  if (depth >= MAX_DEPTH) return '[removed]';
+  if (depth >= MAX_DEPTH) return '[too deep]';
   if (Array.isArray(value)) return value.map((item) => scrubValue(item, depth + 1));
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [
     key, SECRET_FIELD_NAME.test(key) && typeof item === 'string' ? REMOVED : scrubValue(item, depth + 1),

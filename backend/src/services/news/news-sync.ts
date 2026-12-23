@@ -14,6 +14,7 @@
  */
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { pickTopStories, type PickerClient, type TopStory } from '../../agents/top-stories.js';
+import { safeErrorText } from '../../utils/safe-error.js';
 import { neverStarted, NewsSearchError, type NewsSearchClient } from './apify-client.js';
 import { loadSpend, planRun, type BudgetLimits, type RunPlan } from './budget.js';
 import { describeItemShape, describeRejected, normalizeItems } from './normalize.js';
@@ -208,7 +209,7 @@ export async function syncNews(db: PrismaClient, options: NewsSyncOptions): Prom
       costUsd,
     };
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = safeErrorText(error);
     if (neverStarted(error)) costUsd = 0;
     await db.ingestionRun.update({
       where: { id: run.id },

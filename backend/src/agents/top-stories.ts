@@ -19,6 +19,7 @@ import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { Prisma, type NewsTopic, type PrismaClient } from '@prisma/client';
 import * as z from 'zod/v4';
 import { guessTopic, looksPolitical, rankStories, type StoryCandidate } from '../services/news/stories.js';
+import { safeErrorText } from '../utils/safe-error.js';
 
 export const TOP_STORIES_PROMPT_VERSION = 'top-stories-v1';
 export const TOP_STORIES_SCHEMA_VERSION = 'top-stories-picks-v1';
@@ -181,8 +182,8 @@ export interface PickOptions {
 }
 
 function errorText(error: unknown): string {
-  if (error instanceof Anthropic.APIError) return `Anthropic API ${error.status ?? 'error'}: ${error.message}`;
-  return error instanceof Error ? error.message : String(error);
+  if (error instanceof Anthropic.APIError) return `Anthropic API ${error.status ?? 'error'}: ${safeErrorText(error)}`;
+  return safeErrorText(error);
 }
 
 export async function pickTopStories(db: PrismaClient, candidates: StoryCandidate[], options: PickOptions): Promise<TopStoriesResult> {

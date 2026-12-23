@@ -16,6 +16,7 @@ import { loadSpend, planRun, type BudgetLimits } from '../../services/news/budge
 import { describeItemShape, describeRejected, headlineKey, normalizeItems, type NormalizedArticle } from '../../services/news/normalize.js';
 import { plainQuery } from '../../services/news/queries.js';
 import { buildElectionSearches, type SearchPerson } from '../../services/news/queries-2028.js';
+import { safeErrorText } from '../../utils/safe-error.js';
 import type { ArtifactStore } from '../election-results/artifact-store.js';
 import { samePerson } from '../presidential-field/names.js';
 import { NEWS_2028_SOURCE_KEY, NEWS_CYCLE, RunMetadataSchema, toDbTopic, type NewsPerson, type Relation, type RunMetadata } from './contracts.js';
@@ -154,7 +155,6 @@ export async function planElectionNews(db: PrismaClient, sourceId: string, optio
 
 const round = (usd: number) => Math.round(usd * 10_000) / 10_000;
 const newsPerson = ({ key, name, party }: SearchPerson): NewsPerson => ({ key, name, party });
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 function countRelations(labels: Iterable<{ relation: Relation }>): RunMetadata['labels'] {
   const counts = { ABOUT: 0, MAYBE: 0, NOT_RELATED: 0 };
@@ -206,7 +206,7 @@ async function addAiLabels(
     return { labels: new Map(saved.map((id) => [id, labels.get(id)!])), problem };
   } catch (error) {
     // The articles and the code's labels are already saved, so this never fails the run.
-    return none(messageOf(error));
+    return none(safeErrorText(error));
   }
 }
 
@@ -331,7 +331,7 @@ export async function syncElectionNews(db: PrismaClient, options: ElectionNewsSy
     if (neverStarted(error)) Object.assign(metadata, { costUsd: 0, costEstimated: false });
     if (error instanceof NewsSearchError) metadata.apifyRunId = error.runId ?? null;
     Object.assign(metadata, { newArticles: 0, labels: countRelations([]), labelledBy: 'CODE', aiProblem: null });
-    return await fail(messageOf(error), { recordsFetched: stats.fetched });
+    return await fail(safeErrorText(error), { recordsFetched: stats.fetched });
   }
 
   // From here the articles are saved and the run has succeeded. The AI only adds to it.

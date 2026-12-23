@@ -66,6 +66,15 @@ test('the picker logs one agent run, reuses it for identical input, and falls ba
     const failed = await db.agentRun.findUniqueOrThrow({ where: { id: fallback.agentRunId! } });
     assert.equal(failed.status, 'FAILED');
 
+    // The SDK's own error quotes a key that was pasted with a line break in it.
+    const logs: string[] = [];
+    const quoted = await pickTopStories(db, candidates, { client: fakeClient(new Error('Headers.append: "Bearer made-up\\nkey-123456789" is an invalid header value')).client, model: `${MODEL}-2`, limit: 10, now: NEWS_NOW, log: (line) => logs.push(line) });
+    const stored = await db.agentRun.findUniqueOrThrow({ where: { id: quoted.agentRunId! } });
+    for (const text of [quoted.fallbackReason!, stored.error!, ...logs]) {
+      assert.match(text, /is an invalid header value/);
+      assert(!/made-up|123456/.test(text), text);
+    }
+
     // The failed run is retried in place on the next identical input.
     const retry = fakeClient(picks);
     const retried = await pickTopStories(db, candidates, { client: retry.client, model: `${MODEL}-2`, limit: 10, now: NEWS_NOW, log: silent });

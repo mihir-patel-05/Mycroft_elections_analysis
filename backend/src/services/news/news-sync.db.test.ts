@@ -96,6 +96,9 @@ test('a news run stores only the top stories, replaces them, and keeps them thro
     assert.equal(failed.costUsd, 0.48, 'a started run counts its cap against the budget');
     const lost = await syncNews(db, base(fakeSearch(new Error('socket hang up')).client));
     assert.equal(((await db.ingestionRun.findUniqueOrThrow({ where: { id: lost.ingestionRunId } })).metadata as Record<string, unknown>).costUsd, 0.48, 'the reply to the start was lost, so a run may be going');
+    const quoted = await syncNews(db, base(fakeSearch(new Error('GET https://api.apify.com/v2/x?token=made-up-1 failed')).client));
+    const stored = await db.ingestionRun.findUniqueOrThrow({ where: { id: quoted.ingestionRunId } });
+    assert.deepEqual([quoted.reason, stored.errorSummary], Array(2).fill('GET https://api.apify.com/v2/x?token=[redacted] failed'));
     const refusal = new ApifyApiError({ status: 401, data: { error: { type: 'user-or-token-not-found', message: 'User was not found' } }, config: { url: 'https://api.apify.com/v2/acts/x/runs', method: 'post' } } as never, 1);
     assert.equal((await syncNews(db, base(fakeSearch(refusal).client))).costUsd, 0, 'Apify refused, so nothing ran');
     const empty = await syncNews(db, base(fakeSearch([]).client));

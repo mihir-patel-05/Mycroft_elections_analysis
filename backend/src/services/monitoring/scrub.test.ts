@@ -156,7 +156,7 @@ test('scrub: extra, contexts, tags and breadcrumb data are cleaned at every leve
   });
   assert.deepEqual(event.tags, { route: '/api/candidates/:id', note: 'token=[redacted]' });
   assert.deepEqual(event.contexts, { alert: { hours: 7, last: null, detail: 'at /x' }, job: { list: [{ apiKey: '[redacted]' }, 'Bearer [redacted]'] } });
-  assert(JSON.stringify(event.extra).includes('[removed]'));
+  assert(JSON.stringify(event.extra).includes('[too deep]'));
   assert.deepEqual(event.breadcrumbs, [{ category: 'http', data: { status_code: 500, reason: 'postgres://[redacted]@h/db' } }]);
 });
 

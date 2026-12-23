@@ -16,7 +16,7 @@ import { runScheduleESync } from '../services/outside-spending/run-schedule-e-sy
 import { runFredSync } from '../services/fred/run-fred-sync.js';
 import { runPollSync } from '../services/polls/run-poll-sync.js';
 import { newsConfigProblem, runNewsSync } from '../services/news/run-news-sync.js';
-import { electionNewsProblem, runElectionNews, withoutSecrets } from '../features/election-news/run.js';
+import { electionNewsProblem, runElectionNews } from '../features/election-news/run.js';
 import { syncIdeologyScores } from '../services/ideology.service.js';
 import { electionService } from '../services/election.service.js';
 import { fecApiService, type FECCommittee } from '../services/fec-api.service.js';
@@ -30,6 +30,7 @@ import {
 } from '../services/sync-lock.service.js';
 import { readMonitoringConfig } from '../services/monitoring/config.js';
 import { scheduleStaleDataCheck } from '../services/monitoring/stale-data.js';
+import { safeErrorText } from '../utils/safe-error.js';
 
 // Configuration for scheduled syncs
 const SYNC_CONFIG = {
@@ -526,7 +527,7 @@ export function initializeScheduler(): void {
           console.log(`📰 News sync ${stats.status}: ${stats.stories} stories, $${stats.costUsd.toFixed(4)}${stats.reason ? ` (${stats.reason})` : ''}`);
         } catch (error) {
           if (error instanceof SyncAlreadyRunningError) console.log('📰 News sync skipped: another run holds the lease');
-          else console.error('❌ Scheduled news sync failed:', error instanceof Error ? error.message : error);
+          else console.error('❌ Scheduled news sync failed:', safeErrorText(error));
         }
       },
       { timezone: 'America/New_York' },
@@ -550,7 +551,7 @@ export function initializeScheduler(): void {
             console.log(`📰 2028 news run ${stats.status}: ${stats.newArticles} new of ${stats.usable} articles, $${stats.costUsd.toFixed(4)}${stats.reason ? ` (${stats.reason})` : ''}`);
           } catch (error) {
             if (error instanceof SyncAlreadyRunningError) console.log('📰 2028 news run skipped: another run holds the lease');
-            else console.error('❌ Scheduled 2028 news run failed:', withoutSecrets(error instanceof Error ? error.message : String(error)));
+            else console.error('❌ Scheduled 2028 news run failed:', safeErrorText(error));
           }
         },
         { timezone: 'America/New_York' },

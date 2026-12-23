@@ -195,7 +195,7 @@ describe('the admin side of the 2028 news, with a database', { skip: !testDataba
     assert.equal(status.enabled, false);
     assert.deepEqual([status.spend.last24hUsd, status.spend.last30dUsd], [0.5, 0.75]);
     const [, failed, good] = status.runs;
-    assert.equal(failed.reason, 'GET https://api.example.com/?token=[removed]&x=1 with [removed] and [removed] failed');
+    assert.equal(failed.reason, 'GET https://api.example.com/?token=[redacted]&x=1 with [redacted] and [redacted] failed');
     assert.deepEqual([failed.costUsd, failed.newArticles], [null, null], 'not known is not zero');
     assert.deepEqual([good.found, good.newArticles, good.perSearch, good.costUsd], [90, 12, 8, 0.5]);
     assert.match(good.reason!, /over budget/);

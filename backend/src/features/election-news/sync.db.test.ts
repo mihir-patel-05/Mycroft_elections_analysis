@@ -165,6 +165,8 @@ describe('one run of 2028 news, with a database', { skip: !testDatabaseUrl }, ()
     assert.deepEqual([metadata.costUsd, metadata.apifyRunId], [0.12, 'x'], '40 results at $2.50 per 1,000, plus the margin');
     // A dropped connection says nothing about whether the run went on.
     assert.equal((await sync(fakeSearch(new Error('socket hang up')).client, { now: later(2) })).costUsd, 0.12);
+    const quoted = await sync(fakeSearch(new Error('GET https://api.apify.com/v2/x?token=made-up-1 failed')).client, { now: later(2) });
+    assert.deepEqual([quoted.reason, (await runRow(quoted.ingestionRunId)).errorSummary], Array(2).fill('GET https://api.apify.com/v2/x?token=[redacted] failed'));
     // A wrong token is refused before anything starts, so fixing it must not have to wait a day for the budget.
     const refused = new ApifyApiError({ status: 401, data: { error: { type: 'user-or-token-not-found', message: 'User was not found' } }, config: { url: 'https://api.apify.com/v2/acts/x/runs', method: 'post' } } as never, 1);
     assert.equal((await sync(fakeSearch(refused).client, { now: later(2) })).costUsd, 0);

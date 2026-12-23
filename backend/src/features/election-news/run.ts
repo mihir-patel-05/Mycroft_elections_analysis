@@ -29,13 +29,6 @@ export function electionNewsProblem(): string | null {
   return null;
 }
 
-/** An error from Apify or Anthropic can repeat the request it was about, token included. */
-export function withoutSecrets(text: string): string {
-  const set = [env.APIFY_TOKEN, env.ANTHROPIC_API_KEY].filter((secret): secret is string => !!secret);
-  return set.reduce((rest, secret) => rest.replaceAll(secret, '[removed]'), text)
-    .replace(/apify_api_\w+|sk-ant-[\w-]+|(?<=token=)[^&\s"']+|(?<=bearer )[^\s"',]+/gi, '[removed]');
-}
-
 async function readField(): Promise<FieldRead> {
   const polls = env.POLLS_ENABLED ? getPollsDb() : null;
   const { data } = await fieldAnswer(prisma, polls);

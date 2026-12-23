@@ -163,6 +163,17 @@ test('with a database', { skip: !testDatabaseUrl }, async (t) => {
       assert.deepEqual([run.inputTokens, run.outputTokens], [0, 0]);
     });
 
+    await t.test('a key quoted in an error reaches neither the log, the database nor the reason', async () => {
+      const logs: string[] = [];
+      const client = fakeClient(new Error('Headers.append: "Bearer made-up\\nkey-123456789" is an invalid header value')).client;
+      const { problem } = await labelWithAi(db, many(1, 'quoted'), { model: MODEL, dailyBudgetUsd: 1, now: day(12), log: (line) => logs.push(line), client });
+      const run = await db.agentRun.findFirstOrThrow({ where: { agent: 'ELECTION_NEWS_LABELS', startedAt: day(12) } });
+      for (const text of [problem!, run.error!, ...logs]) {
+        assert.match(text, /is an invalid header value/);
+        assert(!/made-up|123456/.test(text), text);
+      }
+    });
+
     await t.test('an answer with nothing usable is not reused', async () => {
       const options = { model: MODEL, dailyBudgetUsd: 1, now: day(8), log: silent };
       const empty = await labelWithAi(db, many(1, 'none'), { ...options, client: fakeClient({ labels: [] }).client });
