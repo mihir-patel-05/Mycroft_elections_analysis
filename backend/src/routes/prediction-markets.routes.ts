@@ -95,7 +95,11 @@ router.get('/kalshi/stream', cache('stream'), connectLimiter, (req, res) => {
   streams.add(write);
   const ping = setInterval(() => write(': ping\n\n'), STREAM_PING_MS);
   // The browser opens a new stream on its own, after a second instead of the usual five.
-  const expiry = setTimeout(() => res.end('retry: 1000\n\n'), STREAM_MAX_AGE_MS * (1 + Math.random() / 4));
+  const expiry = setTimeout(() => {
+    res.end('retry: 1000\n\n');
+    // Someone who isn't reading never receives the end, and would keep the slot.
+    setTimeout(() => res.destroy(), 10_000).unref();
+  }, STREAM_MAX_AGE_MS * (1 + Math.random() / 4));
   // On the response, not the request: a request whose body has already been read has emitted its `close` by now.
   let closed = false;
   res.on('close', () => {
