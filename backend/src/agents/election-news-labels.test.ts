@@ -5,8 +5,9 @@ import { test } from 'node:test';
 import Anthropic from '@anthropic-ai/sdk';
 import { PrismaClient } from '@prisma/client';
 import { AnthropicLabelClient, articleBlock, labelWithAi, SYSTEM_PROMPT, validateLabels, type LabelClient } from './election-news-labels.js';
+import { testDatabase } from '../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
 const MODEL = 'claude-haiku-5-5';
 const silent = () => {};
 const article = (id: string, headline = `Jane Example news ${id}`, snippet: string | null = null) => ({ id, headline, snippet });

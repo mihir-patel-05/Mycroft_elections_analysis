@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { PrismaClient } from '@prisma/client';
 import { marketTickWriter, TickBuffer, tickRow } from './ticks.js';
+import { testDatabase } from '../../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
 // Times in 2094 and ZZTEST tickers, so the test never reads or removes real ticks.
 const BASE = Date.UTC(2094, 0, 1);
 const TICKER = 'ZZTEST-TICKS-28-D';

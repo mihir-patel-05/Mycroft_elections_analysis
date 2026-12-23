@@ -7,8 +7,9 @@ import type { PickerClient } from '../../agents/top-stories.js';
 import { NewsSearchError, type NewsSearchClient, type NewsSearchRequest } from './apify-client.js';
 import { NEWS_LEASE_MS, pruneAgentRuns, syncNews, type NewsSyncOptions } from './news-sync.js';
 import { apifyItems, NEWS_NOW } from './test-fixtures.js';
+import { testDatabase } from '../../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
 // A source key no real sync uses, so the test never touches real rows.
 const SOURCE_KEY = 'apify-google-news-test';
 const MODEL = 'test-model-news-sync';

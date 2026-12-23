@@ -2,8 +2,9 @@ import 'dotenv/config';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import type { PrismaClient } from '@prisma/client';
+import { testDatabase } from '../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
 // The service reads through the shared client, so it must be the test database.
 process.env.DATABASE_URL = testDatabaseUrl || process.env.DATABASE_URL || 'postgresql://unused:unused@localhost:5432/unused';
 

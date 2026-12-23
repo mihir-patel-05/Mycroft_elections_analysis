@@ -4,8 +4,9 @@ import { after, beforeEach, describe, test } from 'node:test';
 import { createHash, randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { claimLoginAttempt, clearLoginFailures } from './login-throttle.service.js';
+import { testDatabase } from '../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
 const HOME = '192.0.2.1';
 const START = Date.now();
 const at = (seconds: number) => new Date(START + seconds * 1000);

@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { after, before, beforeEach, test } from 'node:test';
 import { PrismaClient } from '@prisma/client';
 import { acquireSyncLease, recoverStaleSyncLogs, releaseHeldSyncLeases, releaseSyncLease, renew } from './sync-lock.service.js';
+import { testDatabase } from '../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
 const skip = !testDatabaseUrl;
 const NAME = 'test-sync-lock';
 const MARK = { test: NAME };

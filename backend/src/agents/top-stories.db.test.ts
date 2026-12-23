@@ -5,8 +5,9 @@ import Anthropic from '@anthropic-ai/sdk';
 import { PrismaClient } from '@prisma/client';
 import { NEWS_NOW, sampleCandidates } from '../services/news/test-fixtures.js';
 import { AnthropicPickerClient, billedUsd, pickTopStories, TOP_STORIES_PROMPT_VERSION, type PickerClient, type PicksOutput } from './top-stories.js';
+import { testDatabase } from '../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
 // A model name no real run uses, so the input hashes never match real rows.
 const MODEL = 'test-model-top-stories';
 

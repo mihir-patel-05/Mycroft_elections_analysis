@@ -4,9 +4,10 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { after, before, mock, test } from 'node:test';
 import express from 'express';
+import { testDatabase } from '../utils/test-database.js';
 
 /** The results routes over HTTP on the test database, which holds the day-0 fixture. Read-only. */
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
 const skip = !testDatabaseUrl;
 process.env.DATABASE_URL = testDatabaseUrl || 'postgresql://unused:unused@localhost:5432/unused';
 process.env.FEATURE_ELECTION_DASHBOARD = 'true';

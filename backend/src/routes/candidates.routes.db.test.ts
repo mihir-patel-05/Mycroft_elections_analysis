@@ -4,8 +4,9 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import type { PrismaClient } from '@prisma/client';
+import { testDatabase } from '../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
 // The routes read through the shared client, so it must be the test database.
 if (testDatabaseUrl) process.env.DATABASE_URL = testDatabaseUrl;
 

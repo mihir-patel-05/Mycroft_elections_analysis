@@ -10,8 +10,9 @@ import type { SearchPerson } from '../../services/news/queries-2028.js';
 import type { ArtifactStore } from '../election-results/artifact-store.js';
 import { RunMetadataSchema } from './contracts.js';
 import { daysToCover, NEWS_2028_LEASE_MS, syncElectionNews, waitForDailyCap, type ElectionNewsSyncOptions } from './sync.js';
+import { testDatabase } from '../../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
 const SOURCE_KEY = 'apify-google-news-2028-sync-test';
 const ADMIN = 'news-2028-sync-test';
 /** Years before any other test's rows, so agent runs made here fall in nobody else's 24 hours. */

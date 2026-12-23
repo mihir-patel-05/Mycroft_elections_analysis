@@ -8,8 +8,9 @@ import { article as found } from '../../services/news/test-fixtures.js';
 import { MAX_STORIES, News2028DataSchema, newsQuery, type News2028Data, type NewsPerson, type Relation, type RunMetadata } from './contracts.js';
 import { labelArticle } from './label.js';
 import { answerPlace, keptWindow, news2028Answer } from './read.js';
+import { testDatabase } from '../../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
 // The route reads these when it is first imported, below.
 process.env.DATABASE_URL = testDatabaseUrl || process.env.DATABASE_URL || 'postgresql://unused:unused@localhost:5432/unused';
 process.env.NEWS_2028_ENABLED = 'true';

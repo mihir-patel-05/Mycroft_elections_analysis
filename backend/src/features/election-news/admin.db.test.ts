@@ -6,8 +6,9 @@ import { after, before, beforeEach, describe, test } from 'node:test';
 import { Prisma, PrismaClient } from '@prisma/client';
 import type { Express } from 'express';
 import { adminListQuery, type AdminArticle, type NewsPerson } from './contracts.js';
+import { testDatabase } from '../../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
 // The routes and the settings are read when they are first imported, below.
 if (testDatabaseUrl) process.env.DATABASE_URL = testDatabaseUrl;
 process.env.NEWS_2028_ENABLED = 'false';

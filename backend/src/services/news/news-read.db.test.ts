@@ -5,8 +5,9 @@ import { PrismaClient } from '@prisma/client';
 import { getTopStories } from './news-read.js';
 import { syncNews } from './news-sync.js';
 import { apifyItems, NEWS_NOW } from './test-fixtures.js';
+import { testDatabase } from '../../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
 const SOURCE_KEY = 'apify-google-news-read-test';
 
 test('the read model serves the stored list, filters by topic, and hides anything past 24 hours', { skip: !testDatabaseUrl }, async () => {

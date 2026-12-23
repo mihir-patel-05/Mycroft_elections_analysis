@@ -5,8 +5,9 @@ import { PrismaClient } from '@prisma/client';
 import type { FECKeysetCursor } from '../../config/fec-client.js';
 import type { FECScheduleE } from './schedule-e.js';
 import { syncScheduleE, type ScheduleEClient } from './schedule-e-sync.js';
+import { testDatabase } from '../../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
 // A cycle no real sync uses, so the test never touches real rows.
 const CYCLE = 2096;
 const NOW = new Date('2026-10-10T09:00:00Z');

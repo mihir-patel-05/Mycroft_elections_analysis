@@ -2,9 +2,10 @@ import 'dotenv/config';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import type { Request, Response } from 'express';
+import { testDatabase } from '../utils/test-database.js';
 
 // The lease goes through the app's own database client, so this test points it at the test database first.
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
 const skip = !testDatabaseUrl;
 if (testDatabaseUrl) process.env.DATABASE_URL = testDatabaseUrl;
 const { oneFecSync } = await import('./sync.routes.js');

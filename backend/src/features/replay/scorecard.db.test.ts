@@ -7,9 +7,10 @@ import { answerSchema, ScorecardDataSchema } from './contracts.js';
 import type { ReadConfig } from './load.js';
 import { getScorecard } from './scorecard-read.js';
 import { createNight, minute, removeNight } from './test-fixtures.js';
+import { testDatabase } from '../../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
-const testPollsUrl = process.env.TEST_POLLS_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
+const testPollsUrl = testDatabase('TEST_POLLS_DATABASE_URL');
 // Stored prices carry no contest, so these races must differ from the ones other suites price.
 const KEY = 'test-scorecard-night';
 const config: ReadConfig = { enabledProviderKeys: [KEY], showTestData: false };

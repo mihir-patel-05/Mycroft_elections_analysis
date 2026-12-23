@@ -5,8 +5,9 @@ import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { passwordMatches } from './passwords.js';
 import { saveAdmin, saveResearcher, StaffAccountError } from './staff-accounts.js';
+import { testDatabase } from '../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
 const PREFIX = 'test-staff-accounts-';
 const OLD = 'the first fictional password';
 const NEW = 'the second fictional password';

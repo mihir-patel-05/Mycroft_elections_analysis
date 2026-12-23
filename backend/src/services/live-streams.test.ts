@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PrismaClient } from '@prisma/client';
 import { parseStreamInput, publicStreams, setPanelShown, StreamInputError, updateStream } from './live-streams.service.js';
+import { testDatabase } from '../utils/test-database.js';
 
 const video = 'dQw4w9WgXcQ';
 const channel = 'UC' + 'a'.repeat(22);
@@ -19,8 +20,8 @@ test('pasted YouTube links and ids become a video or a channel', () => {
   assert.throws(() => parseStreamInput('not a link at all'), StreamInputError);
 });
 
-test('the public list is alphabetical, enabled outlets only, and an admin can hide the panel', { skip: !process.env.TEST_DATABASE_URL }, async () => {
-  const db = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+test('the public list is alphabetical, enabled outlets only, and an admin can hide the panel', { skip: !testDatabase('TEST_DATABASE_URL') }, async () => {
+  const db = new PrismaClient({ datasources: { db: { url: testDatabase('TEST_DATABASE_URL') } } });
   try {
     const before = await publicStreams(db);
     assert(before.streams.length >= 7, 'the migration seeds the outlets');

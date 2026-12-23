@@ -7,8 +7,9 @@ import { syncAcs } from './census/acs-sync.js';
 import { CensusClient } from './census/census-client.js';
 import { fakeCensusFetch } from './census/test-fixtures.js';
 import { DemographicsNotLoadedError, getDemographics } from './demographics.service.js';
+import { testDatabase } from '../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
 // Its own vintage, so it never collides with acs-sync.db.test.ts or real rows.
 const YEAR = 2098;
 let db: PrismaClient;

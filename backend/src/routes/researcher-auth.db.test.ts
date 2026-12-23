@@ -6,8 +6,9 @@ import type { PrismaClient } from '@prisma/client';
 import jwt from 'jsonwebtoken';
 import { hashPassword } from '../services/passwords.js';
 import { startStaffServer } from './staff-test-server.js';
+import { testDatabase } from '../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
 if (testDatabaseUrl) process.env.DATABASE_URL = testDatabaseUrl;
 const PASSWORD = 'a fictional researcher password';
 const SUFFIX = '@researcher-auth-test.example.com';

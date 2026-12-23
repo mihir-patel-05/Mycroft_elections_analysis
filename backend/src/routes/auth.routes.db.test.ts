@@ -6,8 +6,9 @@ import { createGoogleIdTokenVerifier } from '../features/accounts/google-id-toke
 import { hashSessionToken } from '../features/accounts/accounts.js';
 import { testGoogleKeys } from '../features/accounts/test-google-keys.js';
 import { AUTH_TEST_SETTINGS, sessionCookieFrom, startAuthServer } from './auth-test-server.js';
+import { testDatabase } from '../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
 const SUB = 'test-auth-routes-';
 const google = testGoogleKeys();
 /** A fresh token each time, as Google sends: each works once. */

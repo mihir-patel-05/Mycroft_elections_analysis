@@ -4,8 +4,9 @@ import { after, before, describe, test } from 'node:test';
 import { createHash, randomUUID } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import { startStaffServer } from './staff-test-server.js';
+import { testDatabase } from '../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
 if (testDatabaseUrl) process.env.DATABASE_URL = testDatabaseUrl;
 const USERNAME = 'test-admin-jobs';
 const ROUTES = ['/api/admin/generate-elections', '/api/elections/generate'];
