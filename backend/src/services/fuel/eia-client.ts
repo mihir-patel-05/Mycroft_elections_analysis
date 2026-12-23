@@ -41,16 +41,20 @@ export class EiaClient {
     private readonly options: { apiKey: string; baseUrl?: string; timeoutMs?: number; fetchJson?: EiaFetch },
   ) {}
 
+  private get baseUrl() {
+    return (this.options.baseUrl ?? 'https://api.eia.gov/v2').replace(/\/+$/, '');
+  }
+
   /** The request URL without the key, for logs and run metadata. */
   publicUrl(eiaId: string) {
-    return `${(this.options.baseUrl ?? 'https://api.eia.gov/v2').replace(/\/+$/, '')}/seriesid/PET.${eiaId}.W`;
+    return `${this.baseUrl}/seriesid/PET.${eiaId}.W`;
   }
 
   async weekly(eiaId: string): Promise<EiaPoint[]> {
     const url = `${this.publicUrl(eiaId)}?api_key=${encodeURIComponent(this.options.apiKey)}`;
     const body = this.options.fetchJson
       ? await this.options.fetchJson(url)
-      : await providerFetch(url, { signal: AbortSignal.timeout(this.options.timeoutMs ?? 30_000), headers: { Accept: 'application/json' } }).then(async (response) => {
+      : await providerFetch(url, { base: this.baseUrl, signal: AbortSignal.timeout(this.options.timeoutMs ?? 30_000), headers: { Accept: 'application/json' } }).then(async (response) => {
         if (!response.ok) throw new EiaError(`EIA ${eiaId} returned ${response.status}`);
         return response.json();
       });

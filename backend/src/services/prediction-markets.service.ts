@@ -37,7 +37,7 @@ export interface PredictionMarketResponse {
 }
 
 async function getJson<T>(url: string): Promise<T | null> {
-  const response = await providerFetch(url, { signal: AbortSignal.timeout(6000), headers: { Accept: 'application/json' } });
+  const response = await providerFetch(url, { base: KALSHI_API, signal: AbortSignal.timeout(6000), headers: { Accept: 'application/json' } });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`Upstream returned ${response.status}`);
   return response.json() as Promise<T>;

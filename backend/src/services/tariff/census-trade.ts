@@ -89,7 +89,7 @@ export class CensusTradeClient {
     let status: number;
     let text: string;
     try {
-      const response = await providerFetch(url, { signal: AbortSignal.timeout(this.options.timeoutMs ?? 90_000) });
+      const response = await providerFetch(url, { base: this.options.baseUrl, signal: AbortSignal.timeout(this.options.timeoutMs ?? 90_000) });
       status = response.status;
       text = status === 204 ? '' : await response.text();
     } catch (error) {

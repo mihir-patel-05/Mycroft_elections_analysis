@@ -40,6 +40,7 @@ test('every provider client refuses an oversized answer and a redirect to anothe
   const provider = await hostileProvider();
   process.env.FEC_API_KEY = 'made-up';
   process.env.FEC_API_BASE_URL = provider.base;
+  process.env.KALSHI_REST_URL = provider.base;
   try {
     const { CensusClient } = await import('../services/census/census-client.js');
     const { FredClient } = await import('../services/fred/fred-client.js');

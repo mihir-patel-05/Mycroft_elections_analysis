@@ -77,7 +77,7 @@ export class CivicApiClient {
     if (etag) headers['If-None-Match'] = etag;
     let response: Response;
     try {
-      response = await providerFetch(url, { fetchImpl: this.fetchImpl, maxBytes: CIVICAPI_MAX_BYTES, headers, signal: AbortSignal.timeout(this.options.timeoutMs) });
+      response = await providerFetch(url, { base: this.options.baseUrl, fetchImpl: this.fetchImpl, maxBytes: CIVICAPI_MAX_BYTES, headers, signal: AbortSignal.timeout(this.options.timeoutMs) });
     } catch (error) {
       throw new CivicApiError(`civicAPI ${new URL(url).pathname} failed: ${error instanceof Error ? error.message : error}`, error instanceof ProviderRefusedError ? 0 : null);
     }

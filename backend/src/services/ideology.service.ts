@@ -52,8 +52,8 @@ const BIG_MOVE = 25;
 const MAX_MOVED_SHARE = 0.2;
 const MAX_MOVED_FEW = 10;
 
-async function fetchText(url: string): Promise<string> {
-  const response = await providerFetch(url, { signal: AbortSignal.timeout(30_000) });
+async function fetchText(url: string, base: string): Promise<string> {
+  const response = await providerFetch(url, { base, signal: AbortSignal.timeout(30_000) });
   if (!response.ok) throw new Error(`${new URL(url).host} returned ${response.status}`);
   return response.text();
 }
@@ -66,7 +66,7 @@ export async function fetchFecToGovtrackCrosswalk(): Promise<FecToGovtrackMap> {
   const url = env.IDEOLOGY_LEGISLATORS_URL;
   console.log(`🔗 Fetching FEC↔GovTrack crosswalk: ${url}`);
 
-  return parseCrosswalk(await fetchText(url));
+  return parseCrosswalk(await fetchText(url, url));
 }
 
 /** The crosswalk file as a map. Throws when it holds too few members to be the whole list. */
@@ -136,7 +136,7 @@ async function fetchGovtrackChamber(
   const url = `${env.IDEOLOGY_GOVTRACK_BASE_URL}/${congress}/${CHAMBER_FILES[chamber]}`;
   console.log(`📥 Fetching GovTrack ${chamber} ideology analysis: ${url}`);
 
-  return parseGovtrackScores(await fetchText(url), congress, chamber);
+  return parseGovtrackScores(await fetchText(url, env.IDEOLOGY_GOVTRACK_BASE_URL), congress, chamber);
 }
 
 /** One chamber's file as scores. A score outside 0 to 1 is left out; too few rows stop the run. */
