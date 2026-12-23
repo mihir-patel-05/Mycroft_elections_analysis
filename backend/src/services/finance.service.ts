@@ -599,10 +599,7 @@ export class FinanceService {
           await this.upsertFinancialSummary(fecSummary);
           synced++;
         } catch (error) {
-          console.error(
-            `❌ Error upserting financial summary for ${committeeId}, cycle ${fecSummary.cycle}:`,
-            error
-          );
+          logError(`❌ Error upserting financial summary for ${committeeId}, cycle ${fecSummary.cycle}:`, error);
           errors++;
         }
       }
