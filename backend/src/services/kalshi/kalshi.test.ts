@@ -70,6 +70,15 @@ test('private keys load from a PEM, an escaped one-line PEM, or the bare base64 
   }
 });
 
+test('a key put in the path setting, or a path with no file, is reported without its value', () => {
+  const pem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+  const body = pem.replace(/-----[^-]+-----/g, '').replace(/\s+/g, '');
+  for (const path of [pem, pem.replace(/\n/g, '\\n'), body, body.repeat(40), '/no/such/place.pem']) {
+    assert.throws(() => loadPrivateKey(undefined, path), (error: Error) => error.message.includes('KALSHI_PRIVATE_KEY_PATH')
+      && !error.message.includes(body.slice(0, 12)) && !error.message.includes('/no/such') && error.cause === undefined);
+  }
+});
+
 test('House event tickers map to our state and two-digit district', () => {
   assert.deepEqual(parseHouseEventTicker('KXHOUSERACE-PA07-26'), { stateCode: 'PA', district: '07' });
   assert.deepEqual(parseHouseEventTicker('KXHOUSERACE-DEAL-26'), { stateCode: 'DE', district: '00' });
