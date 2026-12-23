@@ -8,6 +8,7 @@ import { env } from './config/env.js';
 import { prisma } from './config/database.js';
 import routes from './routes/index.js';
 import { initializeScheduler } from './jobs/scheduler.js';
+import { releaseHeldSyncLeases } from './services/sync-lock.service.js';
 import { kalshiLiveFeed } from './services/kalshi/live-feed.js';
 import { skipPublicRateLimit } from './middleware/public-rate-limit.js';
 import { cacheDefaults } from './utils/v1-http.js';
@@ -200,6 +201,7 @@ process.on('SIGINT', async () => {
   console.log('\n🛑 Shutting down gracefully...');
   kalshiLiveFeed.stop();
   await kalshiLiveFeed.flushTicks();
+  await releaseHeldSyncLeases();
   await prisma.$disconnect();
   process.exit(0);
 });
@@ -208,6 +210,7 @@ process.on('SIGTERM', async () => {
   console.log('\n🛑 Shutting down gracefully...');
   kalshiLiveFeed.stop();
   await kalshiLiveFeed.flushTicks();
+  await releaseHeldSyncLeases();
   await prisma.$disconnect();
   process.exit(0);
 });
