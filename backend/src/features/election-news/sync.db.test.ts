@@ -279,6 +279,26 @@ describe('one run of 2028 news, with a database', { skip: !testDatabaseUrl }, ()
     }
   });
 
+  test('the AI alone cannot hide an article that says it is about the race, and dropping most of them is reported', async () => {
+    const allUnrelated: LabelClient = {
+      label: async ({ user }) => ({
+        output: { labels: [...user.matchAll(/"id":"(a\d+)"/g)].map(([, id]) => ({ id, relation: 'NOT_RELATED', topic: 'other', isOpinion: false })) },
+        model: 'claude-haiku-5-5', inputTokens: 10, outputTokens: 10,
+      }),
+    };
+    const ai = { client: allUnrelated, model: 'claude-haiku-5-5', dailyBudgetUsd: 5 };
+    const logs: string[] = [];
+    const log = (line: string) => logs.push(line);
+    const few = await sync(fakeSearch(rows()).client, { ai, log });
+    assert.deepEqual(few.labels, { ABOUT: 0, MAYBE: 2, NOT_RELATED: 1 });
+    assert(!logs.some((line) => line.includes('Check them')), 'too few to judge');
+
+    const many = Array.from({ length: 10 }, (_, index) => row(`stop-${index}`, `Jane Example campaign stop number ${index} in the 2028 presidential race`, { now: later(1) }));
+    const stats = await sync(fakeSearch(many).client, { ai, log, now: later(1) });
+    assert.deepEqual(stats.labels, { ABOUT: 0, MAYBE: 10, NOT_RELATED: 0 });
+    assert.equal(logs.filter((line) => line.includes('called 10 of 10 articles not related')).length, 1);
+  });
+
   test('a run that died is marked as failed and its cap stays spent', async () => {
     // The process dies during the search: what the row says then is all the next run has.
     let during: Awaited<ReturnType<typeof runRow>> | undefined;

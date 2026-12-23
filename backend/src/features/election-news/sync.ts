@@ -33,6 +33,8 @@ const DAY_MS = 24 * HOUR_MS;
  * a restart delays one), and Google counts "past day" loosely, so without it the articles in the gap would be lost.
  */
 const SLACK_HOURS = 2;
+/** Fewer related articles than this say little about whether the AI's labels are unusual. */
+const MIN_TO_JUDGE_AI = 10;
 const MAX_WAIT_MS = 5 * 60 * 1000;
 /** An outlet's same headline within this long is the same article at another link. Under a day, because daily live updates are new each day. */
 const SAME_ARTICLE_MS = 20 * HOUR_MS;
@@ -186,8 +188,20 @@ async function addAiLabels(
   if (!client) return none('ANTHROPIC_API_KEY is not set');
   try {
     const { labels, problem } = await labelWithAi(db, articles.map(({ id, headline, snippet }) => ({ id, headline, snippet })), { client, model, dailyBudgetUsd, now, log });
-    // "May be related" means naming someone on the list, which the model has not seen.
-    for (const [id, label] of labels) if (label.relation === 'MAYBE' && codeLabels.get(id)!.people.length === 0) labels.set(id, { ...label, relation: 'NOT_RELATED' });
+    let related = 0;
+    let droppedByAi = 0;
+    for (const [id, label] of labels) {
+      const code = codeLabels.get(id)!;
+      if (code.relation !== 'NOT_RELATED') {
+        related += 1;
+        if (label.relation === 'NOT_RELATED') droppedByAi += 1;
+      }
+      // "May be related" means naming someone on the list, which the model has not seen.
+      const relation = label.relation === 'MAYBE' && code.people.length === 0 ? 'NOT_RELATED' : label.relation;
+      // An article that says it is about the race is never hidden on the model's word alone: one hostile headline can sway the labels of its whole batch.
+      labels.set(id, { ...label, relation: relation === 'NOT_RELATED' && code.relation === 'ABOUT' ? 'MAYBE' : relation });
+    }
+    if (related >= MIN_TO_JUDGE_AI && droppedByAi > related / 2) log(`⚠️  AI labels: the model called ${droppedByAi} of ${related} articles not related that the code thought were. Check them in the admin list.`);
     const saved = await db.$transaction(async (tx) => {
       const ids = articles.map(({ id }) => id).filter((id) => labels.has(id));
       // An admin's change takes the same lock, so none can land between the check and the insert.
