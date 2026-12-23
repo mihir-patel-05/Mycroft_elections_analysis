@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import bcrypt from 'bcrypt';
 import { hashPassword, passwordMatches, passwordProblem } from './passwords.js';
 
 test('a password matches its own hash and no other', async () => {
@@ -8,14 +9,14 @@ test('a password matches its own hash and no other', async () => {
   assert.equal(await passwordMatches('correct horse', hash), false);
 });
 
-test('with no account, the answer is no after the same work as a real check', async () => {
-  const time = async (work: () => Promise<unknown>) => { const start = process.hrtime.bigint(); await work(); return Number(process.hrtime.bigint() - start) / 1e6; };
-  await passwordMatches('warm up', null);
-  const hash = await hashPassword('some password here');
-  const real = await time(() => passwordMatches('wrong', hash));
-  const missing = await time(() => passwordMatches('wrong', null));
+test('with no account, the answer is no after the same work as a real check', async (t) => {
+  const compare = t.mock.method(bcrypt, 'compare');
+  assert.equal(await passwordMatches('wrong', await hashPassword('some password here')), false);
   assert.equal(await passwordMatches('wrong', null), false);
-  assert.ok(missing > real / 4, `no account took ${missing} ms, a wrong password ${real} ms`);
+  // One comparison each, against a hash that costs the same. Timing them would depend on how busy the machine is.
+  const costs = compare.mock.calls.map((call) => bcrypt.getRounds(call.arguments[1] as string));
+  assert.equal(costs.length, 2);
+  assert.equal(costs[0], costs[1]);
 });
 
 test('new passwords need 16 characters and at most 72 bytes', () => {
