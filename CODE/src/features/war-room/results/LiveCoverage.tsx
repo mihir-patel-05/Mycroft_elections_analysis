@@ -43,7 +43,9 @@ function Player({ stream, loud, onSound, onClose }: { stream: Stream & { embed: 
   useEffect(() => command(frame.current, loud ? "unMute" : "mute"), [loud]);
   return (
     <div className="wr-stream-player">
-      <iframe ref={frame} src={embedUrl(stream.embed, window.location.origin)} title={`${stream.name} live stream`}
+      {/* The sandbox lets the player run and open YouTube in a new tab, but never send this tab somewhere else. */}
+      <iframe sandbox="allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox"
+        ref={frame} src={embedUrl(stream.embed, window.location.origin)} title={`${stream.name} live stream`}
         allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin"
         onLoad={() => command(frame.current, loud ? "unMute" : "mute")} />
       <div className="wr-stream-actions">
