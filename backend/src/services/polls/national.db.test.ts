@@ -118,7 +118,7 @@ test('a national poll under a new ID, give or take rounding, updates the one we 
 test('a poll that leaves VoteHub is hidden, and one an admin rejected stays rejected', { skip }, async () => {
   const polls = lists();
   await sync(polls);
-  await rejectPoll(db, (await row('a1'))!.id, { reviewer: 'tester', now: NOW });
+  await rejectPoll(db, (await row('a1'))!.id, { reviewer: 'tester', now: NOW, replaces: 'PUBLISHED' });
   polls.approval = (polls.approval as unknown[]).slice(0, 3);
   const run = await sync(polls, at(1));
   assert.equal(run.removed, 1);

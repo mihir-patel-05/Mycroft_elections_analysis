@@ -3,8 +3,12 @@
  * a tie between races, or a likely primary. Accepting publishes a poll under
  * a race code (the admin may correct it); rejecting hides it. Either way the
  * decision is stamped with reviewed_at, and later syncs leave it alone.
+ *
+ * A decision is made once: accepting or rejecting a poll that no longer waits for review is refused, so two
+ * admins never overwrite each other unseen. To change one, the caller names the status it replaces.
  */
-import type { PrismaClient as PollsPrismaClient } from '@prisma-polls/client';
+import type { Prisma, PrismaClient as PollsPrismaClient } from '@prisma-polls/client';
+import { ballotRaces, raceLabel } from '../../utils/races.js';
 import { RACE_CODE } from './poll-read.js';
 import { isSubjectPollType, SUBJECT_POLL_TYPES } from './votehub-client.js';
 
@@ -21,6 +25,19 @@ export class PollReviewError extends Error {
     this.name = 'PollReviewError';
   }
 }
+
+/** The poll is not in the state the caller thinks it is: another admin, or a sync, got there first. */
+export class PollDecidedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'PollDecidedError';
+  }
+}
+
+export type PollDecision = 'NEEDS_REVIEW' | 'PUBLISHED' | 'REJECTED';
+
+/** Every race on the 2026 ballot; a poll filed under any other code would be on no page. */
+const RACES = new Set((ballotRaces(2026) ?? []).map(raceLabel));
 
 /** Office, state, and district from a race code; null for a malformed one. */
 export function parseRaceCode(code: string): { office: 'SENATE' | 'HOUSE'; state: string; district: string | null } | null {
@@ -83,7 +100,34 @@ export async function listReviewQueue(db: PollsPrismaClient, options: { limit: n
   };
 }
 
-export async function acceptPoll(db: PollsPrismaClient, id: string, options: { raceCode?: string; reviewer: string; now?: Date }) {
+interface DecisionOptions {
+  reviewer: string;
+  now?: Date;
+  /** The status this decision replaces. Without it the poll must still be waiting for review. */
+  replaces?: PollDecision;
+}
+
+/** Writes the decision only if the poll is still as it was read. */
+async function decide(db: PollsPrismaClient, row: NonNullable<ReviewRow>, options: DecisionOptions, data: Prisma.PollUpdateManyMutationInput, relink = false) {
+  const expected = options.replaces ?? 'NEEDS_REVIEW';
+  const by = row.reviewedBy ? ` by ${row.reviewedBy}` : '';
+  if (row.status !== expected) {
+    throw new PollDecidedError(`This poll is already ${row.status === 'NEEDS_REVIEW' ? 'back in review' : `${row.status.toLowerCase()}${by}`}. To change that, send "replaces": "${row.status}"`);
+  }
+  await db.$transaction(async (tx) => {
+    const { count } = await tx.poll.updateMany({
+      where: { id: row.id, status: expected, reviewedAt: row.reviewedAt },
+      data: { ...data, reviewedAt: options.now ?? new Date(), reviewedBy: options.reviewer },
+    });
+    if (count === 0) throw new PollDecidedError('This poll was changed by someone else just now. Read it again');
+    if (relink) await tx.pollAnswer.updateMany({ where: { pollId: row.id }, data: { candidateFecId: null } });
+  });
+  // The row keeps only the latest decision, so the one it replaces goes to the log.
+  if (row.status !== 'NEEDS_REVIEW') console.log(`[polls] ${row.id}: was ${row.status}${row.raceCode ? ` in ${row.raceCode}` : ''}${by}, now ${data.status} by ${options.reviewer}`);
+  return view((await findReviewRow(db, row.id))!);
+}
+
+export async function acceptPoll(db: PollsPrismaClient, id: string, options: DecisionOptions & { raceCode?: string }) {
   const row = await findReviewRow(db, id);
   if (!row) throw new PollNotFoundError();
   if (isSubjectPollType(row.pollType)) throw new PollReviewError('This poll is not of a race, so it cannot be filed under one');
@@ -92,23 +136,15 @@ export async function acceptPoll(db: PollsPrismaClient, id: string, options: { r
   const race = parseRaceCode(code);
   if (!race) throw new PollReviewError('raceCode must be a race code such as PA-SEN, PA-07, or AK-00');
   if (row.office && row.office !== race.office) throw new PollReviewError(`This is a ${row.office === 'SENATE' ? 'Senate' : 'House'} poll; ${code} is a ${race.office === 'SENATE' ? 'Senate' : 'House'} race`);
+  if (!RACES.has(code)) throw new PollReviewError(`${code} is not a race on the 2026 ballot`);
   // Candidate links were made for the matched race; under another race they no longer hold.
-  const relink = code !== row.raceCode;
-  await db.$transaction([
-    ...(relink ? [db.pollAnswer.updateMany({ where: { pollId: id }, data: { candidateFecId: null } })] : []),
-    db.poll.update({
-      where: { id },
-      data: { status: 'PUBLISHED', reviewReason: null, raceCode: code, ...race, reviewedAt: options.now ?? new Date(), reviewedBy: options.reviewer },
-    }),
-  ]);
-  return view((await findReviewRow(db, id))!);
+  return decide(db, row, options, { status: 'PUBLISHED', reviewReason: null, raceCode: code, ...race }, code !== row.raceCode);
 }
 
-export async function rejectPoll(db: PollsPrismaClient, id: string, options: { reviewer: string; now?: Date }) {
+export async function rejectPoll(db: PollsPrismaClient, id: string, options: DecisionOptions) {
   const row = await findReviewRow(db, id);
   if (!row) throw new PollNotFoundError();
-  await db.poll.update({ where: { id }, data: { status: 'REJECTED', reviewedAt: options.now ?? new Date(), reviewedBy: options.reviewer } });
-  return view((await findReviewRow(db, id))!);
+  return decide(db, row, options, { status: 'REJECTED' });
 }
 
 /** Recent sync runs and how many race polls are in each state, for the admin dashboard. Polls without a race are counted apart. */

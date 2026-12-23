@@ -78,7 +78,7 @@ A pure function in `backend/src/services/polls/average.ts`, unit-tested like `in
 - **API:**
   - `GET /api/polls?race=PA-SEN` and `GET /api/polls/averages?races=PA-SEN,PA-07`.
   - Both answer 503 `NOT_CONFIGURED` without the database, and 404 `NOT_LOADED` before the first sync.
-  - Admin review is under `/api/admin/polls`: `review`, `status`, `:id/accept` (optionally with a corrected `raceCode`), and `:id/reject`.
+  - Admin review is under `/api/admin/polls`: `review`, `status`, `:id/accept` (optionally with a corrected `raceCode`), and `:id/reject`. Deciding a poll that is no longer waiting answers 409; to change a decision, send the status it replaces, such as `"replaces": "PUBLISHED"`.
 
 **Frontend** (`CODE/src/features/polls/`, flag `VITE_FEATURE_POLLS`)
 - **Race page:** a Polls section replaces the placeholder. It shows the average's lead, one bar per candidate, and a table of recent polls.

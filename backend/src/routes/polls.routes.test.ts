@@ -72,11 +72,13 @@ test('the polls API answers 400 for a bad race and 503 when the polls database i
 });
 
 test('admin poll review bodies are validated', async () => {
-  const { acceptBody, reviewQuery } = await import('./admin-polls.routes.js');
+  const { acceptBody, rejectBody, reviewQuery } = await import('./admin-polls.routes.js');
   assert.deepEqual(acceptBody.parse({}), {});
   assert.deepEqual(acceptBody.parse({ raceCode: 'tx-15' }), { raceCode: 'TX-15' });
   assert.equal(acceptBody.safeParse({ raceCode: 'TX' }).success, false);
   assert.equal(acceptBody.safeParse({ raceCode: 'TX-15', status: 'PUBLISHED' }).success, false);
+  assert.deepEqual(rejectBody.parse({ replaces: 'PUBLISHED' }), { replaces: 'PUBLISHED' });
+  assert.equal(rejectBody.safeParse({ replaces: 'NEEDS_REVIEW' }).success, false);
   assert.deepEqual(reviewQuery.parse({}), { limit: 50 });
   assert.equal(reviewQuery.safeParse({ reason: 'whatever' }).success, false);
 });
