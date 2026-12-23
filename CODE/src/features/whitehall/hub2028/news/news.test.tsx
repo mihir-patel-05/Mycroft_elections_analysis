@@ -110,6 +110,7 @@ describe("the News tab", () => {
     expect(text).toContain("The last search was cut short.");
     expect(text).not.toContain("AI model");
     expect(text).toContain("Articles that don't seem to be about the race, or political news about someone on the list, are left out.");
+    expect(text).toContain("\"May be related\" means it names someone on the list but does not mention the race, or that it is not clear whether it is about the race.");
     expect(text).toContain("Our staff can also hide an article or correct its label. Articles from the past 7 days left out or hidden: 0.");
     const month = await show(<News2028Screen />, news({ filters: { ...news().filters, days: 30 }, collection: collection({ leftOut: 1204 }) }), { path: "/2028/news?days=30", params: { days: "30" } });
     expect(month.text).toContain("Articles from the past 30 days left out or hidden: 1,204.");

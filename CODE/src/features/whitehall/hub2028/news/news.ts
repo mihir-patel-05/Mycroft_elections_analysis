@@ -14,7 +14,10 @@ export interface NewsStory {
   outlet: string;
   url: string;
   publishedAt: string;
-  /** "about": about the presidential race. "maybe": names someone on the list, without mentioning the race. */
+  /**
+   * "about": about the presidential race. "maybe": names someone on the list, without mentioning the race, or the code's
+   * rules say it is about the race and the AI says it is not.
+   */
   relation: "about" | "maybe";
   topic: NewsTopic;
   /** Null when nobody has judged it. */
