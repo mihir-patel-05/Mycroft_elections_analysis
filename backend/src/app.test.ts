@@ -82,13 +82,14 @@ test('a body that can\'t be read is a 4xx, counts against the limit, and is neve
 test('reads from memory, admin and everything else each have a limit, whatever the path looks like', async () => {
   const ip = '192.0.2.12';
   await logged(async () => {
-    const statuses = async (path: string, count: number) => {
-      const seen: number[] = [];
-      for (let index = 0; index < count; index++) seen.push((await send(path, { ip })).status);
+    // Which requests were turned away. What the others answer depends on the results in the database, which other tests change.
+    const refused = async (path: string, count: number) => {
+      const seen: boolean[] = [];
+      for (let index = 0; index < count; index++) seen.push((await send(path, { ip })).status === 429);
       return seen;
     };
-    assert.deepEqual(await statuses('/api/v1/bootstrap', 11), [...Array(10).fill(200), 429]);
-    assert.deepEqual(await statuses('/api/health/live', 6), [...Array(5).fill(200), 429]);
+    assert.deepEqual(await refused('/api/v1/bootstrap', 11), [...Array(10).fill(false), true]);
+    assert.deepEqual(await refused('/api/health/live', 6), [...Array(5).fill(false), true]);
     const admin = await send('/api//admin/stats', { ip });
     assert.deepEqual([admin.status, admin.headers['ratelimit-limit']], [401, '500']);
   });

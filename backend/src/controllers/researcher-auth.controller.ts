@@ -9,7 +9,7 @@ import { logError } from '../utils/safe-error.js';
 
 const JWT_EXPIRES_IN = '24h';
 /** Named in every token and checked on the way back, so a token made for anything else is refused here. */
-const JWT_NAMES = { issuer: 'mycroft-api', audience: 'mycroft-research' };
+export const JWT_NAMES = { issuer: 'mycroft-api', audience: 'mycroft-research' };
 
 interface ResearcherJwtPayload {
   sub: string;   // researcher user id

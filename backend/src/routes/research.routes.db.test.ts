@@ -40,10 +40,11 @@ before(async () => {
   const { default: express } = await import('express');
   const { default: router } = await import('./research.routes.js');
   const { env } = await import('../config/env.js');
+  const { JWT_NAMES } = await import('../controllers/researcher-auth.controller.js');
   ({ prisma: db } = await import('../config/database.js'));
   await cleanUp();
   const users = await Promise.all(EMAILS.map((email) => db.researcherUser.create({ data: { email, passwordHash: 'unused' } })));
-  tokens = users.map((user) => jwt.sign({ sub: user.id, email: user.email }, env.RESEARCHER_JWT_SECRET, { expiresIn: '5m' }));
+  tokens = users.map((user) => jwt.sign({ sub: user.id, email: user.email, tv: user.tokenVersion }, env.RESEARCHER_JWT_SECRET, { expiresIn: '5m', ...JWT_NAMES }));
   await db.county.create({ data: { fipsCode: FIPS, name: 'ZZ Test County', state: 'PA' } });
   const row = (state: string, officeType: string, district: string, party: string, votes: number) =>
     ({ countyFips: FIPS, cycle: CYCLE, state, officeType, district, party, candidateName: `${state} ${officeType} ${party}`, votes, votePct: 50 });
