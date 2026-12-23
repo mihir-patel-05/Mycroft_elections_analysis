@@ -179,6 +179,8 @@ if [[ "$SKIP_UPLOAD" == "true" ]]; then
 fi
 
 export AWS_ACCESS_KEY_ID="$ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$SECRET_ACCESS_KEY" AWS_DEFAULT_REGION="${REGION:-auto}"
+# In the work folder, so it does not depend on the user having a home folder it can write to.
+export AWS_CONFIG_FILE="$WORK/aws-config"
 aws configure set default.s3.addressing_style "${BACKUP_S3_ADDRESSING:-virtual}"
 DEST="s3://$BUCKET/$PREFIX/$STAMP"
 for file in "$KEPT" "$SRC_COUNTS" "$WORK/manifest.json"; do

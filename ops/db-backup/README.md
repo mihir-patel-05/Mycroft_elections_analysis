@@ -88,5 +88,5 @@ Then compare the target's row counts with `source-counts.tsv`.
 ## Testing locally
 
 `BACKUP_SKIP_UPLOAD=true` skips the upload, and `BACKUP_KEEP_DIR=<dir>` keeps the dump (encrypted if a key is set),
-counts and manifest.
+counts and manifest there. The container runs as `postgres`, so that folder must be writable by it.
 `BACKUP_S3_ADDRESSING=path` is for S3 emulators that don't support virtual-hosted URLs.

@@ -6,6 +6,8 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 COPY backup.sh /usr/local/bin/db-backup
 COPY expired-backups.sh /usr/local/bin/expired-backups
+# Nothing here needs root, and Postgres refuses to run as root for the restore check.
+USER postgres
 # Not a server: run the backup once and exit (Railway runs it as a cron service).
 ENTRYPOINT []
 CMD ["/usr/local/bin/db-backup"]
