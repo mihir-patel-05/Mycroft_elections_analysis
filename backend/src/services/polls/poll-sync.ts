@@ -26,6 +26,7 @@
  */
 import { createHash } from 'node:crypto';
 import { Prisma, type PrismaClient as PollsPrismaClient } from '@prisma-polls/client';
+import { safeErrorText } from '../../utils/safe-error.js';
 import { reportAlert } from '../monitoring/sentry.js';
 import { indexCandidates, matchRace, type MatchedAnswer, type RaceCandidate, type RaceMatch } from './race-match.js';
 import {
@@ -199,7 +200,8 @@ export async function syncPolls(
       }
       log(`  ${pollType}: ${records.length} fetched`);
     } catch (error) {
-      stats.error = error instanceof Error ? error.message : String(error);
+      // The message quotes the address asked, which comes from a setting. It is logged and stored.
+      stats.error = safeErrorText(error);
       log(`  ${pollType}: failed, ${stats.error}`);
     }
     typeStats.push(stats);

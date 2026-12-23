@@ -15,6 +15,7 @@
 import { prisma } from '../config/database.js';
 import { getPollsDb } from '../config/polls-database.js';
 import { PollsNotConfiguredError, runPollSync } from '../services/polls/run-poll-sync.js';
+import { safeErrorText } from '../utils/safe-error.js';
 
 async function disconnect(): Promise<void> {
   await Promise.all([prisma.$disconnect(), getPollsDb()?.$disconnect()]);
@@ -33,7 +34,7 @@ async function main(): Promise<void> {
     process.exit(stats.status === 'FAILED' ? 1 : 0);
   } catch (error) {
     if (error instanceof PollsNotConfiguredError) console.error(`❌ ${error.message}. On Railway, add a Postgres service for polls and reference its DATABASE_URL.`);
-    else console.error('❌ Poll sync failed:', error instanceof Error ? error.message : error);
+    else console.error('❌ Poll sync failed:', safeErrorText(error));
     await disconnect();
     process.exit(1);
   }
