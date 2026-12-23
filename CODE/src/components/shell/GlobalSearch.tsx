@@ -5,6 +5,7 @@ import { Search } from "lucide-react";
 import { stateMapItems } from "@/features/election-dashboard/map";
 import { getCandidates, lookupDistrict } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { looksLikeAddress, mayBeAddress } from "./addressText";
 import { DASHBOARD_PATH } from "./navLinks";
 
 interface SearchResult {
@@ -21,11 +22,6 @@ type AddressLookup =
   | { query: string; status: "loading" }
   | { query: string; status: "error"; message: string }
   | { query: string; status: "choices"; choices: SearchResult[] };
-
-/** A ZIP, or something with a house number and a street, e.g. "500 Congress Ave Austin". */
-function looksLikeAddress(term: string) {
-  return /^\d{5}(-\d{4})?$/.test(term) || (term.length >= 8 && /\d/.test(term) && /\s/.test(term));
-}
 
 function districtTo(state: string, district: string) {
   return `${DASHBOARD_PATH}?state=${state}&district=${district}&layer=districts`;
@@ -105,7 +101,8 @@ export function GlobalSearch({ className }: { className?: string }) {
 
   const candidates = useQuery({
     queryKey: ["global-search", "candidates", term],
-    enabled: term.length >= 3,
+    // An address goes only to the address lookup: this search puts the text in a URL that caches may keep.
+    enabled: term.length >= 3 && !mayBeAddress(term),
     staleTime: 60_000,
     queryFn: async () => {
       const response = await getCandidates({ search: term, perPage: 6, cycle: 2026 });
