@@ -6,6 +6,51 @@
 # `generic-api-key` is turned off. It guesses from a variable name such as `key` or `token` next to
 # a string, and in this repository it only finds fixture names (`providerKey: 'fictional-day0-fixture'`)
 # and Census table keys. A check that fails on ordinary code gets ignored, so it is left out.
+#
+# The rules below take its place for the keys this project really has. The FEC, FRED, Census, EIA and
+# Geocodio keys, the sync key, the researcher secret and passwords have no recognisable format, so they
+# are found by the name beside them. A made-up value in a test or an example must say so: one with a word
+# such as test, fake, example or your in it (test-sync-key, your_fec_key) is let through.
 [extend]
 useDefault = true
 disabledRules = ["generic-api-key"]
+
+[[rules]]
+id = "mycroft-secret-variable"
+description = "A value given to one of the project's secret settings, such as FEC_API_KEY or ADMIN_PASSWORD"
+regex = '''\b[A-Z][A-Z0-9_]*(?:API_KEY|API_KEY_ID|ACCESS_KEY|ACCESS_KEY_ID|SYNC_KEY|SECRET|PASSWORD|TOKEN)\b["']?[ \t]*(?:=|:|\|\||\?\?)[ \t]*["'`]?([^\s"'`$<>(){},;]{12,})'''
+secretGroup = 1
+entropy = 3
+keywords = ["key", "secret", "password", "token"]
+
+  [[rules.allowlists]]
+  description = "Values that say they are made up"
+  regexes = ['''(?i)(?:^|[-_.])(?:test|tests|testing|fake|dummy|example|placeholder|fixture|fictional|mock|sample|only|dev|your)(?:[-_.]|$)''', '''(?i)made-up|replace-with|change-?me''']
+
+[[rules]]
+id = "mycroft-secret-literal"
+description = "A quoted value given to a password, key, secret or token"
+regex = '''(?i)(?:password|passwd|api[_-]?key|sync[_-]?key|admin[_-]?key|secret|token)["']?\]?[ \t]*(?::[ \t]*string[ \t]*)?(?:=|:|\|\||\?\?)[ \t]*["'`]((?:[^\s"'`$<>{}]|\$[^\s"'`{]){10,})["'`]'''
+secretGroup = 1
+entropy = 3
+keywords = ["key", "secret", "password", "passwd", "token"]
+
+  [[rules.allowlists]]
+  description = "Values that say they are made up"
+  regexes = ['''(?i)(?:^|[-_.])(?:test|tests|testing|fake|dummy|example|placeholder|fixture|fictional|mock|sample|only|dev|your)(?:[-_.]|$)''', '''(?i)made-up|replace-with|change-?me''']
+
+  [[rules.allowlists]]
+  description = "Unit tests are full of short made-up passwords. The other rules still read them."
+  paths = ['''\.test\.tsx?$''']
+
+[[rules]]
+id = "mycroft-key-in-url"
+description = "A provider key in a web address"
+regex = '''(?i)[?&](?:api_?key|registrationkey|key)=([A-Za-z0-9_-]{20,})'''
+secretGroup = 1
+entropy = 3
+keywords = ["key="]
+
+  [[rules.allowlists]]
+  description = "Values that say they are made up"
+  regexes = ['''(?i)(?:^|[-_.])(?:test|tests|testing|fake|dummy|example|placeholder|fixture|fictional|mock|sample|only|dev|your)(?:[-_.]|$)''', '''(?i)made-up|replace-with|change-?me''']
