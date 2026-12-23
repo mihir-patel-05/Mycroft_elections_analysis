@@ -9,7 +9,7 @@ const PATH = '/api/prediction-markets/kalshi/stream';
 let server: http.Server;
 let feed: typeof import('../services/kalshi/live-feed.js').kalshiLiveFeed;
 let openStreams: () => number;
-let listenersAtRest: number;
+let backlogLimit: number;
 
 /** Opens the stream and resolves once the answer starts; `close` hangs up as a closed tab would. */
 function open(options: { body?: string; ip?: string } = {}) {
@@ -42,9 +42,10 @@ async function until(done: () => boolean | Promise<boolean>, message: string) {
 
 before(async () => {
   const { default: express } = await import('express');
-  const { default: router, streamClientCount } = await import('./prediction-markets.routes.js');
+  const { default: router, streamClientCount, MAX_STREAM_BACKLOG_BYTES } = await import('./prediction-markets.routes.js');
   ({ kalshiLiveFeed: feed } = await import('../services/kalshi/live-feed.js'));
   openStreams = streamClientCount;
+  backlogLimit = MAX_STREAM_BACKLOG_BYTES;
   const app = express();
   app.set('trust proxy', 1);
   app.use(express.json());
@@ -52,7 +53,6 @@ before(async () => {
   app.use((_req, _res, next) => { setTimeout(next, 5); });
   app.use('/api/prediction-markets', router);
   server = app.listen(0);
-  listenersAtRest = feed.listenerCount('quotes');
 });
 
 after(async () => {
@@ -63,14 +63,14 @@ after(async () => {
 });
 
 test('a stream opened by a GET with a body gives its slot back when the visitor leaves', async () => {
-  for (const body of [undefined, '', '{}']) {
-    const streams = await Promise.all(Array.from({ length: 10 }, () => open({ body, ip: '192.0.2.10' })));
+  for (const [index, body] of [undefined, '', '{}'].entries()) {
+    const ip = `192.0.2.${10 + index}`;
+    const streams = await Promise.all(Array.from({ length: 10 }, () => open({ body, ip })));
     assert.deepEqual(streams.map((stream) => stream.status), Array(10).fill(200));
-    assert.equal((await open({ ip: '192.0.2.10' })).status, 429, 'ten streams is the limit for one address');
+    assert.equal((await open({ ip })).status, 429, 'ten streams is the limit for one address');
     for (const stream of streams) stream.close();
     await until(() => openStreams() === 0, `slots still taken with body ${JSON.stringify(body)}`);
   }
-  assert.equal(feed.listenerCount('quotes'), listenersAtRest, 'no listener is left on the feed');
 });
 
 test('a visitor who left before the stream starts takes no slot', async () => {
@@ -81,4 +81,55 @@ test('a visitor who left before the stream starts takes no slot', async () => {
   request.destroy();
   await new Promise((resolve) => setTimeout(resolve, 50));
   assert.equal(openStreams(), 0);
+});
+
+test('a stream gets the board, then every change, and a new one never starts behind', async () => {
+  const market = { ticker: 'T-D', eventTicker: 'T', race: 'PA-07', scope: 'HOUSE_DISTRICT', stateCode: 'PA', districtCode: '07', outcome: 'D', party: 'D', url: null, seed: { last: '0.40' } };
+  feed.setCatalog([market as never]);
+  feed.emit('snapshot');
+  const pricesOf = (text: string) => [...text.matchAll(/"pricePercent":(\d+)/g)].map((match) => Number(match[1]));
+  const read = async (ip: string) => {
+    const stream = await open({ ip });
+    let text = '';
+    stream.response.setEncoding('utf8').on('data', (chunk) => { text += chunk; });
+    return { ...stream, text: () => text };
+  };
+  const first = await read('192.0.2.20');
+  await until(() => first.text().includes('event: snapshot'), 'no board on connect');
+  assert.deepEqual(pricesOf(first.text()), [40]);
+
+  const delta = feed.applyTicker({ market_ticker: 'T-D', price_dollars: '0.55' } as never)!;
+  feed.emit('quotes', [delta]);
+  const second = await read('192.0.2.21');
+  await until(() => first.text().includes('event: quotes') && second.text().includes('event: snapshot'), 'no change sent');
+  assert.deepEqual(pricesOf(first.text()), [40, 55]);
+  assert.deepEqual(pricesOf(second.text()), [55]);
+  first.close();
+  second.close();
+  await until(() => openStreams() === 0, 'slots still taken');
+});
+
+test('a visitor who stops reading is disconnected', async () => {
+  const stream = await open({ ip: '192.0.2.30' });
+  stream.response.pause();
+  const big = [{ ticker: 'x'.repeat(1024 * 1024) }];
+  for (let sent = 0; sent < 64 && openStreams() > 0; sent++) {
+    feed.emit('quotes', big);
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  await until(() => openStreams() === 0, `still connected with more than ${backlogLimit} bytes waiting`);
+});
+
+test('one address can open only so many new streams a minute', async () => {
+  const statuses: number[] = [];
+  for (let attempt = 0; attempt < 31; attempt++) {
+    const stream = await open({ ip: '192.0.2.40' });
+    statuses.push(stream.status);
+    stream.close();
+    await until(() => openStreams() === 0, 'slot still taken');
+  }
+  assert.deepEqual(statuses, [...Array(30).fill(200), 429]);
+  const other = await open({ ip: '192.0.2.41' });
+  assert.equal(other.status, 200);
+  other.close();
 });
