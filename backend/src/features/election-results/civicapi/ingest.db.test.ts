@@ -930,6 +930,46 @@ test('a certified race left with the wrong winner takes the one its certified co
   assert.equal((await contest('GA')).currentSnapshotId, certified);
 }));
 
+test('the preview says when an opposed race has no winner call, or one for a candidate who does not lead the count', { skip: !testDatabaseUrl }, () => withDatabase(async (db) => {
+  const { source, contest } = await lockedRecord(db);
+  const warnings = async (state: string, input: Partial<Parameters<typeof previewEntry>[1]> = {}) =>
+    (await previewEntry(db, { state, type: 'CERTIFIED', races: [`${state}-SEN`], effectiveAt: '2026-11-20', sourceUrl: GA_PAGE, ...input })).races[0].warnings;
+  const [ga, me, fl] = [await contest('GA'), await contest('ME'), await contest('FL')];
+  const votes = ga.candidacies.map((candidacy) => ({ candidacyId: candidacy.id, name: candidacy.ballotName, votes: Number(ga.currentSnapshot!.candidateVotes.filter((vote) => vote.candidacyId === candidacy.id).sort((a, b) => Number(b.votes - a.votes))[0].votes) })).sort((a, b) => b.votes - a.votes);
+  const [leader, other] = votes;
+  const totalVotes = leader.votes + other.votes;
+  const counts = (first: number, second: number) => [{ race: 'GA-SEN', totalVotes, votes: [{ candidacyId: leader.candidacyId, votes: first }, { candidacyId: other.candidacyId, votes: second }] }];
+  assert.deepEqual(await warnings('GA'), [], 'the winner leads');
+
+  // The state's own count puts the other candidate ahead, or level; a correction is checked the same way.
+  const behind = new RegExp(`^The site shows ${leader.name} as the winner, but this count does not put them ahead`);
+  const flipped = counts(other.votes, leader.votes);
+  assert.equal((await warnings('GA', { counts: flipped })).length, 1);
+  assert.match((await warnings('GA', { counts: flipped }))[0], behind);
+  assert.match((await warnings('GA', { counts: counts(other.votes, other.votes) }))[0], behind);
+  const entry = await recordEntry(db, { state: 'GA', type: 'CERTIFIED', races: ['GA-SEN'], effectiveAt: '2026-11-20', sourceUrl: GA_PAGE }, await entryContext('2026-12-01T15:00:00Z'));
+  assert.match((await warnings('GA', { type: 'CORRECTED', effectiveAt: '2026-11-25', counts: flipped }))[0], behind);
+  await undoEntry(db, { state: 'GA', entryId: entry.entryId }, await entryContext('2026-12-01T16:00:00Z'));
+
+  await db.raceCall.deleteMany({ where: { contestId: { in: [ga.id, me.id, fl.id] } } });
+  const uncalled = await warnings('GA');
+  assert.equal(uncalled.length, 1);
+  assert.match(uncalled[0], /^No winner has been called/);
+  assert.deepEqual(await warnings('GA', { type: 'RECOUNT_STARTED' }), []);
+  // One candidate on the ballot needs no call.
+  await db.candidacy.update({ where: { id: other.candidacyId }, data: { ballotStatus: 'WRITE_IN' } });
+  assert.deepEqual(await warnings('GA'), []);
+
+  // Ranked choice and runoffs keep their own warning; a ranked-choice winner may trail on first choices.
+  assert.deepEqual((await warnings('ME')).map((line) => line.slice(0, 28)), ['Not decided on first choices']);
+  const trailing = me.currentSnapshot!.candidateVotes.sort((a, b) => Number(a.votes - b.votes))[0].candidacyId;
+  const call = { sourceId: source.id, calledAt: new Date('2026-11-04T03:00:00Z'), firstSeenAt: new Date('2026-11-04T03:00:00Z') };
+  await db.raceCall.create({ data: { ...call, contestId: me.id, candidacyId: trailing, kind: 'WINNER' } });
+  assert.deepEqual(await warnings('ME'), []);
+  await db.raceCall.createMany({ data: fl.candidacies.slice(0, 2).map((candidacy) => ({ ...call, contestId: fl.id, candidacyId: candidacy.id, kind: 'ADVANCED' as const })) });
+  assert.deepEqual((await warnings('FL')).map((line) => line.slice(0, 16)), ['Went to a runoff']);
+}));
+
 test('the most certified votes bring no winner in a ranked-choice race, a runoff, or a state that asks for a majority', { skip: !testDatabaseUrl }, () => withDatabase(async (db) => {
   const { source, finals, feed, contest } = await lockedRecord(db);
   const leaderOf = async (state: string) => {
