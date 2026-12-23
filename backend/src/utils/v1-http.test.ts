@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { AddressInfo } from 'node:net';
+import { format } from 'node:util';
 import express, { type Request, type Response } from 'express';
 import { AnswerStore, CACHE_POLICIES, cache, cacheDefaults, clearV1Cache, envelope, respondV1, setCache } from './v1-http.js';
 
@@ -59,6 +60,17 @@ test('a missing thing is a 404; a failure is an uncached 503 that the next reque
   const retried = fakeResponse();
   await respondV1(request(), retried.res, options(async () => envelope({ ok: true })));
   assert.equal(retried.seen.status, 200);
+});
+
+test('a key is logged as it is, never read as a format, and the reason is cleaned', async (t) => {
+  clearV1Cache();
+  const log = t.mock.method(console, 'error', () => {});
+  await respondV1(request(), fakeResponse().res, { ...options(async () => { throw new Error('GET /x?token=made-up-value failed'); }), key: 'place:%s:%o:%d%%' });
+  assert.equal(log.mock.calls.length, 1);
+  const parts = log.mock.calls[0].arguments as unknown[];
+  // With one argument the console has nothing to put in place of %s, so the line prints as written.
+  assert.equal(parts.length, 1);
+  assert.match(format(...parts), /^\[v1\] place:%s:%o:%d%% failed: Error: GET \/x\?token=\[redacted\] failed\n/);
 });
 
 test('a full store drops its oldest answers, by number and by size, and keeps the newest', async () => {
