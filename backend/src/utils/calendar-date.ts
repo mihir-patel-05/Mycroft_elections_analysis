@@ -6,7 +6,8 @@ export function parseCalendarDate(value: string | Date): Date {
   if (!match) throw new Error('Date must use YYYY-MM-DD format');
 
   const date = new Date(`${match[1]}-${match[2]}-${match[3]}T12:00:00.000Z`);
-  if (Number.isNaN(date.getTime())) throw new Error('Invalid calendar date');
+  // Date rolls a day that doesn't exist into the next month (February 31 becomes March 3), so compare what came out.
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== match[0]) throw new Error('Invalid calendar date');
   return date;
 }
 
