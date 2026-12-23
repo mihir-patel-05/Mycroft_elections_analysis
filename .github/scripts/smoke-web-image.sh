@@ -81,6 +81,10 @@ if [[ "$kind" == "public" ]]; then
   fi
   check "a missing asset is 404, not the app page" is "$(status /assets/no-such-file.js)" 404
   check "the page itself is not cached" has "$(header /index.html cache-control)" no-cache
+  # Folders in the build are app paths too, never a redirect to the container's own address.
+  for path in /data /geo /assets; do
+    check "$path loads the app" is "$(status "$path")" 200
+  done
   # Map and data files the screens fetch at run time.
   check "the district map file is served" is "$(status /geo/cd119.topo.json)" 200
 fi
