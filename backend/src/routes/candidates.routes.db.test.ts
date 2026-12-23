@@ -118,3 +118,11 @@ test('search takes % and _ as the characters they are', { skip: !testDatabaseUrl
   assert.equal(await count('PAT 50%'), 1);
   for (const search of ['%', 'PAT%50', 'ZZTES_', '\\', '5\\0']) assert.equal(await count(search), search === '%' ? 1 : 0, search);
 });
+
+test('the itemized rows are for admins only', { skip: !testDatabaseUrl }, async () => {
+  for (const kind of ['receipts', 'disbursements']) {
+    const { status, body } = await get(`/candidates/${id}/${kind}?cycle=${CYCLE}`);
+    assert.equal(status, 401, kind);
+    assert.equal(body.data, undefined, kind);
+  }
+});
