@@ -126,9 +126,7 @@ app.get('/', (req: Request, res: Response) => {
     endpoints: {
       health: '/api/health',
       candidates: '/api/candidates',
-      sync: '/api/sync',
     },
-    documentation: 'https://github.com/yourusername/2026midterms',
   });
 });
 
