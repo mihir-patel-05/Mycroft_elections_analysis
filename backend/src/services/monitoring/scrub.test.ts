@@ -168,6 +168,6 @@ test('scrub: no text makes it slow', () => {
   ]) {
     const text = part.repeat(Math.ceil(100_000 / part.length));
     const ms = cpuMs(() => scrubText(text));
-    assert(ms < 2000, `${JSON.stringify(part)} took ${Math.round(ms)} ms`);
+    assert(ms < 500, `${JSON.stringify(part)} took ${Math.round(ms)} ms`);
   }
 });
