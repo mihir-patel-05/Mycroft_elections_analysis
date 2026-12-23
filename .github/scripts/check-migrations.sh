@@ -74,12 +74,12 @@ for dir in backend/prisma/migrations backend/prisma/polls/migrations; do
       else
         problem "$sql removes or rewrites data. Confirm it cannot touch the locked 2026 record (docs/plans/lock-2026-record.md) and that a backup exists, then add a line to it, with a reason of at least 20 characters: -- data-change-approved: <reason>"
       fi
-      sed 's/^/    /' <<< "$destructive"
+      printf '%s\n' "$destructive" | sed 's/^/    /'
     fi
     loosened="$(grep -iE '(DROP[[:space:]]+(CONSTRAINT|TRIGGER|FUNCTION|POLICY|ROLE)|DISABLE[[:space:]]+(TRIGGER|ROW)|(GRANT|REVOKE)[[:space:]]|(ALTER|CREATE)[[:space:]]+(ROLE|USER))' <<< "$statements" || true)"
     if [[ -n "$loosened" ]]; then
       warn "This migration changes a constraint, a trigger or a right. Check that it is meant." "$sql"
-      sed 's/^/    /' <<< "$loosened"
+      printf '%s\n' "$loosened" | sed 's/^/    /'
     fi
     echo "New migration: $dir/$name"
   done <<< "$added"
