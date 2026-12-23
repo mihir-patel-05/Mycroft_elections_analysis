@@ -146,10 +146,14 @@ export async function setDeadlines(db: PrismaClient, inputs: DeadlineInput[]): P
   return rows.map((row) => row.stateCode);
 }
 
+// A longer line is no count or deadline, and matching one takes time that grows with the square of its length.
+const MAX_COUNT_LINE = 300;
+const MAX_DEADLINE_LINE = 2100;
+
 /** Deadlines pasted one per line: state, date and link, separated by tabs, commas or spaces. Anything after the link is a note. */
 export function parseDeadlines(text: string): DeadlineInput[] {
   return text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line, index) => {
-    const match = /^([A-Za-z]{2})[\s,]+(\d{4}-\d{2}-\d{2})[\s,]+(https?:\/\/[^\s]+?)(?:,?\s+(.*))?$/.exec(line);
+    const match = line.length > MAX_DEADLINE_LINE ? null : /^([A-Za-z]{2})[\s,]+(\d{4}-\d{2}-\d{2})[\s,]+(https?:\/\/[^\s]+?)(?:,?\s+(.*))?$/.exec(line);
     if (!match) throw new CertificationInputError(`Line ${index + 1}: write the state, the date and the link, like “WV, 2026-12-01, https://…”`);
     return { state: match[1], deadline: match[2], sourceUrl: match[3], notes: match[4] ?? null };
   });
@@ -168,6 +172,10 @@ export function parseCounts(text: string, races: Array<Pick<RaceTotals, 'race' |
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.replace(/"([\d,]+)"/g, '$1').trim();
     if (!line) continue;
+    if (line.length > MAX_COUNT_LINE) {
+      problems.push(`“${line.slice(0, 40)}…”: too long to be one candidate’s count`);
+      continue;
+    }
     const inFront = /^([A-Za-z]{2})-(SEN|AL|\d{1,2})\b[\s,|:]*/i.exec(line);
     const district = inFront?.[2].toUpperCase();
     const label = inFront ? `${inFront[1].toUpperCase()}-${district === 'AL' ? '00' : district!.padStart(2, '0')}` : race;
