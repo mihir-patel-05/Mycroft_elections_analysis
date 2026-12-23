@@ -23,8 +23,8 @@ export function testDatabase(name: 'TEST_DATABASE_URL' | 'TEST_POLLS_DATABASE_UR
 
 /**
  * Waits for a named lock in the test database and returns its release. `npm test` runs files side by side, so files
- * that use the same row, such as the "fec-full" lease, hold a lock to take turns. A crashed test's lock goes with its
- * connection.
+ * that use the same row, such as the "fec-full" lease, or that publish results in Serializable transactions, hold a
+ * lock to take turns. A crashed test's lock goes with its connection.
  */
 export async function holdTestLock(databaseUrl: string, name: string): Promise<() => Promise<void>> {
   const url = new URL(databaseUrl);

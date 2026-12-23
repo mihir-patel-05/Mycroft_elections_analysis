@@ -1,15 +1,20 @@
 import 'dotenv/config';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { test } from 'node:test';
+import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { PrismaClient } from '@prisma/client';
 import { ingestDay0Fixture } from './fixture-ingestion.js';
 import { publishSnapshot } from './publication.js';
-import { testDatabase } from '../../utils/test-database.js';
+import { holdTestLock, testDatabase } from '../../utils/test-database.js';
 
 const fixturePath = fileURLToPath(new URL('../../../prisma/fixtures/day0-provider-neutral.mock.json', import.meta.url));
 const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
+
+// civicapi/ingest.db.test.ts publishes snapshots in the same tables, and Postgres may refuse one of two Serializable transactions that run at once.
+let unlock = async () => {};
+before(async () => { if (testDatabaseUrl) unlock = await holdTestLock(testDatabaseUrl, 'publish-results'); });
+after(() => unlock());
 
 test('fictional fixture replay, correction, rejection, and publication ownership', { skip: !testDatabaseUrl }, async () => {
   const db = new PrismaClient({ datasources: { db: { url: testDatabaseUrl } } });

@@ -5,7 +5,7 @@ import { mkdtemp, readdir } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { after, before, test } from 'node:test';
 import { PrismaClient } from '@prisma/client';
 import { syncBallot } from '../../../services/ballot/ballot-sync.js';
 import { parseAggregate } from '../../../services/ballot/civicapi-ballot.js';
@@ -17,9 +17,14 @@ import { CivicApiIngestor, type IngestorOptions } from './ingestor.js';
 import { chooseTierA } from './tiers.js';
 import { CertificationInputError, certificationOverview, parseCounts, parseDeadlines, setDeadlines, stateTotals } from '../certification.js';
 import { entryHistory, previewEntry, recordEntry, recordFinalRound, undoEntry, type EntryContext } from '../certification-entry.js';
-import { testDatabase } from '../../../utils/test-database.js';
+import { holdTestLock, testDatabase } from '../../../utils/test-database.js';
 
 const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
+// Takes turns with fixture-ingestion.test.ts, which publishes snapshots too: see there.
+let unlock = async () => {};
+before(async () => { if (testDatabaseUrl) unlock = await holdTestLock(testDatabaseUrl, 'publish-results'); });
+after(() => unlock());
+
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
 
 async function reset(db: PrismaClient) {
