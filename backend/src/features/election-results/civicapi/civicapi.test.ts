@@ -76,6 +76,23 @@ test('impossible numbers reject one race and leave the others', () => {
   assert.deepEqual(parsed.issues.filter((issue) => issue.severity === 'ERROR').map((issue) => issue.code).sort(), ['INVALID_VOTES', 'PERCENT_OUT_OF_RANGE']);
 });
 
+test('a race with more votes than it could have is left out', () => {
+  const body = fixture('senate-aggregate.json');
+  body.region_results.ga.candidates[0].votes = 40_000_000;
+  const parsed = parseAggregateResults(body, 'SENATE', 2026);
+  assert(!parsed.races.some((race) => race.label === 'GA-SEN'));
+  assert.equal(parsed.races.length, 34);
+  assert.deepEqual(parsed.issues.filter((issue) => issue.severity === 'ERROR').map((issue) => issue.code), ['IMPOSSIBLE_VOTES']);
+});
+
+test('a race whose election_id is not a number is left out', () => {
+  const body = fixture('senate-aggregate.json');
+  body.region_results.ga.election_id = '87087/../87088';
+  const parsed = parseAggregateResults(body, 'SENATE', 2026);
+  assert(!parsed.races.some((race) => race.label === 'GA-SEN'));
+  assert.deepEqual(parsed.issues.filter((issue) => issue.severity === 'ERROR').map((issue) => issue.code), ['NO_ELECTION_ID']);
+});
+
 test('an unknown shape is an issue, never a crash', () => {
   const parsed = parseAggregateResults({ unexpected: true }, 'HOUSE', 2026);
   assert.equal(parsed.races.length, 0);
@@ -164,4 +181,12 @@ test('the finals job keeps reading results until Jan 31, 2027 unless told otherw
   delete process.env.CIVICAPI_FINALS_UNTIL;
   const { env } = await import('../../../config/env.js');
   assert.equal(env.CIVICAPI_FINALS_UNTIL?.toISOString(), '2027-01-31T00:00:00.000Z');
+});
+
+test('a partly configured document bucket names what is missing', async () => {
+  const { missingBucketSettings } = await import('./run.js');
+  const all = { RESULTS_ARTIFACT_BUCKET: 'b', RESULTS_ARTIFACT_BUCKET_ENDPOINT: 'https://s3.example', RESULTS_ARTIFACT_BUCKET_ACCESS_KEY_ID: 'id', RESULTS_ARTIFACT_BUCKET_SECRET_ACCESS_KEY: 'test' };
+  assert.deepEqual(missingBucketSettings(all), []);
+  assert.deepEqual(missingBucketSettings({}), []);
+  assert.deepEqual(missingBucketSettings({ ...all, RESULTS_ARTIFACT_BUCKET_ENDPOINT: ' '.trim() }), ['RESULTS_ARTIFACT_BUCKET_ENDPOINT']);
 });

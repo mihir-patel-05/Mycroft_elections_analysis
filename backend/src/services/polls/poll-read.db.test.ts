@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PrismaClient as PollsPrismaClient } from '@prisma-polls/client';
 import { getRaceAverages, getRacePolls, PollsNotLoadedError } from './poll-read.js';
-import { acceptPoll, listReviewQueue, PollReviewError, rejectPoll } from './poll-review.js';
+import { acceptPoll, listReviewQueue, PollDecidedError, PollReviewError, rejectPoll } from './poll-review.js';
 import { syncPolls } from './poll-sync.js';
 import { CANDIDATES, fakeVoteHubFetch, votehubPoll } from './test-fixtures.js';
 import { VoteHubClient } from './votehub-client.js';
+import { testDatabase } from '../../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_POLLS_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_POLLS_DATABASE_URL');
 const NOW = new Date('2026-10-28T12:00:00Z');
 
 // A source no real sync uses, so the test never touches real rows.
@@ -69,6 +70,9 @@ test('race polls and averages are read from published polls only, and reviews pu
     await assert.rejects(acceptPoll(db, nomatch.id, { reviewer: 'tester' }), PollReviewError);
     await assert.rejects(acceptPoll(db, nomatch.id, { raceCode: 'PA-07', reviewer: 'tester' }), /This is a Senate poll; PA-07 is a House race/);
 
+    // A code of the right shape for a race that does not exist is refused.
+    for (const raceCode of ['ZZ-SEN', 'PA-SEN']) await assert.rejects(acceptPoll(db, nomatch.id, { raceCode, reviewer: 'tester' }), /not a race on the 2026 ballot/);
+
     const accepted = await acceptPoll(db, primary.id, { reviewer: 'tester', now: NOW });
     assert.deepEqual([accepted.status, accepted.raceCode, accepted.reviewedBy], ['PUBLISHED', 'TX-SEN', 'tester']);
     assert.equal((await getRacePolls(db, 'TX-SEN', { now: NOW, source: SOURCE })).average.status, 'too_few');
@@ -77,7 +81,14 @@ test('race polls and averages are read from published polls only, and reviews pu
     const moved = await acceptPoll(db, nomatch.id, { raceCode: 'OH-SEN', reviewer: 'tester', now: NOW });
     assert.equal(moved.raceCode, 'OH-SEN');
     assert.ok(moved.answers.every((answer) => answer.candidateFecId === null));
-    const rejected = await rejectPoll(db, nomatch.id, { reviewer: 'tester', now: NOW });
+    // The decision stands until someone says they are replacing it.
+    for (const again of [() => rejectPoll(db, nomatch.id, { reviewer: 'other' }), () => acceptPoll(db, nomatch.id, { raceCode: 'TX-SEN', reviewer: 'other' }), () => rejectPoll(db, nomatch.id, { reviewer: 'other', replaces: 'REJECTED' })]) {
+      await assert.rejects(again(), (error: Error) => error instanceof PollDecidedError && /already published by tester/.test(error.message));
+    }
+    // Two admins replacing it at the same moment: one gets through.
+    const both = await Promise.allSettled(['one', 'two'].map((reviewer) => acceptPoll(db, nomatch.id, { raceCode: 'OH-SEN', reviewer, replaces: 'PUBLISHED', now: new Date(NOW.getTime() + 1000) })));
+    assert.equal(both.filter((result) => result.status === 'fulfilled').length, 1);
+    const rejected = await rejectPoll(db, nomatch.id, { reviewer: 'tester', now: NOW, replaces: 'PUBLISHED' });
     assert.equal(rejected.status, 'REJECTED');
     assert.equal((await getRacePolls(db, 'OH-SEN', { now: NOW, source: SOURCE })).totalPolls, 4);
     assert.equal((await listReviewQueue(db, { limit: 10, source: SOURCE })).total, 0);

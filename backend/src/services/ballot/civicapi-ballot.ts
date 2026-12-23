@@ -26,6 +26,7 @@ export interface BallotRace extends Race {
   label: string;
   /** civicAPI's region key (`ca-07`, `ga`). */
   regionKey: string;
+  /** civicAPI's `election_id`, or `house:ca-07` when it gave no usable one. */
   sourceContestId: string;
   name: string;
   special: boolean;
@@ -51,6 +52,9 @@ export function partyCode(party: string | null): string {
   if (/^(i|ind|independent|no party|nonpartisan|unaffiliated)/.test(value)) return 'I';
   return 'O';
 }
+
+/** civicAPI's race id. It goes into request paths and file names, so anything but digits is refused. */
+export const isElectionId = (value: string) => /^\d{1,12}$/.test(value);
 
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : typeof value === 'number' ? String(value) : '');
 const record = (value: unknown): Record<string, unknown> | null =>
@@ -153,11 +157,13 @@ export function parseAggregate(body: unknown, officeType: Race['officeType'], cy
       continue;
     }
     const name = text(region.name);
+    const electionId = text(region.election_id);
+    if (electionId && !isElectionId(electionId)) issues.push(`${label}: no usable election_id`);
     races.set(raceKey(race), {
       ...race,
       label,
       regionKey,
-      sourceContestId: text(region.election_id) || `${officeType.toLowerCase()}:${regionKey}`,
+      sourceContestId: isElectionId(electionId) ? electionId : `${officeType.toLowerCase()}:${regionKey}`,
       name: name || label,
       special: /special/i.test(name),
       candidates: parseCandidates(region.candidates, label, issues),

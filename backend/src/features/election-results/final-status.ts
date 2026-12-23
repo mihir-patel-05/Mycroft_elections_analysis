@@ -51,6 +51,17 @@ export function currentEvent<T extends RecordedEvent>(events: T[]): T | null {
   }, null);
 }
 
+/** What `isCertified` reads from a contest. */
+export const certifiedSelect = {
+  currentSnapshot: { select: { certification: true } },
+  certificationEvents: { include: { ingestionRun: { select: { id: true, metadata: true } } } },
+} as const;
+
+/** True when a race's result is certified: only an admin's entry changes it then, never a feed or a sync. */
+export function isCertified(contest: { currentSnapshot: { certification: string } | null; certificationEvents: RecordedEvent[] }): boolean {
+  return contest.currentSnapshot?.certification === 'CERTIFIED' || currentEvent(contest.certificationEvents)?.certification === 'CERTIFIED';
+}
+
 export interface FinalStatusInput {
   now: Date;
   stateCode: string | null;

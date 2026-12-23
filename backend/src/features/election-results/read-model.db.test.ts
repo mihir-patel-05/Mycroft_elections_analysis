@@ -4,8 +4,9 @@ import { test } from 'node:test';
 import { PrismaClient } from '@prisma/client';
 import { ElectionResultsResponseSchema } from './contracts.js';
 import { dbBootstrapPayload, dbCurrentResult, dbSourceStatusPayload, type ReadModelConfig } from './read-model.js';
+import { testDatabase } from '../../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
 const config: ReadModelConfig = { mockEnabled: true, enabledProviderKeys: [], staleAfterSeconds: 300 };
 
 // Read-only: fixture-ingestion.test.ts may move the current snapshot concurrently, so assertions

@@ -17,15 +17,16 @@
  *   this keeps the move from listing a poll twice or undoing an admin's decision.
  * - An admin's accept or reject (reviewed_at) is never overridden by a sync.
  * - A poll that disappears from VoteHub (retracted, or found to be fake) is
- *   rejected with review_reason "removed_from_source", but only when its type
- *   came back with at least half the polls seen before, so a truncated
- *   response can't hide everything. It is restored if it comes back.
+ *   rejected with review_reason "removed_from_source", but only when few of its
+ *   type are missing, so a response cut short can't hide them. Above that limit
+ *   they stay and an alert goes out. It is restored if it comes back.
  * - A type that comes back empty counts as failed: VoteHub answers a type name
  *   it doesn't know with an empty list.
  * - One failing poll type is recorded and the run moves on (PARTIAL).
  */
 import { createHash } from 'node:crypto';
 import { Prisma, type PrismaClient as PollsPrismaClient } from '@prisma-polls/client';
+import { reportAlert } from '../monitoring/sentry.js';
 import { indexCandidates, matchRace, type MatchedAnswer, type RaceCandidate, type RaceMatch } from './race-match.js';
 import {
   isRacePoll,
@@ -296,10 +297,10 @@ export async function syncPolls(
   }
   if (unchangedIds.length > 0) await db.poll.updateMany({ where: { id: { in: unchangedIds } }, data: { lastSeenAt: now, lastSyncRunId: run.id } });
 
-  const removed = await rejectRemoved(db, source, typeStats, parsed, now, log);
+  const { removed, kept } = await rejectRemoved(db, source, typeStats, parsed, now, log);
   const failedTypes = typeStats.filter((stats) => stats.error);
   const status: PollSyncStats['status'] = failedTypes.length === typeStats.length ? 'FAILED' : failedTypes.length > 0 ? 'PARTIAL' : 'SUCCEEDED';
-  const errors = failedTypes.map((stats) => `${stats.pollType}: ${stats.error}`);
+  const errors = [...failedTypes.map((stats) => `${stats.pollType}: ${stats.error}`), ...kept];
   await db.pollSyncRun.update({
     where: { id: run.id },
     data: {
@@ -331,7 +332,13 @@ export async function syncPolls(
   };
 }
 
-/** Reject unreviewed polls of a fully fetched type that this run no longer saw. */
+/** The most polls of one type that one run may hide: this share, or this many when the type has few. */
+const MAX_REMOVED_SHARE = 0.1;
+const MAX_REMOVED_FEW = 5;
+/** What was already alerted on: polls VoteHub dropped for good stay missing in every run. */
+const alerted = new Set<string>();
+
+/** Reject unreviewed polls of a fully fetched type that this run no longer saw. `kept` names the types with too many missing. */
 async function rejectRemoved(
   db: PollsPrismaClient,
   source: string,
@@ -339,8 +346,9 @@ async function rejectRemoved(
   seen: Map<string, ParsedPoll>,
   now: Date,
   log: (message: string) => void,
-): Promise<number> {
+): Promise<{ removed: number; kept: string[] }> {
   let removed = 0;
+  const kept: string[] = [];
   for (const stats of typeStats) {
     if (stats.error) continue;
     const where = { source, pollType: stats.pollType, reviewedAt: null, lastSeenAt: { lt: now }, status: { not: 'REJECTED' as const } };
@@ -348,12 +356,16 @@ async function rejectRemoved(
     if (missing === 0) continue;
     const before = await db.poll.count({ where: { source, pollType: stats.pollType, status: { not: 'REJECTED' } } });
     const seenNow = [...seen.values()].filter((poll) => poll.pollType === stats.pollType).length;
-    if (seenNow < before / 2) {
-      log(`  ${stats.pollType}: ${missing} stored polls missing, but only ${seenNow} of ${before} came back; keeping them`);
+    if (seenNow < before / 2 || missing > Math.max(MAX_REMOVED_FEW, before * MAX_REMOVED_SHARE)) {
+      kept.push(`${stats.pollType}: ${missing} of ${before} stored polls are missing from the source; kept them`);
+      log(`  ${kept.at(-1)}`);
       continue;
     }
     removed += (await db.poll.updateMany({ where, data: { status: 'REJECTED', reviewReason: REMOVED_FROM_SOURCE } })).count;
   }
   if (removed > 0) log(`  ${removed} polls no longer on VoteHub were hidden`);
-  return removed;
+  const news = kept.filter((item) => !alerted.has(item));
+  for (const item of news) alerted.add(item);
+  if (news.length > 0) reportAlert('polls-missing-from-source', 'VoteHub no longer returns many of the polls we show. They were kept; check whether it retracted them', { types: news.join('; ') });
+  return { removed, kept };
 }

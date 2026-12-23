@@ -6,8 +6,9 @@ import { PrismaClient as PollsPrismaClient } from '@prisma-polls/client';
 import { syncPolls } from '../services/polls/poll-sync.js';
 import { fakeVoteHubFetch, subjectPoll } from '../services/polls/test-fixtures.js';
 import { VoteHubClient } from '../services/polls/votehub-client.js';
+import { testDatabase } from '../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_POLLS_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_POLLS_DATABASE_URL');
 process.env.DATABASE_URL ||= 'postgresql://unused:unused@localhost:5432/unused';
 // The routes read the configured polls database; here that is the test one.
 if (testDatabaseUrl) process.env.POLLS_DATABASE_URL = testDatabaseUrl;

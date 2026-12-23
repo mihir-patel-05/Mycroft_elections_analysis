@@ -11,6 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { Prisma, type CertificationEventType, type CertificationStatus, type PrismaClient } from '@prisma/client';
 import { certificationRecord, type CertificationRecord } from './certification-record.js';
 import { calendarDate, CERTIFICATION_CYCLE, CertificationInputError, civicSourceId, easternDay, httpUrl, raceLabel, RECORDABLE_EVENTS, stateCode, type RecordableEvent } from './certification.js';
+import { reportAlert } from '../../services/monitoring/sentry.js';
 import { storePayload, type IngestOptions } from './civicapi/ingest.js';
 import { sha256 } from './civicapi/client.js';
 import { currentEvent, RANKED_CHOICE_STATES, standingEvents } from './final-status.js';
@@ -220,6 +221,9 @@ interface RaceWrite {
   } | null;
 }
 type RoundRow = { candidacyId: string; round: number; votes: number; isWinner: boolean; sourceUrl: string };
+/** A final round as the form shows it, to tell whether it changed since. */
+export type LoadedRound = Omit<RoundRow, 'sourceUrl'>;
+const roundsKey = (rows: LoadedRound[]) => rows.map((row) => `${row.candidacyId}:${row.round}:${row.votes}:${row.isWinner}`).sort().join(',');
 
 /** Kept in the entry's `ingestion_runs.metadata`. */
 interface EntryMetadata {
@@ -293,6 +297,9 @@ async function commit(db: PrismaClient, context: EntryContext, metadata: EntryMe
     const sha = sha256(bytes);
     return { write, bytes, sha, ...(await storePayload(context.store, { bytes, sha256: sha })) };
   }));
+  if (documents.some(({ stored }) => !stored)) {
+    reportAlert('certification-document-not-stored', 'A certification entry could not be saved to the document store. It is kept in the database instead', { entry: id });
+  }
   const run = () => db.$transaction(async (tx) => {
     await tx.ingestionRun.create({
       data: {
@@ -307,7 +314,7 @@ async function commit(db: PrismaClient, context: EntryContext, metadata: EntryMe
       const artifact = await tx.rawArtifact.create({
         data: {
           sourceId, ingestionRunId: id, status: 'VALIDATED', storageKey, contentSha256: sha, contentType: 'application/json', payloadByteSize: BigInt(bytes.byteLength),
-          sourceUrl: metadata.sourceUrl, fetchedAt: now, metadata: { ...(record ?? { entryId: id, race: write.race }), stored },
+          sourceUrl: metadata.sourceUrl, fetchedAt: now, metadata: { ...(record ?? { entryId: id, race: write.race }), stored, ...(stored ? {} : { document: bytes.toString() }) },
         },
         select: { id: true },
       });
@@ -317,7 +324,12 @@ async function commit(db: PrismaClient, context: EntryContext, metadata: EntryMe
       if (write.snapshot) await copySnapshot(tx, write, { id, artifactId: artifact.id, sha, now });
     }
     if (metadata.finalRound) {
-      const { contestId } = metadata.finalRound;
+      const { contestId, before } = metadata.finalRound;
+      // The rounds replaced must still be the ones this entry read: an undo puts them back, and a retry may run after another save.
+      const stored = await tx.rankedChoiceRound.findMany({ where: { contestId }, select: { candidacyId: true, round: true, votes: true, isWinner: true } });
+      if (roundsKey(stored.map((row) => ({ ...row, votes: Number(row.votes) }))) !== roundsKey(before)) {
+        throw new CertificationInputError(`${metadata.races.join(', ')}: the final round changed meanwhile. Reload the page and check it again`);
+      }
       await tx.rankedChoiceRound.deleteMany({ where: { contestId } });
       await tx.rankedChoiceRound.createMany({ data: metadata.finalRound.after.map((row) => ({ ...row, contestId, votes: BigInt(row.votes) })) });
     }
@@ -366,11 +378,14 @@ export async function recordEntry(db: PrismaClient, input: EntryInput, context: 
 
 /**
  * Records the round that decided a race: ranked choice's final round (AK, ME), shown beside first choices, or the
- * certified result of a runoff, which also certifies the race on `certifiedAt`.
+ * certified result of a runoff, which also certifies the race on `certifiedAt`. `expected` is the final round the form
+ * loaded: when another editor has saved one since, the entry is refused and nothing is written.
  */
 export async function recordFinalRound(db: PrismaClient, input: {
   contestId: string; round: number; sourceUrl: string; certifiedAt?: string | null; results: Array<{ candidacyId: string; votes: number; isWinner: boolean }>;
-}, context: EntryContext): Promise<{ entryId: string; saved: number }> {
+  /** How the state decided an exact tie. Required for one, and used for nothing else. */
+  tieNote?: string | null;
+}, context: EntryContext, expected?: LoadedRound[]): Promise<{ entryId: string; saved: number }> {
   const now = context.now ?? new Date();
   if (!Number.isInteger(input.round) || input.round < 1) throw new CertificationInputError('The round is a whole number, 1 or more');
   if (input.results.length < 2) throw new CertificationInputError('A final round has at least two candidates');
@@ -381,6 +396,9 @@ export async function recordFinalRound(db: PrismaClient, input: {
   const [contest] = await loadContests(db, { id: input.contestId });
   if (!contest) throw new CertificationInputError('No such race');
   const race = labelOf(contest);
+  if (expected && roundsKey(expected) !== roundsKey(contest.rankedChoiceRounds.map((row) => ({ ...row, votes: Number(row.votes) })))) {
+    throw new CertificationInputError(`${race}: the final round changed since this page loaded. Reload the page and check it again`);
+  }
   const onBallot = new Set(contest.candidacies.map((candidacy) => candidacy.id));
   if (input.results.some((result) => !onBallot.has(result.candidacyId))) throw new CertificationInputError('A candidate is not on this race’s ballot');
 
@@ -396,12 +414,18 @@ export async function recordFinalRound(db: PrismaClient, input: {
     if (standing && effectiveAt < standing.effectiveAt) throw new CertificationInputError(`The runoff’s date is before this race’s last entry (${dateLabel.format(standing.effectiveAt)})`);
     if (effectiveAt <= contest.electionEvent.electionDate) throw new CertificationInputError('The date is before the election');
   }
+  // The winner is marked apart from the votes, so a wrong click must not publish the loser.
+  const winner = input.results.find((result) => result.isWinner)!;
+  if (input.results.some((result) => result.votes > winner.votes)) throw new CertificationInputError('The candidate marked as the winner has fewer votes than another. Check the votes and the winner');
+  const tied = input.results.some((result) => result !== winner && result.votes === winner.votes);
+  const notes = tied ? input.tieNote?.trim() || null : null;
+  if (tied && !notes) throw new CertificationInputError('The top candidates are tied. Say how the state decided the winner');
   const snapshotId = contest.currentSnapshot?.id ?? null;
   if (runoff && (!snapshotId || !totals(contest))) throw new CertificationInputError(`${race}: no count is stored for this race yet`);
   const record = certificationRecord(contest.currentSnapshot?.rawArtifact?.metadata);
   const entryId = await commit(db, context, {
     mode: 'certification', action: 'FINAL_ROUND', state: contest.stateCode!, by: context.by, type: runoff ? 'CERTIFIED' : null,
-    effectiveAt: effectiveAt?.toISOString() ?? null, sourceUrl, notes: null, races: [race],
+    effectiveAt: effectiveAt?.toISOString() ?? null, sourceUrl, notes, races: [race],
     finalRound: {
       contestId: contest.id,
       before: contest.rankedChoiceRounds.map((row) => ({ ...row, votes: Number(row.votes) })),
@@ -409,7 +433,7 @@ export async function recordFinalRound(db: PrismaClient, input: {
     },
   }, [{
     contestId: contest.id, race, expectedSnapshotId: snapshotId,
-    event: effectiveAt && { type: 'CERTIFIED', certification: 'CERTIFIED', effectiveAt, notes: null },
+    event: effectiveAt && { type: 'CERTIFIED', certification: 'CERTIFIED', effectiveAt, notes },
     snapshot: effectiveAt && {
       baseId: snapshotId!, certification: 'CERTIFIED', counts: null,
       record: { countsFrom: record?.countsFrom ?? 'AS_COUNTED', replacedSnapshotId: snapshotId!, lastUnofficial: lastUnofficial(contest) },

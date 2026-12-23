@@ -48,6 +48,14 @@ test('an aggregate becomes races with their ballot candidates, placeholders drop
   assert.deepEqual(parseAggregate({ nope: true }, 'SENATE', 2026).issues, ['SENATE aggregate has no region_results']);
 });
 
+test('a race id that is not a number is never used: it would go into request paths', () => {
+  for (const election_id of ['../admin', '87087/../1', '87087?x=1']) {
+    const parsed = parseAggregate({ region_results: { 'ca-07': { election_id, name: 'x', candidates: [{ name: 'Doris Matsui' }] } } }, 'HOUSE', 2026);
+    assert.equal(parsed.races[0].sourceContestId, 'house:ca-07');
+    assert.ok(parsed.issues.includes('CA-07: no usable election_id'));
+  }
+});
+
 test('party names reduce to short codes', () => {
   assert.deepEqual(['Democratic', 'Republican', 'Libertarian', 'Green', 'No Party Preference', 'Independent', 'Constitution', null].map(partyCode),
     ['D', 'R', 'L', 'G', 'I', 'I', 'O', 'O']);

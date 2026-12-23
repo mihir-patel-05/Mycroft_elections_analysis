@@ -6,9 +6,11 @@
  * - at least two of its answers are FEC candidates in the same race, and no
  *   other race matches as many;
  * - those candidates come from at least two parties (one-party polls are
- *   almost always primaries).
+ *   almost always primaries);
+ * - the state and district the record names, if any, are that race's. They
+ *   also break ties.
  * Anything else is kept with a review reason, and never shown until an admin
- * accepts it. A state or district the record names only breaks ties.
+ * accepts it.
  */
 import { houseDistrict } from '../election.service.js';
 import { normalizeParty, type ParsedRacePoll, type PollOfficeCode } from './votehub-client.js';
@@ -24,7 +26,7 @@ export interface RaceCandidate {
   district: string | null;
 }
 
-export type ReviewReason = 'no_race_match' | 'ambiguous_race' | 'likely_primary';
+export type ReviewReason = 'no_race_match' | 'ambiguous_race' | 'likely_primary' | 'other_race_named';
 
 export interface MatchedAnswer {
   choice: string;
@@ -122,6 +124,15 @@ interface Scored {
   matches: Map<string, RaceCandidate>;
 }
 
+/** True when the record names another state than the race's, or another district in it. */
+function namesOtherRace(poll: ParsedRacePoll, race: RaceCandidate): boolean {
+  if (poll.stateHint && poll.stateHint !== race.state) return true;
+  // "00" is an at-large seat; for any other race it says no more than an empty field.
+  if (race.office !== 'HOUSE' || !poll.districtHint || poll.districtHint === '00') return false;
+  // Some records write an at-large seat as district 1.
+  return houseDistrict(race.state, poll.districtHint) !== race.district;
+}
+
 export function matchRace(poll: ParsedRacePoll, races: Map<string, RaceCandidate[]>): RaceMatch {
   const named = poll.answers.filter((answer) => !isOtherAnswer(answer.choice));
   const scored: Scored[] = [];
@@ -167,13 +178,14 @@ export function matchRace(poll: ParsedRacePoll, races: Map<string, RaceCandidate
     };
   });
   const parties = new Set(answers.filter((answer) => answer.candidateFecId && answer.party).map((answer) => answer.party));
+  const reviewReason: ReviewReason | null = parties.size < 2 ? 'likely_primary' : namesOtherRace(poll, race.candidates[0]) ? 'other_race_named' : null;
   return {
     raceCode: race.code,
     office: poll.office,
     state: race.candidates[0].state,
     district: race.candidates[0].district,
-    status: parties.size >= 2 ? 'PUBLISHED' : 'NEEDS_REVIEW',
-    reviewReason: parties.size >= 2 ? null : 'likely_primary',
+    status: reviewReason ? 'NEEDS_REVIEW' : 'PUBLISHED',
+    reviewReason,
     answers,
   };
 }

@@ -12,14 +12,17 @@ import { houseDistrict } from '../election.service.js';
 import { candidateService } from '../candidate.service.js';
 import { financeService } from '../finance.service.js';
 import { fecApiService, type FECCandidate } from '../fec-api.service.js';
+import { certifiedSelect, isCertified } from '../../features/election-results/final-status.js';
 import { ballotRaces, raceKey } from '../../utils/races.js';
 import { majorParty, nameParts, sameFirstName, sharesSurname } from '../../utils/person-name.js';
-import { parseAggregate, type BallotCandidate, type BallotRace } from './civicapi-ballot.js';
+import { isElectionId, parseAggregate, type BallotCandidate, type BallotRace } from './civicapi-ballot.js';
 
 export const CIVICAPI_SOURCE_KEY = 'civicapi';
 const ATTRIBUTION = 'Ballot and results: civicAPI (civicapi.org), aggregated from state and county election offices. Unofficial until certified.';
 // Fewer races than this means the aggregate is incomplete or its shape changed; nothing is written.
 const MIN_SHARE = 0.9;
+// Fewer candidates than this share of the ones stored for the same races is a fault at the source, not withdrawals.
+const MIN_CANDIDATE_SHARE = 0.9;
 // OpenFEC name searches per run, for major-party nominees the FEC sync never loaded.
 const MAX_FEC_LOOKUPS = 60;
 
@@ -60,6 +63,8 @@ export interface BallotSyncReport {
   writeIns: string[];
   racesWithoutCandidates: string[];
   unmatched: string[];
+  /** Certified races left as they are, where civicAPI now lists the candidates differently. */
+  certifiedDiffers: string[];
   issues: string[];
 }
 
@@ -301,15 +306,45 @@ async function upsertParty(tx: Prisma.TransactionClient, candidate: BallotCandid
   return party.id;
 }
 
-/** Writes one race's contest and ballot candidates in one transaction. */
+/**
+ * How civicAPI's list differs from the candidates stored for a certified race, or null when the race is not certified.
+ * A certified result takes its names and parties from these rows, so the sync leaves them alone.
+ */
+async function certifiedDifferences(db: Prisma.TransactionClient, sourceId: string, electionId: string, planned: PlannedCandidate[]): Promise<string[] | null> {
+  const contest = await db.contest.findUnique({
+    where: { legacyElectionId: electionId },
+    select: {
+      ...certifiedSelect,
+      candidacies: { where: { sourceId }, select: { sourceCandidateId: true, ballotName: true, ballotStatus: true, party: { select: { name: true } } } },
+    },
+  });
+  if (!contest || !isCertified(contest)) return null;
+  const describe = (name: string | null, party: string | null) => `${name ?? 'no name'} (${party ?? 'no party'})`;
+  const listed = new Map(planned.map((candidate) => [candidate.sourceCandidateId, candidate]));
+  const differences: string[] = [];
+  for (const row of contest.candidacies) {
+    const candidate = listed.get(row.sourceCandidateId ?? '');
+    const stored = describe(row.ballotName, row.party?.name ?? null);
+    if (!candidate) {
+      if (row.ballotStatus !== 'WITHDRAWN') differences.push(`no longer lists ${stored}`);
+    } else if (describe(candidate.name, candidate.party) !== stored) differences.push(`lists ${stored} as ${describe(candidate.name, candidate.party)}`);
+  }
+  const stored = new Set(contest.candidacies.map((row) => row.sourceCandidateId));
+  for (const candidate of planned) if (!stored.has(candidate.sourceCandidateId)) differences.push(`adds ${describe(candidate.name, candidate.party)}`);
+  return differences;
+}
+
+/** Writes one race's contest and ballot candidates in one transaction. Returns what a certified race would have changed; nothing is written to it. */
 async function writeRace(
   db: PrismaClient,
   ids: { sourceId: string; eventId: string; electionId: string },
   race: BallotRace,
   planned: PlannedCandidate[],
   parties: Map<string, string>,
-): Promise<void> {
-  await db.$transaction(async (tx) => {
+): Promise<string[]> {
+  return db.$transaction(async (tx) => {
+    const certified = await certifiedDifferences(tx, ids.sourceId, ids.electionId, planned);
+    if (certified) return certified;
     const contest = await tx.contest.upsert({
       where: { legacyElectionId: ids.electionId },
       create: {
@@ -323,9 +358,12 @@ async function writeRace(
         stateCode: race.state,
         districtCode: race.district,
       },
-      update: { sourceId: ids.sourceId, sourceContestId: race.sourceContestId, name: race.name },
+      // Results are matched by civicAPI's id, so a run without one keeps the id stored.
+      update: { sourceId: ids.sourceId, ...(isElectionId(race.sourceContestId) ? { sourceContestId: race.sourceContestId } : {}), name: race.name },
       select: { id: true },
     });
+    // No list says nothing about who is on the ballot, so the candidates stored stay.
+    if (planned.length === 0) return [];
     const existing = await tx.candidacy.findMany({
       where: { contestId: contest.id, sourceId: ids.sourceId },
       select: { id: true, personId: true, sourceCandidateId: true, _count: { select: { votes: true } } },
@@ -383,6 +421,7 @@ async function writeRace(
       where: { electionId: ids.electionId, ballotStatus: 'CONFIRMED', id: { notIn: linkIds } },
       data: { ballotStatus: 'UNCONFIRMED' },
     });
+    return [];
   }, { timeout: 30_000 });
 }
 
@@ -410,7 +449,7 @@ export async function syncBallot(options: {
 
   const report: BallotSyncReport = {
     applied: options.apply, races: 0, candidates: 0, matchedToFec: 0, crossDistrict: [], duplicatesResolved: [], loadedFromFec: [],
-    writeIns: [], racesWithoutCandidates: [], unmatched: [], issues,
+    writeIns: [], racesWithoutCandidates: [], unmatched: [], certifiedDiffers: [], issues,
   };
   const firstPass = races.flatMap((race) => {
     const electionId = electionIds.get(raceKey(race));
@@ -487,9 +526,16 @@ export async function syncBallot(options: {
     update: {},
     select: { id: true },
   });
+  const stored = await db.candidacy.count({
+    where: { sourceId: source.id, ballotStatus: { in: ['BALLOT_CONFIRMED', 'WRITE_IN'] }, contest: { legacyElectionId: { in: plans.map(({ electionId }) => electionId) } } },
+  });
+  const listed = plans.reduce((sum, { planned }) => sum + planned.length, 0);
+  if (listed < stored * MIN_CANDIDATE_SHARE) throw new Error(`civicAPI lists ${listed} candidates in races where ${stored} are stored; not writing. Races without a list: ${plans.filter(({ planned }) => planned.length === 0).length}`);
+
   const parties = new Map<string, string>();
   for (const { race, electionId, planned } of plans) {
-    await writeRace(db, { sourceId: source.id, eventId: event.id, electionId }, race, planned, parties);
+    const differences = await writeRace(db, { sourceId: source.id, eventId: event.id, electionId }, race, planned, parties);
+    if (differences.length > 0) report.certifiedDiffers.push(`${race.label}: civicAPI ${differences.join(', ')}`);
   }
   return report;
 }
@@ -501,7 +547,8 @@ export function logBallotReport(report: BallotSyncReport): void {
   if (report.loadedFromFec.length > 0) console.log(`🗳️  ${report.loadedFromFec.length} ${report.applied ? 'loaded' : 'would be loaded'} from an OpenFEC name search: ${report.loadedFromFec.join('; ')}`);
   if (report.crossDistrict.length > 0) console.log(`🗳️  ${report.crossDistrict.length} matched to an FEC record filed under another district: ${report.crossDistrict.join('; ')}`);
   if (report.writeIns.length > 0) console.log(`🗳️  ${report.writeIns.length} declared write-ins kept off the ballot list: ${report.writeIns.join('; ')}`);
-  if (report.racesWithoutCandidates.length > 0) console.warn(`⚠️  No ballot candidates listed for: ${report.racesWithoutCandidates.join(', ')}`);
+  if (report.racesWithoutCandidates.length > 0) console.warn(`⚠️  No ballot candidates listed for these races; any stored stay: ${report.racesWithoutCandidates.join(', ')}`);
   if (report.unmatched.length > 0) console.log(`🗳️  ${report.unmatched.length} ballot candidates have no FEC record: ${report.unmatched.join('; ')}`);
+  if (report.certifiedDiffers.length > 0) console.warn(`⚠️  Certified races left as they are; compare civicAPI's list with the state's page: ${report.certifiedDiffers.join('; ')}`);
   if (report.issues.length > 0) console.warn(`⚠️  ${report.issues.length} civicAPI issue(s): ${report.issues.join('; ')}`);
 }

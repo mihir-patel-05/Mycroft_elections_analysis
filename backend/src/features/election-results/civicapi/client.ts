@@ -108,6 +108,11 @@ export class CivicApiClient {
     };
   }
 
+  /** Asks for the whole document next time, even if it has not changed: one held back needs to be seen again. */
+  forget(sourceUrl: string) {
+    this.etags.delete(sourceUrl);
+  }
+
   /** GET `path` (`race/87528`), retried with jitter on a timeout, network error or 5xx, within `attempts` and `retryWindowMs`. */
   async get(path: string): Promise<FetchedDocument> {
     const url = this.url(path);

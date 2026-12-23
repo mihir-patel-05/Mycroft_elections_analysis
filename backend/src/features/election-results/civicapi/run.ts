@@ -5,10 +5,17 @@
  */
 import type { PrismaClient } from '@prisma/client';
 import { env } from '../../../config/env.js';
+import { reportAlert } from '../../../services/monitoring/sentry.js';
 import { CivicApiClient } from './client.js';
 import { artifactStoreFromSettings } from '../artifact-store.js';
 import { CivicApiIngestor, type FinalsFilter, type FinalsReport, type IngestorOptions } from './ingestor.js';
 import { CIVICAPI_PARSER_VERSION } from './parser.js';
+
+/** The bucket settings that are missing while others are set: documents then go to this container's disk, which a deploy wipes. */
+export function missingBucketSettings(settings: Record<string, string | undefined>): string[] {
+  const missing = ['RESULTS_ARTIFACT_BUCKET', 'RESULTS_ARTIFACT_BUCKET_ENDPOINT', 'RESULTS_ARTIFACT_BUCKET_ACCESS_KEY_ID', 'RESULTS_ARTIFACT_BUCKET_SECRET_ACCESS_KEY'].filter((name) => !settings[name]);
+  return missing.length < 4 ? missing : [];
+}
 
 export function ingestorOptionsFromEnv(overrides: Partial<IngestorOptions> = {}): IngestorOptions {
   return {
@@ -70,6 +77,8 @@ export function startIngestorLoop(db: PrismaClient, options: { fetchImpl?: typeo
   const finals = env.CIVICAPI_FINALS_MODE;
   const intervalMs = finals ? env.CIVICAPI_FINALS_INTERVAL_MINUTES * 60_000 : settings.intervalSeconds * 1000;
   const ingestor = new CivicApiIngestor(db, civicClientFromEnv(options.fetchImpl), settings);
+  const missing = missingBucketSettings(process.env);
+  if (missing.length > 0) reportAlert('results-bucket-incomplete', 'The results document bucket is only partly set up, so source documents go to a disk that a deploy wipes', { missing: missing.join(', ') });
   let stopped = false;
   let timer: NodeJS.Timeout | null = null;
   let wake: (() => void) | null = null;

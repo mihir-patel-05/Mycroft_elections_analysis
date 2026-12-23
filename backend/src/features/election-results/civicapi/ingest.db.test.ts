@@ -1,12 +1,15 @@
 import 'dotenv/config';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtemp, readdir } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { PrismaClient } from '@prisma/client';
+import { syncBallot } from '../../../services/ballot/ballot-sync.js';
 import { parseAggregate } from '../../../services/ballot/civicapi-ballot.js';
+import { ballotRaces } from '../../../utils/races.js';
 import { ElectionResultsResponseSchema } from '../contracts.js';
 import { dbBootstrapPayload, dbCurrentResult, type ReadModelConfig } from '../read-model.js';
 import { CivicApiClient } from './client.js';
@@ -14,8 +17,9 @@ import { CivicApiIngestor, type IngestorOptions } from './ingestor.js';
 import { chooseTierA } from './tiers.js';
 import { CertificationInputError, certificationOverview, parseCounts, parseDeadlines, setDeadlines, stateTotals } from '../certification.js';
 import { entryHistory, previewEntry, recordEntry, recordFinalRound, undoEntry, type EntryContext } from '../certification-entry.js';
+import { testDatabase } from '../../../utils/test-database.js';
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
 
 async function reset(db: PrismaClient) {
@@ -70,12 +74,17 @@ async function seedCatalog(db: PrismaClient) {
 /** Serves documents by civicAPI race id; `docs` can be swapped between cycles. */
 function server(docs: Record<string, unknown>) {
   const requests: string[] = [];
-  const fetchImpl = (async (url: string) => {
+  const options = { useEtags: false };
+  const fetchImpl = (async (url: string, init?: RequestInit) => {
     const id = /\/race\/(\d+)$/.exec(url)?.[1] ?? '';
     requests.push(id);
-    return id in docs ? new Response(JSON.stringify(docs[id]), { status: 200, headers: { 'content-type': 'application/json' } }) : new Response('{}', { status: 404 });
+    if (!(id in docs)) return new Response('{}', { status: 404 });
+    // The recorded documents carry no ETag; `useEtags` answers 304 for one the client already has.
+    const etag = `"${createHash('sha256').update(JSON.stringify(docs[id])).digest('hex')}"`;
+    if (options.useEtags && new Headers(init?.headers).get('if-none-match') === etag) return new Response(null, { status: 304 });
+    return new Response(JSON.stringify(docs[id]), { status: 200, headers: { 'content-type': 'application/json', ...(options.useEtags ? { etag } : {}) } });
   }) as typeof fetch;
-  return { docs, requests, fetchImpl };
+  return { docs, requests, fetchImpl, options };
 }
 
 async function ingestor(db: PrismaClient, fetchImpl: typeof fetch, options: Partial<IngestorOptions>) {
@@ -672,6 +681,30 @@ test('final rounds, runoffs, deadlines and the overview; wrong input writes noth
   assert.equal(rcv?.data?.finalStatus?.rankedChoiceFinalRound?.round, 3);
   assert.equal(rcv?.data?.finalStatus?.rankedChoiceFinalRound?.results[0].votes, 160_000);
   await assert.rejects(recordFinalRound(db, { ...round(1, 1), results: round(1, 1).results.map((result) => ({ ...result, isWinner: true })) }, await entryContext('2026-12-01T15:15:00Z')), /exactly one winner/);
+  // A form that loaded before another editor's save is refused, and what is stored stays; one that is up to date is saved.
+  const loaded = () => stateTotals(db, 'AK').then((races) => races.find((race) => race.race === 'AK-SEN')!.rankedChoice);
+  const shown = await loaded();
+  await assert.rejects(recordFinalRound(db, round(170_000, 150_000), await entryContext('2026-12-01T15:15:00Z'), []), /changed since this page loaded/);
+  await assert.rejects(recordFinalRound(db, round(170_000, 150_000), await entryContext('2026-12-01T15:15:00Z'), shown.map((row) => ({ ...row, votes: row.votes + 1 }))), /changed since this page loaded/);
+  assert.deepEqual(await loaded(), shown);
+  const current = await recordFinalRound(db, round(170_000, 150_000), await entryContext('2026-12-01T15:15:00Z'), shown);
+  await undoEntry(db, { state: 'AK', entryId: current.entryId }, await entryContext('2026-12-01T15:16:00Z'));
+  assert.deepEqual(await loaded(), shown);
+  // Two saves at the same moment: one is kept whole, and undoing it gives back what it replaced.
+  const at = await entryContext('2026-12-01T15:17:00Z');
+  const both = await Promise.allSettled([171_000, 172_000].map((votes) => recordFinalRound(db, round(votes, 150_000), at, shown)));
+  const saved = both.filter((result) => result.status === 'fulfilled');
+  assert.equal(saved.length, 1, JSON.stringify(both.map((result) => (result.status === 'rejected' ? String(result.reason) : result.status))));
+  await undoEntry(db, { state: 'AK', entryId: saved[0].value.entryId }, await entryContext('2026-12-01T15:18:00Z'));
+  assert.deepEqual(await loaded(), shown);
+  // The marked winner needs the most votes; an exact tie needs a note on how the state decided it.
+  const entries = await db.ingestionRun.count({ where: { sourceId: source.id } });
+  await assert.rejects(recordFinalRound(db, round(150_000, 160_000), await entryContext('2026-12-01T15:15:00Z')), /fewer votes than another/);
+  await assert.rejects(recordFinalRound(db, round(150_000, 150_000), await entryContext('2026-12-01T15:15:00Z')), /tied/);
+  assert.equal(await db.ingestionRun.count({ where: { sourceId: source.id } }), entries);
+  const byLot = await recordFinalRound(db, { ...round(150_000, 150_000), tieNote: 'Decided by a coin toss on Dec 1' }, await entryContext('2026-12-01T15:19:00Z'));
+  assert.equal((await entryHistory(db, 'AK'))[0].notes, 'Decided by a coin toss on Dec 1');
+  await undoEntry(db, { state: 'AK', entryId: byLot.entryId }, await entryContext('2026-12-01T15:20:00Z'));
 
   // A race that went to a runoff: the first round is certified, then the runoff's own result.
   const fl = await contest('FL');
@@ -726,6 +759,180 @@ test('final rounds, runoffs, deadlines and the overview; wrong input writes noth
   // One candidate left out is an error, never 0 votes.
   await assert.rejects(recordEntry(db, { ...entry, counts: [{ race: 'GA-SEN', totalVotes: leader.votes, votes: [{ candidacyId: leader.candidacyId, votes: leader.votes }] }] }, context), /no certified count for/);
   assert.equal(await db.certificationEvent.count({ where: { sourceId: source.id } }), events);
+}));
+
+test('a count that collapses is held, and so is a second winner', { skip: !testDatabaseUrl }, () => withDatabase(async (db) => {
+  const { source, finals, feed, contest } = await lockedRecord(db);
+  const ga = await contest('GA');
+  // As on a feed that answers "not modified": what is held must still be read again.
+  feed.options.useEtags = true;
+  const georgia = feed.docs[87087] as { candidates: Array<{ name: string; votes: number; winner: boolean }> };
+  const counts = georgia.candidates.map((candidate) => candidate.votes);
+  const setCounts = (share: number) => georgia.candidates.forEach((candidate, index) => { candidate.votes = Math.round(counts[index] * share); });
+  const current = async () => (await contest('GA')).currentSnapshotId;
+  const pass = () => finals.finalsPass({ states: ['GA'] });
+  const standing = async () => (await db.raceCall.findMany({ where: { contestId: ga.id, kind: 'WINNER', retractedAt: null }, select: { candidacy: { select: { ballotName: true } } } })).map((call) => call.candidacy.ballotName);
+  const before = await current();
+  const [winner, other] = [...georgia.candidates].sort((a, b) => Number(b.winner) - Number(a.winner));
+  assert.deepEqual(await standing(), [winner.name]);
+
+  // No votes at all: held for as long as it lasts, and the calls in that document are not read either.
+  setCounts(0);
+  winner.winner = false;
+  for (let index = 0; index < 4; index++) assert.deepEqual([(await pass()).published, await current()], [0, before]);
+  assert.deepEqual(await standing(), [winner.name]);
+  assert(await db.ingestionError.findFirst({ where: { ingestionRun: { sourceId: source.id }, code: 'RACE_REJECTED', message: { contains: 'votes to none' } } }));
+  winner.winner = true;
+
+  // A tenth of the votes: held twice, then the third document in a row confirms it. One good document in between starts over.
+  setCounts(0.1);
+  assert.equal((await pass()).published, 0);
+  setCounts(1);
+  await pass();
+  setCounts(0.1);
+  assert.deepEqual([(await pass()).published, (await pass()).published], [0, 0]);
+  assert.equal(await current(), before);
+  assert.equal((await pass()).published, 1);
+  // Ordinary corrections, up or down, publish at once.
+  setCounts(0.09);
+  assert.equal((await pass()).published, 1);
+  setCounts(0.99);
+  assert.equal((await pass()).published, 1);
+
+  // Two winners in one document: the first call stands and the second is never added.
+  other.winner = true;
+  for (let index = 0; index < 3; index++) await pass();
+  assert.deepEqual(await standing(), [winner.name]);
+  // The feed moves the call: the new one is added when the old one is retracted, so the two never stand together.
+  winner.winner = false;
+  await pass();
+  assert.deepEqual(await standing(), [winner.name]);
+  await pass();
+  assert.deepEqual(await standing(), [other.name]);
+}));
+
+test('a document that could not be stored is stored later; a certification entry is then kept in the database', { skip: !testDatabaseUrl }, () => withDatabase(async (db) => {
+  const { source, feed } = await lockedRecord(db);
+  let down = true;
+  const artifactStore = { describe: 'test store', put: async (name: string) => { if (down) throw new Error('store is down'); return `test:${name}`; } };
+  const pass = await ingestor(db, feed.fetchImpl, { artifactStore });
+  const georgia = feed.docs[87087] as { candidates: Array<{ votes: number }> };
+  georgia.candidates[0].votes += 10;
+  assert.equal((await pass.finalsPass({ states: ['GA'] })).published, 1);
+  const unstored = () => db.rawArtifact.findMany({ where: { sourceId: source.id, storageKey: { startsWith: 'unstored:' } }, select: { id: true, metadata: true } });
+  const [document, ...others] = await unstored();
+  assert.equal(others.length, 0);
+
+  await recordEntry(db, { state: 'GA', type: 'CERTIFIED', races: ['GA-SEN'], effectiveAt: '2026-11-20', sourceUrl: GA_PAGE }, { ...await entryContext('2026-12-01T15:00:00Z'), store: { artifactStore, artifactDir: '' } });
+  const kept = (await unstored()).find((row) => row.id !== document.id)!.metadata as { document: string };
+  assert.equal(JSON.parse(kept.document).race, 'GA-SEN');
+
+  // The store is back: the next pass uploads it, whatever that pass reads.
+  down = false;
+  await pass.finalsPass({ states: ['GA'] });
+  const stored = await db.rawArtifact.findUniqueOrThrow({ where: { id: document.id } });
+  assert(stored.storageKey.startsWith('test:'));
+  assert.equal((stored.metadata as { stored: boolean; kind: string }).stored, true);
+  assert.equal((stored.metadata as { kind: string }).kind, 'detail');
+}));
+
+test('calls on a certified race stay as they are; what the feed changed is a warning, and an uncertified race still follows it', { skip: !testDatabaseUrl }, () => withDatabase(async (db) => {
+  const { source, finals, feed, contest } = await lockedRecord(db);
+  const ga = await contest('GA');
+  const calls = () => db.raceCall.findMany({ where: { contestId: ga.id }, orderBy: { id: 'asc' }, select: { id: true, candidacyId: true, kind: true, retractedAt: true } });
+  const entry = await recordEntry(db, { state: 'GA', type: 'CERTIFIED', races: ['GA-SEN'], effectiveAt: '2026-11-20', sourceUrl: GA_PAGE }, await entryContext('2026-12-01T15:00:00Z'));
+  const before = await calls();
+  assert.equal(before.length, 1);
+
+  // The feed drops the winner and names another, in two documents in a row.
+  const [winner, other] = (feed.docs[87087] as { candidates: Array<{ name: string; winner: boolean }> }).candidates.sort((a, b) => Number(b.winner) - Number(a.winner));
+  winner.winner = false;
+  other.winner = true;
+  for (let pass = 0; pass < 3; pass++) assert.equal((await finals.finalsPass({ states: ['GA'] })).calls.length, 0);
+  assert.deepEqual(await calls(), before);
+  const warnings = await db.ingestionError.findMany({ where: { ingestionRun: { sourceId: source.id }, message: { contains: 'GA-SEN: certified; civicAPI now calls' } } });
+  assert.equal(warnings.length, 1);
+  assert(warnings[0].message.includes(`now calls ${other.name} (winner) and no longer calls ${winner.name} (winner)`), warnings[0].message);
+
+  // Reopened, the race follows the feed again.
+  await undoEntry(db, { state: 'GA', entryId: entry.entryId }, await entryContext('2026-12-02T15:00:00Z'));
+  for (let pass = 0; pass < 2; pass++) await finals.finalsPass({ states: ['GA'] });
+  assert.notDeepEqual(await calls(), before);
+}));
+
+/** Runs the ballot sync for Georgia's Senate race; `georgia` changes what civicAPI lists for it. Every other race has no `elections` row, so it is skipped. */
+async function ballotSync(db: PrismaClient, georgia: (region: { candidates: Array<Record<string, unknown>> | null; election_id: unknown }) => void, others: Record<string, unknown> = {}) {
+  const regions = (office: 'HOUSE' | 'SENATE') => Object.fromEntries(ballotRaces(2026)!.filter((race) => race.officeType === office).map((race) => [
+    office === 'SENATE' ? race.state.toLowerCase() : `${race.state.toLowerCase()}-${race.district === '00' ? 'al' : race.district}`,
+    { name: 'x', candidates: [{ name: 'A Candidate', party: 'Democratic' }] },
+  ]));
+  const senate: Record<string, unknown> = { ...regions('SENATE'), ga: structuredClone(fixture('senate-aggregate.json').region_results.ga), ...others };
+  georgia(senate.ga as Parameters<typeof georgia>[0]);
+  return syncBallot({ apply: true, db, fecLookup: null, getJson: async (url) => ({ region_results: url.endsWith('/87524') ? regions('HOUSE') : senate }) });
+}
+
+async function withGeorgiaElection(db: PrismaClient, contestId: string, run: () => Promise<void>) {
+  const election = await db.election.create({ data: { state: 'GA', district: null, officeType: 'SENATE', electionDate: new Date('2026-11-03'), electionType: 'GENERAL', cycle: 2026 } });
+  try {
+    await db.contest.update({ where: { id: contestId }, data: { legacyElectionId: election.id } });
+    await run();
+  } finally {
+    await db.election.delete({ where: { id: election.id } });
+  }
+}
+const ballotRows = (db: PrismaClient, contestId: string) => db.candidacy.findMany({
+  where: { contestId }, orderBy: { id: 'asc' }, select: { id: true, ballotName: true, ballotStatus: true, ballotOrder: true, partyId: true, sourceCandidateId: true, person: { select: { displayName: true } } },
+});
+
+test('the ballot sync leaves a certified race as it is and says what civicAPI changed; an uncertified one still follows', { skip: !testDatabaseUrl }, () => withDatabase(async (db) => {
+  const { contest } = await lockedRecord(db);
+  const ga = await contest('GA');
+  await withGeorgiaElection(db, ga.id, async () => {
+    await ballotSync(db, () => {});
+    const before = await ballotRows(db, ga.id);
+    const entry = await recordEntry(db, { state: 'GA', type: 'CERTIFIED', races: ['GA-SEN'], effectiveAt: '2026-11-20', sourceUrl: GA_PAGE }, await entryContext('2026-12-01T15:00:00Z'));
+
+    const swapped = (region: { candidates: Array<Record<string, unknown>> | null }) => {
+      const [first, second] = region.candidates!;
+      [first.name, second.name] = [second.name, first.name];
+      region.candidates!.push({ candidate_id: 999002, name: 'Late Addition', party: 'Green' });
+    };
+    const certified = await ballotSync(db, swapped);
+    assert.deepEqual(await ballotRows(db, ga.id), before);
+    assert.equal(certified.certifiedDiffers.length, 1);
+    assert.match(certified.certifiedDiffers[0], /^GA-SEN: civicAPI lists .* as .*adds Late Addition \(Green\)$/);
+    assert.deepEqual((await ballotSync(db, () => {})).certifiedDiffers, []);
+
+    await undoEntry(db, { state: 'GA', entryId: entry.entryId }, await entryContext('2026-12-02T15:00:00Z'));
+    assert.deepEqual((await ballotSync(db, swapped)).certifiedDiffers, []);
+    assert((await ballotRows(db, ga.id)).some((row) => row.ballotName === 'Late Addition'));
+  });
+}));
+
+test('a race whose candidate list is missing or cut short keeps its candidates', { skip: !testDatabaseUrl }, () => withDatabase(async (db) => {
+  const { contest } = await lockedRecord(db);
+  const [ga, fl] = [await contest('GA'), await contest('FL')];
+  await withGeorgiaElection(db, ga.id, async () => {
+    await ballotSync(db, () => {});
+    const before = await ballotRows(db, ga.id);
+    assert(before.length >= 2);
+    // Every list gone: the whole run is refused.
+    await assert.rejects(ballotSync(db, (region) => { region.candidates = null; }), /not writing/);
+    await assert.rejects(ballotSync(db, (region) => { region.candidates = region.candidates!.slice(0, 1); }), /not writing/);
+    assert.deepEqual(await ballotRows(db, ga.id), before);
+    // One list gone among many: that race is left alone. Forty candidates in Florida stand in for the other races.
+    const florida = await db.election.create({ data: { state: 'FL', district: null, officeType: 'SENATE', electionDate: new Date('2026-11-03'), electionType: 'GENERAL', cycle: 2026 } });
+    try {
+      await db.contest.update({ where: { id: fl.id }, data: { legacyElectionId: florida.id } });
+      const many = { fl: { election_id: fl.sourceContestId, name: 'Florida', candidates: Array.from({ length: 40 }, (_, index) => ({ candidate_id: 880000 + index, name: `Filler ${index}`, party: 'Independent' })) } };
+      await ballotSync(db, () => {}, many);
+      const report = await ballotSync(db, (region) => { region.candidates = null; }, many);
+      assert.deepEqual(report.racesWithoutCandidates, ['GA-SEN']);
+      assert.deepEqual(await ballotRows(db, ga.id), before);
+    } finally {
+      await db.election.delete({ where: { id: florida.id } });
+    }
+  });
 }));
 
 test('pasted counts: races in front or chosen, votes with commas, totals, shares, and every unusable line reported', () => {
