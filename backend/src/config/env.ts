@@ -249,11 +249,14 @@ const envSchema = z.object({
   ),
 });
 
-const parsed = envSchema.safeParse(process.env);
+/** One setting's text. Only the settings named above are read, one by one: nothing else in the environment is parsed or ends up in `env`. */
+const setting = (name: string): string | undefined => process.env[name];
+const names = Object.keys(envSchema.shape);
+const parsed = envSchema.safeParse(Object.fromEntries(names.filter((name) => setting(name) !== undefined).map((name) => [name, setting(name)])));
 
 if (!parsed.success) {
   const refused = new Set(parsed.error.issues.map((issue) => String(issue.path[0])));
-  const problems = settingProblems(Object.keys(envSchema.shape), refused, (name) => Boolean(process.env[name]));
+  const problems = settingProblems(names, refused, (name) => Boolean(setting(name)));
   console.error(`❌ Invalid environment variables (backend/.env.example lists what each accepts):\n  ${problems.join('\n  ')}`);
   throw new Error('Invalid environment variables');
 }
