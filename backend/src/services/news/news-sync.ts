@@ -32,6 +32,8 @@ export interface NewsSyncOptions {
   search: NewsSearchClient;
   picker: PickerClient | null;
   pickerModel: string;
+  /** What the agent may spend in 24 hours. */
+  pickerDailyBudgetUsd: number;
   limit: number;
   resultsPerQuery: number;
   pricePer1000Usd: number;
@@ -105,7 +107,7 @@ export function storyRow(top: TopStory, rank: number, ingestionRunId: string, ag
 }
 
 export async function syncNews(db: PrismaClient, options: NewsSyncOptions): Promise<NewsSyncStats> {
-  const { search, picker, pickerModel, limit, resultsPerQuery, pricePer1000Usd, budget, now = new Date(), sourceKey = NEWS_SOURCE_KEY, log = console.log } = options;
+  const { search, picker, pickerModel, pickerDailyBudgetUsd, limit, resultsPerQuery, pricePer1000Usd, budget, now = new Date(), sourceKey = NEWS_SOURCE_KEY, log = console.log } = options;
   const source = await ensureNewsSource(db, sourceKey);
   await db.dataSource.update({ where: { id: source.id }, data: { lastCheckedAt: now } });
 
@@ -182,7 +184,7 @@ export async function syncNews(db: PrismaClient, options: NewsSyncOptions): Prom
       return { status: 'FAILED', ingestionRunId: run.id, reason, ...empty, fetched: result.items.length, rejected: rejectedCount, costUsd };
     }
 
-    const picked = await pickTopStories(db, candidates, { client: picker, model: pickerModel, limit, now, log });
+    const picked = await pickTopStories(db, candidates, { client: picker, model: pickerModel, dailyBudgetUsd: pickerDailyBudgetUsd, limit, now, log });
     const rows = picked.stories.map((top, index) => storyRow(top, index + 1, run.id, picked.agentRunId, picked.method));
     // Swap the whole list at once, so readers never see half of the old and half of the new.
     await db.$transaction([

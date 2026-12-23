@@ -37,7 +37,7 @@ test('a run counts its cap from the start, and the higher price at the end; one 
   const costs = async () => (await db.ingestionRun.findMany({ where: { source: { key: sourceKey } }, orderBy: { startedAt: 'asc' } }))
     .map(({ status, metadata }) => [status, (metadata as Record<string, unknown>).costUsd]);
   const sync = (search: NewsSearchClient, now = NEWS_NOW) => syncNews(db, {
-    search, picker: null, pickerModel: MODEL, limit: 12, resultsPerQuery: 25, pricePer1000Usd: 2, budget: { dailyUsd: 10, totalUsd: 180 }, now, sourceKey, log: () => {},
+    search, picker: null, pickerModel: MODEL, pickerDailyBudgetUsd: 1000, limit: 12, resultsPerQuery: 25, pricePer1000Usd: 2, budget: { dailyUsd: 10, totalUsd: 180 }, now, sourceKey, log: () => {},
   });
   try {
     await cleanup();
@@ -74,7 +74,7 @@ test('a news run stores only the top stories, replaces them, and keeps them thro
   const base = (search: NewsSearchClient, overrides: Partial<NewsSyncOptions> = {}): NewsSyncOptions => ({
     search,
     picker: null,
-    pickerModel: MODEL,
+    pickerModel: MODEL, pickerDailyBudgetUsd: 1000,
     limit: 12,
     resultsPerQuery: 25,
     pricePer1000Usd: 2,
@@ -117,7 +117,7 @@ test('a news run stores only the top stories, replaces them, and keeps them thro
     const candidates = ['c1', 'c2'];
     const picker: PickerClient = {
       async pick() {
-        return { output: { picks: candidates.map((id) => ({ id, topic: 'CONGRESS', stateCode: 'pa', sameStoryAs: [] })) }, model: MODEL, inputTokens: 10, outputTokens: 5 };
+        return { output: { picks: candidates.map((id) => ({ id, topic: 'CONGRESS', stateCode: 'pa', sameStoryAs: [] })) }, model: MODEL, inputTokens: 10, outputTokens: 5, costUsd: 0.01 };
       },
     };
     const picked = await syncNews(db, base(fakeSearch(apifyItems()).client, { picker }));

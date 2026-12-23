@@ -25,6 +25,7 @@ export function newsConfigProblem(): string | null {
 export function newsSyncSettings() {
   return {
     pickerModel: env.NEWS_PICKER_MODEL,
+    pickerDailyBudgetUsd: env.NEWS_AI_DAILY_BUDGET_USD,
     limit: env.NEWS_TOP_STORIES_LIMIT,
     resultsPerQuery: env.NEWS_RESULTS_PER_QUERY,
     pricePer1000Usd: env.APIFY_PRICE_PER_1000_USD,

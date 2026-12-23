@@ -25,7 +25,7 @@ test('the read model serves the stored list, filters by topic, and hides anythin
 
     await syncNews(db, {
       search: { actorId: 'test', search: async () => ({ items: apifyItems(), actorId: 'test', runId: 'r', status: 'SUCCEEDED', costUsd: 0.01 }) },
-      picker: null,
+      picker: null, pickerDailyBudgetUsd: 0,
       pickerModel: 'unused',
       limit: 12,
       resultsPerQuery: 25,

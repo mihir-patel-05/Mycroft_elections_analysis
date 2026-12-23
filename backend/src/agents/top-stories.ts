@@ -23,6 +23,22 @@ import { safeErrorText } from '../utils/safe-error.js';
 
 export const TOP_STORIES_PROMPT_VERSION = 'top-stories-v2';
 export const TOP_STORIES_SCHEMA_VERSION = 'top-stories-picks-v1';
+const MAX_OUTPUT_TOKENS = 16_000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+interface Rates { input: number; output: number }
+/** USD per million tokens, from https://platform.claude.com/docs/en/about-claude/pricing, read Dec 23, 2026. */
+const PRICES: Record<string, Rates> = {
+  'claude-opus-5-6': { input: 4, output: 20 },
+  'claude-opus-5-5': { input: 4, output: 20 },
+  'claude-opus-5': { input: 5, output: 25 },
+  'claude-opus-4-8': { input: 5, output: 25 },
+  'claude-sonnet-5-6': { input: 2, output: 10 },
+  'claude-sonnet-5-5': { input: 2, output: 10 },
+  'claude-sonnet-5': { input: 2, output: 10 },
+};
+/** For a model that is not listed: the highest price of the models the API still offers, so the budget stops it early rather than late. */
+const HIGHEST_PRICE: Rates = { input: 10, output: 50 };
 /** Candidates shown to the model, after code's own ranking. */
 export const MAX_CANDIDATES = 80;
 /** Most candidates one pick can take in as the same event. Code has grouped most of them already, so a few is normal. */
@@ -71,7 +87,7 @@ export interface TopStoriesResult {
 
 /** What the sync needs from a model provider; tests pass a fake. */
 export interface PickerClient {
-  pick(request: { model: string; system: string; user: string }): Promise<{ output: PicksOutput; model: string; inputTokens: number; outputTokens: number }>;
+  pick(request: { model: string; system: string; user: string }): Promise<{ output: PicksOutput; model: string; inputTokens: number; outputTokens: number; costUsd: number }>;
 }
 
 export const SYSTEM_PROMPT = `You pick the most important U.S. political news stories of the past 24 hours for a nonpartisan election information site.
@@ -164,13 +180,14 @@ export class AnthropicPickerClient implements PickerClient {
   private readonly client: Anthropic;
 
   constructor(apiKey: string) {
-    this.client = new Anthropic({ apiKey, maxRetries: 2 });
+    // No retries: a timed-out call may be charged, and a retry would hide that from the budget.
+    this.client = new Anthropic({ apiKey, maxRetries: 0, timeout: 5 * 60 * 1000 });
   }
 
   async pick({ model, system, user }: { model: string; system: string; user: string }) {
     const response = await this.client.beta.messages.parse({
       model,
-      max_tokens: 16000,
+      max_tokens: MAX_OUTPUT_TOKENS,
       // On a policy decline, the API retries on Anthropic's default fallback model in the same call.
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
@@ -188,14 +205,51 @@ export class AnthropicPickerClient implements PickerClient {
       model: response.model,
       inputTokens: response.usage.input_tokens,
       outputTokens: response.usage.output_tokens,
+      costUsd: billedUsd(response.model, response.usage),
     };
   }
+}
+
+function costUsd(model: string, inputTokens: number, outputTokens: number): number {
+  const rates = PRICES[model] ?? HIGHEST_PRICE;
+  return (inputTokens * rates.input + outputTokens * rates.output) / 1_000_000;
+}
+
+interface Attempt { model?: string | null; input_tokens: number; output_tokens: number }
+
+/** The usage totals cover only the model that answered. One that declined first is listed in `iterations`, and may be billed too. */
+export function billedUsd(model: string, usage: Attempt & { iterations?: readonly object[] | null }): number {
+  const attempts = usage.iterations?.length ? usage.iterations as readonly Attempt[] : [usage];
+  return attempts.reduce((total, attempt) => total + costUsd(attempt.model ?? model, attempt.input_tokens, attempt.output_tokens), 0);
+}
+
+/**
+ * The most a call can cost: the model declines at the very end of its answer, and the fallback model then answers in
+ * full. A token is at least one byte, so the bytes are a safe ceiling for the input.
+ */
+function worstCaseUsd(model: string, prompt: string): number {
+  const input = Buffer.byteLength(prompt);
+  return costUsd(model, input, MAX_OUTPUT_TOKENS) + costUsd('claude-opus-4-8', input, MAX_OUTPUT_TOKENS);
+}
+
+/** Kept in agent_runs.input. A run from before the budget has none. */
+function spentOn(run: { input: Prisma.JsonValue }): number {
+  const usd = (run.input as { costUsd?: unknown } | null)?.costUsd;
+  return typeof usd === 'number' ? usd : 0;
+}
+
+/** The API turned the request away before doing any work: a bad key, no credit, a rate limit, an overload. It costs nothing. */
+function wasRefused(error: unknown): boolean {
+  if (!(error instanceof Anthropic.APIError) || error.status === undefined) return false;
+  return error.status === 529 || (error.status >= 400 && error.status < 500 && error.status !== 408);
 }
 
 export interface PickOptions {
   client: PickerClient | null;
   model: string;
   limit: number;
+  /** For the last 24 hours. A call that could go over it is not made. */
+  dailyBudgetUsd: number;
   now?: Date;
   log?: (message: string) => void;
 }
@@ -206,7 +260,7 @@ function errorText(error: unknown): string {
 }
 
 export async function pickTopStories(db: PrismaClient, candidates: StoryCandidate[], options: PickOptions): Promise<TopStoriesResult> {
-  const { client, model, limit, now = new Date(), log = console.log } = options;
+  const { client, model, limit, dailyBudgetUsd, now = new Date(), log = console.log } = options;
   const fallback = (reason: string, agentRunId: string | null = null): TopStoriesResult => {
     log(`  Top stories ranked by code: ${reason}`);
     return { method: 'RANKED', stories: rankedTopStories(candidates, limit, now), agentRunId, fallbackReason: reason, droppedIds: 0, reusedOutput: false };
@@ -230,14 +284,24 @@ export async function pickTopStories(db: PrismaClient, candidates: StoryCandidat
     }
   }
 
+  const since = new Date(now.getTime() - DAY_MS);
+  const recent = await db.agentRun.findMany({ where: { agent: 'TOP_STORIES', startedAt: { gte: since } }, select: { input: true } });
+  const leftUsd = dailyBudgetUsd - recent.reduce((total, run) => total + spentOn(run), 0);
+  const worstUsd = worstCaseUsd(model, system + user);
+  if (worstUsd > leftUsd) return fallback(`the AI budget of $${dailyBudgetUsd.toFixed(2)} a day has $${Math.max(0, leftUsd).toFixed(2)} left, and this call could cost $${worstUsd.toFixed(2)}`);
+  // An earlier try of the same input uses the same row, so its cost is carried over.
+  const earlierUsd = previous?.startedAt && previous.startedAt >= since ? spentOn(previous) : 0;
+
   // A summary, not the articles: the run can be traced by its hash and the stored list.
-  const input = {
+  const summary = {
     candidates: shown.length,
     candidatesBeforeCut: candidates.length,
     articles: shown.reduce((total, story) => total + story.articles.length, 0),
     limit,
     window: '24h',
   } satisfies Prisma.InputJsonObject;
+  // The row holds the most the call can cost until its real cost is known, so a crash leaves it counted.
+  const input = { ...summary, costUsd: earlierUsd + worstUsd };
   const run = previous
     ? await db.agentRun.update({ where: { id: previous.id }, data: { status: 'RUNNING', model, input, error: null, startedAt: now, completedAt: null } })
     : await db.agentRun.create({
@@ -254,6 +318,7 @@ export async function pickTopStories(db: PrismaClient, candidates: StoryCandidat
         status: 'SUCCEEDED',
         model: result.model,
         rawOutput: result.output as unknown as Prisma.InputJsonObject,
+        input: { ...summary, costUsd: earlierUsd + result.costUsd },
         inputTokens: result.inputTokens,
         outputTokens: result.outputTokens,
         completedAt: new Date(),
@@ -264,7 +329,7 @@ export async function pickTopStories(db: PrismaClient, candidates: StoryCandidat
     return { method: 'AI', stories, agentRunId: run.id, droppedIds: dropped, reusedOutput: false };
   } catch (error) {
     const message = errorText(error);
-    await db.agentRun.update({ where: { id: run.id }, data: { status: 'FAILED', error: message.slice(0, 2000), completedAt: new Date() } });
+    await db.agentRun.update({ where: { id: run.id }, data: { status: 'FAILED', error: message.slice(0, 2000), completedAt: new Date(), ...(wasRefused(error) ? { input: { ...summary, costUsd: earlierUsd } } : {}) } });
     return fallback(`the agent failed: ${message}`, run.id);
   }
 }
