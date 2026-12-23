@@ -96,7 +96,7 @@ app.use((_req: Request, res: Response, next: NextFunction) => {
 
 // Rate limits, per visitor. One map page view makes ~10 calls and an open War Room tab about 60 every 15 minutes; people
 // on one campus network or phone carrier share an IP, so the public limit is PUBLIC_RATE_LIMIT_MAX (3,000 by default) and
-// the one for reads answered from memory is CACHED_RATE_LIMIT_MAX (1,500 a minute). The dashboard polls often: 500.
+// the one for reads answered from memory is CACHED_RATE_LIMIT_MAX (1,500 a minute). The dashboard: 500.
 app.use('/api', apiRateLimits({ admin: 500, cached: env.CACHED_RATE_LIMIT_MAX, public: env.PUBLIC_RATE_LIMIT_MAX }));
 
 // After the limits, so a body that can't be read is counted like any other request.

@@ -14,6 +14,8 @@ const loginLimiter = rateLimit({
   legacyHeaders: false,
   // Only failures count, so colleagues on one network don't use up each other's attempts.
   skipSuccessfulRequests: true,
+  // An answer of "wait" checked no password, so trying again too soon doesn't count either.
+  requestWasSuccessful: (_req, res) => res.statusCode < 400 || res.statusCode === 429,
   message: { error: 'Too many login attempts. Please try again later.' },
 });
 

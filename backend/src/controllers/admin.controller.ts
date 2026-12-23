@@ -44,22 +44,31 @@ export async function verifyAdminAuth(req: Request, res: Response, next: Functio
 
     if (!session || session.expiresAt.getTime() < Date.now() || session.lastUsedAt.getTime() < Date.now() - ADMIN_SESSION_IDLE_MS) {
       if (session) {
-        await prisma.adminSession.delete({ where: { id: session.id } });
+        // deleteMany, because other requests sent at the same moment may have removed it already.
+        await prisma.adminSession.deleteMany({ where: { id: session.id } });
       }
       res.status(401).json({ error: 'Unauthorized', message: 'Session expired or invalid' });
       return;
     }
 
     if (!session.adminUser.isActive) {
-      await prisma.adminSession.delete({ where: { id: session.id } });
+      await prisma.adminSession.deleteMany({ where: { id: session.id } });
       res.status(401).json({ error: 'Unauthorized', message: 'User not found or inactive' });
       return;
     }
 
-    await prisma.adminSession.update({
-      where: { id: session.id },
-      data: { lastUsedAt: new Date() },
-    });
+    // The dashboard marks what it asks for by itself, so a page left open doesn't count as someone using it.
+    if (!req.headers['x-admin-background']) {
+      const { count } = await prisma.adminSession.updateMany({
+        where: { id: session.id },
+        data: { lastUsedAt: new Date() },
+      });
+      // A sign-out or password reset ended it since it was read.
+      if (count === 0) {
+        res.status(401).json({ error: 'Unauthorized', message: 'Session expired or invalid' });
+        return;
+      }
+    }
     // Routes that record who did something (poll reviews) read this.
     res.locals.adminUsername = session.adminUser.username;
     await auditChange(req, res, { adminUserId: session.adminUserId, username: session.adminUser.username, sessionId: session.id });
@@ -109,28 +118,31 @@ export class AdminController {
         return;
       }
 
-      await clearLoginFailures(prisma, 'admin', username, req.ip);
-
       const sessionToken = randomBytes(32).toString('base64url');
       const expiresAt = new Date(Date.now() + ADMIN_SESSION_TTL_MS);
 
       // Opportunistically remove expired sessions, then store only the token hash.
-      await prisma.$transaction([
-        prisma.adminSession.deleteMany({ where: { expiresAt: { lt: new Date() } } }),
-        prisma.adminSession.create({
-          data: {
-            tokenHash: hashSessionToken(sessionToken),
-            adminUserId: adminUser.id,
-            expiresAt,
-          },
-        }),
-      ]);
-
-      // Update last login
-      await prisma.adminUser.update({
-        where: { id: adminUser.id },
-        data: { lastLoginAt: new Date() }
+      await prisma.adminSession.deleteMany({ where: { expiresAt: { lt: new Date() } } });
+      const signedIn = await prisma.$transaction(async (tx) => {
+        // A password reset or removal may have finished since the password was checked. This also locks the row, so one
+        // that comes next waits, and then ends this session too.
+        const { count } = await tx.adminUser.updateMany({
+          where: { id: adminUser.id, passwordHash: adminUser.passwordHash, isActive: true },
+          data: { lastLoginAt: new Date() },
+        });
+        if (count === 0) return false;
+        await tx.adminSession.create({
+          data: { tokenHash: hashSessionToken(sessionToken), adminUserId: adminUser.id, expiresAt },
+        });
+        return true;
       });
+      if (!signedIn) {
+        logSignIn('admin_sign_in', 'failed', { accountId: adminUser.id, address: req.ip, failures: attempt.failures });
+        res.status(401).json({ error: 'Invalid credentials' });
+        return;
+      }
+
+      await clearLoginFailures(prisma, 'admin', username, req.ip);
 
       logSignIn('admin_sign_in', 'ok', { accountId: adminUser.id, address: req.ip });
 

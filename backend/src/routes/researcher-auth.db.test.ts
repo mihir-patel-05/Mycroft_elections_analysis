@@ -48,7 +48,7 @@ describe('researcher sign-in and tokens', { skip: !testDatabaseUrl }, () => {
 
   test('guesses from many addresses make the account wait, whether or not it exists', async () => {
     for (const email of [user.email, `${randomUUID()}${SUFFIX}`]) {
-      for (let i = 0; i < 5; i += 1) assert.equal((await login('wrong password', `198.51.100.${i + 20}`, email)).status, 401);
+      for (let i = 0; i < 10; i += 1) assert.equal((await login('wrong password', `198.51.100.${i + 20}`, email)).status, 401);
       assert.equal((await login(PASSWORD, '198.51.100.30', email)).status, 429);
     }
   });

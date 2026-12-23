@@ -406,15 +406,21 @@ model AdminAudit {
   @@map("admin_audit")
 }
 
-// Failed admin and researcher sign-ins per account name (services/login-throttle.service.ts). The key is a hash of the
-// name as typed, kept for names with no account too, so an answer never shows whether an account exists.
+// Failed admin and researcher sign-ins (services/login-throttle.service.ts). One row per account name, whose key is a
+// hash of the name as typed, kept for names with no account too, so an answer never shows whether an account exists.
+// And one row per name and address where a good sign-in came from.
 model LoginThrottle {
-  key          String    @id
-  failures     Int       @default(0)
-  blockedUntil DateTime? @map("blocked_until") @db.Timestamptz(3)
-  // Where the last good sign-in came from. The wait doesn't apply there, so strangers can't keep the owner out.
-  knownAddress String?   @map("known_address")
-  updatedAt    DateTime  @map("updated_at") @db.Timestamptz(3)
+  key             String    @id
+  failures        Int       @default(0)
+  blockedUntil    DateTime? @map("blocked_until") @db.Timestamptz(3)
+  // Set only on the rows for a good sign-in's address. The wait doesn't apply there.
+  knownAddress    String?   @map("known_address")
+  // Different addresses with a wrong password since addressesSince. The wait starts when there are many.
+  failedAddresses String[]  @default([]) @map("failed_addresses")
+  addressesSince  DateTime  @default(now()) @map("addresses_since") @db.Timestamptz(3)
+  // No wait until then: set by a password reset, so its owner can sign in from anywhere.
+  openUntil       DateTime? @map("open_until") @db.Timestamptz(3)
+  updatedAt       DateTime  @map("updated_at") @db.Timestamptz(3)
 
   @@index([updatedAt])
   @@map("login_throttles")

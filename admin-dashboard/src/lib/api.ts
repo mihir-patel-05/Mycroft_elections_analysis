@@ -92,6 +92,10 @@ interface DeadlineResult {
   deadline: Deadline;
 }
 
+/** `background`: asked by the page, not by someone using it, so it doesn't keep the session from ending. */
+interface Asked { background?: boolean }
+const asked = ({ background }: Asked): RequestInit => (background ? { headers: { 'x-admin-background': '1' } } : {});
+
 class AdminAPI {
   private adminKey: string | null = null;
   /** Called when the API says the session is over, so the app can show the sign-in page. */
@@ -185,12 +189,12 @@ class AdminAPI {
     this.clearAdminKey();
   }
 
-  async getStats(): Promise<AdminStats> {
-    return this.fetch<AdminStats>('/stats');
+  async getStats(options: Asked = {}): Promise<AdminStats> {
+    return this.fetch<AdminStats>('/stats', asked(options));
   }
 
-  async getSyncStatus(): Promise<SyncStatus> {
-    return this.fetch<SyncStatus>('/sync-status');
+  async getSyncStatus(options: Asked = {}): Promise<SyncStatus> {
+    return this.fetch<SyncStatus>('/sync-status', asked(options));
   }
 
   async triggerSync(): Promise<SyncResult> {

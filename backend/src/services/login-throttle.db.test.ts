@@ -7,7 +7,9 @@ import { claimLoginAttempt, clearLoginFailures } from './login-throttle.service.
 import { testDatabase } from '../utils/test-database.js';
 
 const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
-const HOME = '192.0.2.1';
+const PLACES = ['192.0.2.1', '192.0.2.2', '192.0.2.3'];
+const HOME = PLACES[0];
+const NEW = '192.0.2.99';
 const START = Date.now();
 const at = (seconds: number) => new Date(START + seconds * 1000);
 
@@ -17,53 +19,84 @@ describe('waiting after repeated wrong passwords', { skip: !testDatabaseUrl }, (
   const keys: string[] = [];
   beforeEach(() => {
     name = `test-${randomUUID()}`;
-    for (const area of ['admin', 'researcher']) keys.push(createHash('sha256').update(`${area}:${name}`).digest('hex'));
+    for (const row of [...PLACES.map((place) => `admin:${name}\0${place}`), `admin:${name}`, `researcher:${name}`]) {
+      keys.push(createHash('sha256').update(row).digest('hex'));
+    }
   });
   after(async () => {
     await db.loginThrottle.deleteMany({ where: { key: { in: keys } } });
     await db.$disconnect();
   });
-  const claim = (seconds: number, address = `198.51.100.${seconds % 250}`) => claimLoginAttempt(db, 'admin', name, address, at(seconds));
+  const claim = (seconds: number, address: string) => claimLoginAttempt(db, 'admin', name, address, at(seconds));
+  const signIn = (seconds: number, address?: string) => clearLoginFailures(db, 'admin', name, address, at(seconds));
+  /** One guess from each of ten addresses, which is when the wait starts. */
+  const spread = async (seconds: number) => {
+    for (let i = 0; i < 10; i += 1) assert.deepEqual(await claim(seconds, `198.51.100.${i}`), { allowed: true, failures: i + 1 });
+  };
 
-  test('guesses from different addresses share one count, and the wait doubles up to 5 minutes', async () => {
-    for (let i = 0; i < 5; i += 1) assert.deepEqual(await claim(i), { allowed: true, failures: i + 1 });
-    assert.deepEqual(await claim(5), { allowed: false, retryAfterSeconds: 4 });
-    let now = 9;
+  test('guesses from many addresses share one count, and the wait doubles up to 5 minutes', async () => {
+    await spread(0);
+    assert.deepEqual(await claim(1, NEW), { allowed: false, retryAfterSeconds: 4 });
+    let now = 5;
     for (const wait of [10, 20, 40, 80, 160, 300, 300, 300]) {
-      assert.equal((await claim(now)).allowed, true);
-      assert.deepEqual(await claim(now), { allowed: false, retryAfterSeconds: wait });
+      assert.equal((await claim(now, `203.0.113.${now % 250}`)).allowed, true);
+      assert.deepEqual(await claim(now, NEW), { allowed: false, retryAfterSeconds: wait });
       now += wait;
     }
   });
 
-  test('refused attempts do not make the wait longer', async () => {
-    for (let i = 0; i < 5; i += 1) await claim(0);
-    for (let i = 0; i < 20; i += 1) assert.equal((await claim(2)).allowed, false);
-    assert.equal((await claim(5)).allowed, true);
+  test('any number of guesses from a few addresses never makes another address wait', async () => {
+    // Nine addresses, each as often as the routes let it, for six hours.
+    for (let minute = 0; minute < 360; minute += 15) {
+      await Promise.all(Array.from({ length: 90 }, (_, i) => claim(minute * 60, `198.51.100.${i % 9}`)));
+    }
+    assert.equal((await claim(345 * 60, NEW)).allowed, true);
   });
 
-  test('the address of the last good sign-in never waits, and others still do', async () => {
-    await clearLoginFailures(db, 'admin', name, HOME, at(0));
-    for (let i = 0; i < 5; i += 1) await claim(1);
-    assert.equal((await claim(2)).allowed, false);
-    assert.equal((await claim(2, HOME)).allowed, true);
+  test('one address can not keep up a wait that many addresses started', async () => {
+    await spread(0);
+    for (let seconds = 5; seconds < 2 * 3600; seconds += 20) {
+      await claim(seconds, '198.51.100.1');
+      if (seconds > 3600 + 300) assert.equal((await claim(seconds, NEW)).allowed, true, `refused after ${seconds} s`);
+    }
+  });
+
+  test('refused attempts do not make the wait longer', async () => {
+    await spread(0);
+    for (let i = 0; i < 20; i += 1) assert.equal((await claim(2, NEW)).allowed, false);
+    assert.equal((await claim(5, NEW)).allowed, true);
+  });
+
+  test('every address of an earlier good sign-in never waits, and others still do', async () => {
+    for (const place of PLACES) await signIn(0, place);
+    await spread(1);
+    assert.equal((await claim(2, NEW)).allowed, false);
+    for (const place of PLACES) assert.equal((await claim(2, place)).allowed, true);
+  });
+
+  test('after a password reset there is no wait anywhere for 15 minutes', async () => {
+    await spread(0);
+    await signIn(1);
+    await spread(2);
+    assert.equal((await claim(3, NEW)).allowed, true);
+    assert.equal((await claim(899, NEW)).allowed, true);
+    assert.equal((await claim(902, NEW)).allowed, false);
   });
 
   test('a good sign-in and an hour without attempts both start the count again', async () => {
-    for (let i = 0; i < 5; i += 1) await claim(0);
-    await clearLoginFailures(db, 'admin', name, undefined, at(1));
-    assert.deepEqual(await claim(2), { allowed: true, failures: 1 });
-    for (let i = 0; i < 4; i += 1) await claim(3);
-    assert.deepEqual(await claim(3 + 3601), { allowed: true, failures: 1 });
+    await spread(0);
+    await signIn(1, HOME);
+    await spread(2);
+    assert.deepEqual(await claim(2 + 3601, NEW), { allowed: true, failures: 1 });
   });
 
   test('guesses sent at the same moment can not pass the limit together', async () => {
-    const results = await Promise.all(Array.from({ length: 20 }, () => claim(0)));
-    assert.equal(results.filter((result) => result.allowed).length, 5);
+    const results = await Promise.all(Array.from({ length: 30 }, (_, i) => claim(0, `198.51.100.${i}`)));
+    assert.equal(results.filter((result) => result.allowed).length, 10);
   });
 
   test('admin and researcher names are counted apart, and only a hash is stored', async () => {
-    await claim(0);
+    await claim(0, HOME);
     assert.deepEqual(await claimLoginAttempt(db, 'researcher', name, HOME, at(0)), { allowed: true, failures: 1 });
     assert.equal(await db.loginThrottle.count({ where: { key: { in: keys.slice(-2) } } }), 2);
     assert.equal(await db.loginThrottle.count({ where: { key: { contains: name } } }), 0);
