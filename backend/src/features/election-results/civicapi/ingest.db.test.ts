@@ -6,7 +6,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { PrismaClient } from '@prisma/client';
+import { syncBallot } from '../../../services/ballot/ballot-sync.js';
 import { parseAggregate } from '../../../services/ballot/civicapi-ballot.js';
+import { ballotRaces } from '../../../utils/races.js';
 import { ElectionResultsResponseSchema } from '../contracts.js';
 import { dbBootstrapPayload, dbCurrentResult, type ReadModelConfig } from '../read-model.js';
 import { CivicApiClient } from './client.js';
@@ -726,6 +728,55 @@ test('final rounds, runoffs, deadlines and the overview; wrong input writes noth
   // One candidate left out is an error, never 0 votes.
   await assert.rejects(recordEntry(db, { ...entry, counts: [{ race: 'GA-SEN', totalVotes: leader.votes, votes: [{ candidacyId: leader.candidacyId, votes: leader.votes }] }] }, context), /no certified count for/);
   assert.equal(await db.certificationEvent.count({ where: { sourceId: source.id } }), events);
+}));
+
+/** Runs the ballot sync for Georgia's Senate race; `georgia` changes what civicAPI lists for it. Every other race has no `elections` row, so it is skipped. */
+async function ballotSync(db: PrismaClient, georgia: (region: { candidates: Array<Record<string, unknown>> | null; election_id: unknown }) => void) {
+  const regions = (office: 'HOUSE' | 'SENATE') => Object.fromEntries(ballotRaces(2026)!.filter((race) => race.officeType === office).map((race) => [
+    office === 'SENATE' ? race.state.toLowerCase() : `${race.state.toLowerCase()}-${race.district === '00' ? 'al' : race.district}`,
+    { name: 'x', candidates: [{ name: 'A Candidate', party: 'Democratic' }] },
+  ]));
+  const senate: Record<string, unknown> = { ...regions('SENATE'), ga: structuredClone(fixture('senate-aggregate.json').region_results.ga) };
+  georgia(senate.ga as Parameters<typeof georgia>[0]);
+  return syncBallot({ apply: true, db, fecLookup: null, getJson: async (url) => ({ region_results: url.endsWith('/87524') ? regions('HOUSE') : senate }) });
+}
+
+async function withGeorgiaElection(db: PrismaClient, contestId: string, run: () => Promise<void>) {
+  const election = await db.election.create({ data: { state: 'GA', district: null, officeType: 'SENATE', electionDate: new Date('2026-11-03'), electionType: 'GENERAL', cycle: 2026 } });
+  try {
+    await db.contest.update({ where: { id: contestId }, data: { legacyElectionId: election.id } });
+    await run();
+  } finally {
+    await db.election.delete({ where: { id: election.id } });
+  }
+}
+const ballotRows = (db: PrismaClient, contestId: string) => db.candidacy.findMany({
+  where: { contestId }, orderBy: { id: 'asc' }, select: { id: true, ballotName: true, ballotStatus: true, ballotOrder: true, partyId: true, sourceCandidateId: true, person: { select: { displayName: true } } },
+});
+
+test('the ballot sync leaves a certified race as it is and says what civicAPI changed; an uncertified one still follows', { skip: !testDatabaseUrl }, () => withDatabase(async (db) => {
+  const { contest } = await lockedRecord(db);
+  const ga = await contest('GA');
+  await withGeorgiaElection(db, ga.id, async () => {
+    await ballotSync(db, () => {});
+    const before = await ballotRows(db, ga.id);
+    const entry = await recordEntry(db, { state: 'GA', type: 'CERTIFIED', races: ['GA-SEN'], effectiveAt: '2026-11-20', sourceUrl: GA_PAGE }, await entryContext('2026-12-01T15:00:00Z'));
+
+    const swapped = (region: { candidates: Array<Record<string, unknown>> | null }) => {
+      const [first, second] = region.candidates!;
+      [first.name, second.name] = [second.name, first.name];
+      region.candidates!.push({ candidate_id: 999002, name: 'Late Addition', party: 'Green' });
+    };
+    const certified = await ballotSync(db, swapped);
+    assert.deepEqual(await ballotRows(db, ga.id), before);
+    assert.equal(certified.certifiedDiffers.length, 1);
+    assert.match(certified.certifiedDiffers[0], /^GA-SEN: civicAPI lists .* as .*adds Late Addition \(Green\)$/);
+    assert.deepEqual((await ballotSync(db, () => {})).certifiedDiffers, []);
+
+    await undoEntry(db, { state: 'GA', entryId: entry.entryId }, await entryContext('2026-12-02T15:00:00Z'));
+    assert.deepEqual((await ballotSync(db, swapped)).certifiedDiffers, []);
+    assert((await ballotRows(db, ga.id)).some((row) => row.ballotName === 'Late Addition'));
+  });
 }));
 
 test('pasted counts: races in front or chosen, votes with commas, totals, shares, and every unusable line reported', () => {
