@@ -15,7 +15,8 @@ const threshold = (fallback: number) =>
       if (value === '' || value.toLowerCase() === 'off') return null;
       const number = Number(value);
       if (!Number.isFinite(number) || number < 0) {
-        ctx.addIssue({ code: 'custom', message: `expected a number or "off", got "${value}"` });
+        // Without the value: this is logged, and another setting's secret can be pasted here by mistake.
+        ctx.addIssue({ code: 'custom', message: 'expected a number or "off"' });
         return z.NEVER;
       }
       return number === 0 ? null : number;
