@@ -6,7 +6,9 @@ on:
   pull_request:
     branches: [main, Mycroft_post_election_branch]
   schedule:
-    - cron: '30 1 * * 0'   # every Sunday at 01:30 UTC
+    # Every Sunday at 01:30 UTC. GitHub runs schedules from the default branch, so the steps below name the branch
+    # that is deployed.
+    - cron: '30 1 * * 0'
 
 jobs:
   analyze:
@@ -20,10 +22,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [javascript-typescript]
+        language: [javascript-typescript, actions, python]
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'Mycroft_post_election_branch' || '' }}
+          persist-credentials: false
+
+      - name: Commit that is analysed
+        id: commit
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Initialize CodeQL
         uses: github/codeql-action/init@107d1bed955603d0450c957e04541fd3660ec063 # v3.39.7
@@ -37,3 +46,6 @@ jobs:
         uses: github/codeql-action/analyze@107d1bed955603d0450c957e04541fd3660ec063 # v3.39.7
         with:
           category: '/language:${{ matrix.language }}'
+          # A scheduled run reports against the deployed branch. Empty means the ref that started the run.
+          ref: ${{ github.event_name == 'schedule' && 'refs/heads/Mycroft_post_election_branch' || '' }}
+          sha: ${{ github.event_name == 'schedule' && steps.commit.outputs.sha || '' }}
