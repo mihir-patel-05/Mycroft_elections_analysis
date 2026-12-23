@@ -68,6 +68,8 @@ for path in / /a/deep/link; do
 done
 check "nginx does not advertise its version" test "$(header / server)" = nginx
 
+check "/healthz answers the health check" is "$(curl -s "$base/healthz")" ok
+
 if [[ "$kind" == "public" ]]; then
   check "unused browser features are switched off" has "$(header / permissions-policy)" "camera=()"
   # Anything stricter breaks the Google sign-in pop-up.

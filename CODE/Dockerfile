@@ -62,4 +62,7 @@ COPY nginx.conf /etc/nginx/templates/default.conf.template
 ENV PORT=80
 EXPOSE 80
 
+# For Docker and compose. Railway uses its own health check setting.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD wget -q -O /dev/null "http://127.0.0.1:$PORT/healthz" || exit 1
+
 CMD ["nginx", "-g", "daemon off;"]
