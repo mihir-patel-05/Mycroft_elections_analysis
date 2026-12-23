@@ -14,6 +14,8 @@
 # Upload:    BUCKET, ACCESS_KEY_ID, SECRET_ACCESS_KEY, ENDPOINT, REGION (Railway bucket variables)
 # Optional:  BACKUP_PREFIX (default "db-backups/main"), BACKUP_SKIP_UPLOAD=true (local test runs)
 #            BACKUP_AGE_RECIPIENT: an age public key. The dump is encrypted to it before it leaves the container.
+#            BACKUP_KEEP_DAYS: delete backups older than this many days (at least 7), except the first of each month,
+#            which BACKUP_KEEP_MONTHS (default 12) keeps longer. Nothing is ever deleted unless this is set.
 #            BACKUP_HEARTBEAT_URL: fetched after a finished upload, so an outside monitor can alert when it stops.
 set -Eeuo pipefail
 
@@ -30,6 +32,12 @@ if [[ "$SKIP_UPLOAD" != "true" ]]; then
   done
   # Plain http would send the dump in the clear. An S3 emulator on this machine is the one exception.
   [[ "$ENDPOINT" =~ ^(https://|http://(localhost|127\.0\.0\.1)(:|/|$)) ]] || fail "ENDPOINT must start with https://"
+fi
+KEEP_DAYS="${BACKUP_KEEP_DAYS:-}"
+KEEP_MONTHS="${BACKUP_KEEP_MONTHS:-12}"
+if [[ -n "$KEEP_DAYS" ]]; then
+  [[ "$KEEP_DAYS" =~ ^[1-9][0-9]{0,3}$ && "$KEEP_DAYS" -ge 7 ]] || fail "BACKUP_KEEP_DAYS must be a number of days, 7 or more"
+  [[ "$KEEP_MONTHS" =~ ^[0-9]{1,3}$ ]] || fail "BACKUP_KEEP_MONTHS must be a number of months"
 fi
 RECIPIENT="${BACKUP_AGE_RECIPIENT:-}"
 if [[ -n "$RECIPIENT" ]]; then
@@ -179,6 +187,25 @@ done
 REMOTE_BYTES="$(aws --endpoint-url "$ENDPOINT" s3api head-object --bucket "$BUCKET" --key "$PREFIX/$STAMP/$KEPT_NAME" --query ContentLength --output text)"
 [[ "$REMOTE_BYTES" == "$KEPT_BYTES" ]] || fail "uploaded size $REMOTE_BYTES does not match $KEPT_BYTES"
 log "uploaded to $PREFIX/$STAMP/ ($KEPT_NAME, source-counts.tsv, manifest.json); size checked"
+
+# --- 5: retention, only when asked for ---------------------------------------------------------
+# Runs after the new backup is checked, so a failing job never deletes anything. Only folders named like a backup,
+# directly under this job's own prefix, can go.
+delete_expired() {
+  local expired name
+  aws --endpoint-url "$ENDPOINT" s3api list-objects-v2 --bucket "$BUCKET" --prefix "$PREFIX/" --delimiter / \
+    --query 'CommonPrefixes[].Prefix' --output text > "$WORK/folders.txt" || return 1
+  expired="$(tr '\t' '\n' < "$WORK/folders.txt" | sed -e "s|^$PREFIX/||" -e 's|/$||' \
+    | "$(dirname "$0")/expired-backups" "$(date -u -d "-$KEEP_DAYS days" +%Y%m%dT%H%M%SZ)" "$(date -u -d "-$KEEP_MONTHS months" +%Y%m%dT%H%M%SZ)")" || return 1
+  for name in $expired; do
+    aws --endpoint-url "$ENDPOINT" s3 rm --recursive --only-show-errors "s3://$BUCKET/$PREFIX/$name/" || return 1
+    log "deleted expired backup $PREFIX/$name/"
+  done
+}
+if [[ -n "$KEEP_DAYS" ]]; then
+  if delete_expired; then log "retention: $KEEP_DAYS days, then the first of each month for $KEEP_MONTHS months"
+  else log "WARNING: expired backups were not all deleted; the new backup is safe"; fi
+fi
 
 # The monitor alerts when this call does not come, which covers a failed run, a run that never started and a deleted
 # service alike. The backup is already safe here, so a monitor that is down does not fail the job.

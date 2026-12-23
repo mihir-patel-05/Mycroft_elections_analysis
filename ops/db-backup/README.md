@@ -39,6 +39,21 @@ only by the bucket's own access. To encrypt it before it leaves the container, w
 
 Backups made before that stay unencrypted. Delete them once the encrypted ones cover the period you need.
 
+### How long backups are kept
+
+By default the job never deletes anything, so old password hashes and the details of deleted accounts stay in the bucket.
+The suggested rule is 30 days of daily backups, then the first backup of each month for a year:
+
+| Variable | Value |
+|---|---|
+| `BACKUP_KEEP_DAYS` | `30` (7 or more; unset means keep everything) |
+| `BACKUP_KEEP_MONTHS` | `12` (the default) |
+
+With `BACKUP_KEEP_DAYS` set, each run deletes the older folders under its own `BACKUP_PREFIX`, after the new backup is
+uploaded and checked. **The first run deletes every folder outside the rule, and that cannot be undone.** Before setting
+it, copy anything to keep for good, such as the backups from election week, to another prefix. The seven newest backups
+are always kept. `expired-backups.sh` holds the rule and `test-expired-backups.sh` checks it.
+
 ### Knowing when a backup stops
 
 A failed run only writes to its own log. To be told, create a check in an uptime monitor that alerts when it is *not*

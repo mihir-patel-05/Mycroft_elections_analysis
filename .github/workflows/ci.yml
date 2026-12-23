@@ -507,6 +507,9 @@ jobs:
           npx prisma migrate deploy
           npx prisma db execute --file prisma/fixtures/day0-provider-neutral.mock.sql --url "$DATABASE_URL"
 
+      - name: The retention rule keeps what it should
+        run: ops/db-backup/test-expired-backups.sh
+
       - name: Build the backup image
         run: docker build --tag db-backup:ci ops/db-backup
 
