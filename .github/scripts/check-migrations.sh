@@ -16,7 +16,7 @@
 #
 #   -- data-change-approved: <why it is safe, and which backup covers it>
 #
-# The line is part of the diff, so whoever reviews the pull request approves the reason too. A statement that loosens
+# A reason shorter than 20 characters, such as "ok", does not count. The line is part of the diff, so whoever reviews the pull request approves the reason too. A statement that loosens
 # rules or rights (constraints, triggers, grants, roles) is a warning.
 set -euo pipefail
 # Migration names are compared as plain bytes, as Prisma sorts them.
@@ -69,10 +69,10 @@ for dir in backend/prisma/migrations backend/prisma/polls/migrations; do
     statements="$(grep -nvE '^[[:space:]]*--' "$sql" || true)"
     destructive="$(grep -iE '(DROP[[:space:]]+(TABLE|COLUMN|SCHEMA|TYPE|VIEW|MATERIALIZED)|TRUNCATE[[:space:]]|DELETE[[:space:]]+FROM|(^[0-9]+:|;)[[:space:]]*UPDATE[[:space:]])' <<< "$statements" || true)"
     if [[ -n "$destructive" ]]; then
-      if grep -qE '^--[[:space:]]*data-change-approved:[[:space:]]*[^[:space:]]' "$sql"; then
+      if grep -qE '^--[[:space:]]*data-change-approved:[[:space:]]*[^[:space:]].{19,}' "$sql"; then
         warn "This migration removes or rewrites data, and says why. Check the reason, that it cannot touch the locked 2026 record (docs/plans/lock-2026-record.md) and that a backup exists." "$sql"
       else
-        problem "$sql removes or rewrites data. Confirm it cannot touch the locked 2026 record (docs/plans/lock-2026-record.md) and that a backup exists, then add a line to it: -- data-change-approved: <reason>"
+        problem "$sql removes or rewrites data. Confirm it cannot touch the locked 2026 record (docs/plans/lock-2026-record.md) and that a backup exists, then add a line to it, with a reason of at least 20 characters: -- data-change-approved: <reason>"
       fi
       sed 's/^/    /' <<< "$destructive"
     fi
