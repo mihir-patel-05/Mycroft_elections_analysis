@@ -5,6 +5,7 @@ import { PrismaClient as PollsPrismaClient } from '@prisma-polls/client';
 import { acquirePollsLease, releasePollsLease } from './run-poll-sync.js';
 import { REMOVED_FROM_SOURCE, syncPolls } from './poll-sync.js';
 import { CANDIDATES, fakeVoteHubFetch, votehubPoll } from './test-fixtures.js';
+import { refreshVoteHubAverages } from './votehub-averages.js';
 import { RACE_POLL_TYPES, VoteHubClient } from './votehub-client.js';
 import { testDatabase } from '../../utils/test-database.js';
 
@@ -220,6 +221,27 @@ test('the polls lease admits one holder at a time', { skip: !testDatabaseUrl }, 
     await releasePollsLease(db, name, again);
   } finally {
     await db.pollSyncLease.deleteMany({ where: { name } });
+    await db.$disconnect();
+  }
+});
+
+test('a failed read names the host it asked, never the login or key in that address', { skip: !testDatabaseUrl }, async () => {
+  const source = 'votehub-test-address';
+  const db = new PollsPrismaClient({ datasources: { db: { url: testDatabaseUrl } } });
+  const lines: string[] = [];
+  const client = new VoteHubClient({ baseUrl: 'https://made-up-user:made-up-login@polls.example/v1?token=made-up-token', retries: 0, minIntervalMs: 0, fetchImpl: async () => new Response('no', { status: 404 }) });
+  const log = (line: string) => { lines.push(line); };
+  try {
+    const stats = await syncPolls(db, client, CANDIDATES, { source, pollTypes: ['us-senator'], now: NOW, log });
+    const averages = await refreshVoteHubAverages(db, client, { source, series: ['approval'], now: NOW, log });
+    assert.deepEqual([stats.status, averages?.status], ['FAILED', 'FAILED']);
+    assert.equal(lines.length, 2);
+    for (const line of [...lines, stats.pollTypes[0].error, averages?.series[0].error]) {
+      assert.match(line ?? '', /VoteHub API 404 for https:\/\/\[redacted\]@polls\.example/);
+      assert.doesNotMatch(line ?? '', /made-up/);
+    }
+  } finally {
+    await db.pollSyncRun.deleteMany({ where: { source } });
     await db.$disconnect();
   }
 });

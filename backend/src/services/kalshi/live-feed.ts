@@ -107,6 +107,9 @@ export async function getJson<T>(url: string): Promise<T | null> {
   }
 }
 
+/** An event the catalog could not use, as one log line. The note quotes a setting (KALSHI_TRACKED_EVENTS) and Kalshi's own titles. */
+export const catalogNoteLine = (note: string) => `📈 Kalshi: ${plainText(safeErrorText(note))}; skipped`;
+
 export class KalshiLiveFeed extends EventEmitter {
   status: FeedStatus = 'disabled';
   private catalog = new Map<string, CatalogMarket>();
@@ -276,7 +279,7 @@ export class KalshiLiveFeed extends EventEmitter {
       const { markets: found, failed, error } = await buildCatalog(env.KALSHI_REST_URL, getJson, (note) => {
         if (this.catalogNotes.has(note)) return;
         this.catalogNotes.add(note);
-        console.log(`📈 Kalshi: ${note}; skipped`);
+        console.log(catalogNoteLine(note));
       }, env.KALSHI_TRACKED_EVENTS);
       const candidates = await this.raceCandidates().catch((error) => {
         console.warn('⚠️  Could not load candidates for Kalshi party matching:', safeErrorText(error));

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkScoreMoves, parseCrosswalk, parseGovtrackScores } from './ideology.service.js';
+import { env } from '../config/env.js';
+import { checkScoreMoves, fetchFecToGovtrackCrosswalk, fetchGovtrackAnalysis, parseCrosswalk, parseGovtrackScores } from './ideology.service.js';
 
 const legislators = (count: number) => Array.from({ length: count }, (_, i) => `- id:\n    govtrack: ${400000 + i}\n    fec:\n      - H0XX${i}\n      - S0XX${i}`).join('\n');
 const chamber = (count: number, extra: string[] = []) => ['ID, ideology, leadership', ...Array.from({ length: count }, (_, i) => `${400000 + i}, ${i / count}, 0.4`), ...extra].join('\n');
@@ -27,4 +28,22 @@ test('a run that would move many scores a long way is refused; a few moves or ne
   assert.throws(() => checkScoreMoves(stored, shifted(20)), /20 of 50 stored ideology scores/);
   assert.doesNotThrow(() => checkScoreMoves(stored, shifted(9)));
   assert.doesNotThrow(() => checkScoreMoves(new Map(), shifted(50)));
+});
+
+test('the log names the host each file comes from, never the login or key in its address', async (t) => {
+  const { IDEOLOGY_LEGISLATORS_URL, IDEOLOGY_GOVTRACK_BASE_URL } = env;
+  const lines: string[] = [];
+  t.mock.method(console, 'log', (...parts: unknown[]) => { lines.push(parts.join(' ')); });
+  t.mock.method(globalThis, 'fetch', async (address: string) => new Response(String(address).includes('/list.yaml') ? legislators(530) : chamber(430)));
+  env.IDEOLOGY_LEGISLATORS_URL = 'https://made-up-user:made-up-login@files.example/list.yaml?sig=made-up-sig';
+  env.IDEOLOGY_GOVTRACK_BASE_URL = 'https://made-up-user:made-up-login@scores.example/made-up-folder';
+  try {
+    assert.equal((await fetchFecToGovtrackCrosswalk()).size, 1060);
+    assert.equal((await fetchGovtrackAnalysis(119)).size, 430);
+  } finally {
+    Object.assign(env, { IDEOLOGY_LEGISLATORS_URL, IDEOLOGY_GOVTRACK_BASE_URL });
+  }
+  assert.ok(lines.some((line) => line.endsWith('crosswalk from files.example')), lines.join('\n'));
+  assert.ok(lines.some((line) => line.includes('house ideology analysis for Congress 119 from scores.example')));
+  assert.ok(!lines.join('\n').includes('made-up'), lines.join('\n'));
 });

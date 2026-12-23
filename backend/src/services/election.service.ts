@@ -3,6 +3,7 @@ import { generalElectionDay, parseCalendarDate } from '../utils/calendar-date.js
 import { HOUSE_SEATS } from '../utils/house-seats.js';
 import { ballotRaces, raceKey, raceLabel, type Race } from '../utils/races.js';
 import { normalizePagination } from '../utils/pagination.js';
+import { safeErrorText } from '../utils/safe-error.js';
 
 interface GetElectionsParams {
   state?: string;
@@ -465,7 +466,7 @@ export class ElectionService {
             });
             if (!existingLink) stats.candidateLinksCreated++;
           } catch (linkError: any) {
-            console.error(`  ❌ Error linking ${candidate.name} to election:`, linkError.message);
+            console.error(`  ❌ Error linking ${candidate.name} to election: ${safeErrorText(linkError)}`);
             stats.errors++;
           }
         }

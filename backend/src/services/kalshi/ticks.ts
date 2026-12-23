@@ -175,7 +175,7 @@ export class TickBuffer {
       if (!isBadData(error)) throw error;
       if (batch.length === 1) {
         this.rejected += 1;
-        console.error(`⚠️  Kalshi tick for ${batch[0].marketTicker} left out; the database can't store it:`, safeErrorText(error));
+        console.error(`⚠️  Kalshi tick for ${batch[0].marketTicker} left out; the database can't store it: ${safeErrorText(error)}`);
         return 0;
       }
       const half = Math.ceil(batch.length / 2);

@@ -26,6 +26,28 @@ test('an ordinary error keeps its message, and secrets are removed from it', () 
   assert.equal(safeErrorText(new Error('x'.repeat(5000))).length, 2000);
 });
 
+test('no secret setting reaches a log line, whichever one an error quotes', (t) => {
+  const names = [
+    'DATABASE_URL', 'POLLS_DATABASE_URL', 'FEC_API_KEY', 'GEOCODIO_API_KEY', 'CENSUS_API_KEY', 'FRED_API_KEY', 'EIA_API_KEY', 'ANTHROPIC_API_KEY', 'APIFY_TOKEN',
+    'KALSHI_API_KEY_ID', 'KALSHI_PRIVATE_KEY', 'KALSHI_PRIVATE_KEY_PATH', 'ADMIN_PASSWORD', 'RESEARCHER_JWT_SECRET', 'SYNC_API_KEY',
+    'RESULTS_ARTIFACT_BUCKET_ACCESS_KEY_ID', 'RESULTS_ARTIFACT_BUCKET_SECRET_ACCESS_KEY',
+  ];
+  const before = names.map((name) => [name, process.env[name]] as const);
+  try {
+    for (const [index, name] of names.entries()) {
+      process.env[name] = `made up value ${index} end`;
+      const line = logged(t, new Error(`the provider said: made up value ${index} end, try again`));
+      assert.match(line, /^❌ It failed: Error: the provider said: \[redacted\], try again/, name);
+      assert.equal(logged(t, `made up value ${index} end`), '❌ It failed: [redacted]', name);
+    }
+  } finally {
+    for (const [name, value] of before) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+});
+
 test('the log gets the name, code, message and place, and nothing else that hangs on the error', (t) => {
   const error = Object.assign(new TypeError('fetch failed for token=abc123\n    at main street'), { code: 'ECONNRESET', config: { headers: { 'X-Api-Key': 'abc123' } }, cause: Object.assign(new Error('GET /x?api_key=abc123 was refused'), { headers: 'abc123' }) });
   const line = logged(t, error);

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
+import { logError } from './safe-error.js';
 
 /**
  * Shared answers for the read-only /api/v1 routes added in Phase 2 (past results, comparison, replay, scorecard),
@@ -225,7 +226,7 @@ export async function respondV1(req: Request, res: Response, { key, ttlMs, cache
     if (req.headers['if-none-match'] === answer.etag) return res.status(304).end();
     return res.type('application/json').send(answer.body);
   } catch (error) {
-    console.error(`[v1] ${key} failed:`, error instanceof Error ? error.message : error);
+    logError(`[v1] ${key} failed:`, error);
     setCache(res, 'private');
     return res.status(503).json({ error: 'Temporarily unavailable' });
   }

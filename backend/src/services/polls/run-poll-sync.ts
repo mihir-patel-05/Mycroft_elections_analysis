@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { prisma } from '../../config/database.js';
 import { env } from '../../config/env.js';
 import { getPollsDb, type PollsPrismaClient } from '../../config/polls-database.js';
+import { safeErrorText } from '../../utils/safe-error.js';
 import { SyncAlreadyRunningError } from '../sync-lock.service.js';
 import type { RaceCandidate } from './race-match.js';
 import { syncPolls, type PollSyncStats } from './poll-sync.js';
@@ -81,7 +82,7 @@ export async function runPollSync(log: (message: string) => void = console.log):
       const averages = await refreshVoteHubAverages(db, client, { log });
       if (averages) log(`  VoteHub's own averages: ${averages.inserted} new daily values (${averages.status})`);
     } catch (error) {
-      log(`  VoteHub's own averages were not refreshed: ${error instanceof Error ? error.message : String(error)}`);
+      log(`  VoteHub's own averages were not refreshed: ${safeErrorText(error)}`);
     }
     return stats;
   } finally {

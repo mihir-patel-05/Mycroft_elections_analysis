@@ -7,6 +7,7 @@ import { getRaceAverages, getRacePolls, PollsNotLoadedError, RACE_CODE } from '.
 import { getPrimaryPolls } from '../services/polls/primaries.js';
 import { readVoteHubTrends } from '../services/polls/votehub-averages.js';
 import { VoteHubClient } from '../services/polls/votehub-client.js';
+import { safeErrorText } from '../utils/safe-error.js';
 import { cache } from '../utils/v1-http.js';
 
 const router = Router();
@@ -50,8 +51,8 @@ function sendError(res: Response, error: unknown) {
     res.status(404).json({ error: error.message, code: 'NOT_LOADED' });
     return;
   }
-  // Driver errors can name hosts and credentials; keep them in the logs.
-  console.error('Polls lookup failed:', error instanceof Error ? error.message : error);
+  // Driver errors can name hosts and credentials: the visitor gets neither, and the log gets them cleaned.
+  console.error('Polls lookup failed:', safeErrorText(error));
   res.status(503).json({ error: 'Polls are unavailable', code: 'UNAVAILABLE' });
 }
 
@@ -73,7 +74,8 @@ router.get('/national', cache('standard'), async (_req, res) => {
     const data = await national();
     res.json({ data });
   } catch (error) {
-    console.error('National polls lookup failed:', error instanceof Error ? error.message : error);
+    // VoteHub's errors quote the address asked, which comes from a setting.
+    console.error('National polls lookup failed:', safeErrorText(error));
     res.status(503).json({ error: 'National polls are unavailable', code: 'UNAVAILABLE' });
   }
 });
