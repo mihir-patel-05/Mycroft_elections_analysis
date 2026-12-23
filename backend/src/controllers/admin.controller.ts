@@ -44,22 +44,28 @@ export async function verifyAdminAuth(req: Request, res: Response, next: Functio
 
     if (!session || session.expiresAt.getTime() < Date.now() || session.lastUsedAt.getTime() < Date.now() - ADMIN_SESSION_IDLE_MS) {
       if (session) {
-        await prisma.adminSession.delete({ where: { id: session.id } });
+        // deleteMany, because other requests sent at the same moment may have removed it already.
+        await prisma.adminSession.deleteMany({ where: { id: session.id } });
       }
       res.status(401).json({ error: 'Unauthorized', message: 'Session expired or invalid' });
       return;
     }
 
     if (!session.adminUser.isActive) {
-      await prisma.adminSession.delete({ where: { id: session.id } });
+      await prisma.adminSession.deleteMany({ where: { id: session.id } });
       res.status(401).json({ error: 'Unauthorized', message: 'User not found or inactive' });
       return;
     }
 
-    await prisma.adminSession.update({
+    const { count } = await prisma.adminSession.updateMany({
       where: { id: session.id },
       data: { lastUsedAt: new Date() },
     });
+    // A sign-out or password reset ended it since it was read.
+    if (count === 0) {
+      res.status(401).json({ error: 'Unauthorized', message: 'Session expired or invalid' });
+      return;
+    }
     // Routes that record who did something (poll reviews) read this.
     res.locals.adminUsername = session.adminUser.username;
     await auditChange(req, res, { adminUserId: session.adminUserId, username: session.adminUser.username, sessionId: session.id });

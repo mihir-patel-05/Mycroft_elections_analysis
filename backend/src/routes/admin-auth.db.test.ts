@@ -113,6 +113,31 @@ describe('admin sign-in and sessions', { skip: !testDatabaseUrl }, () => {
     assert.equal(await db.adminSession.count({ where: { adminUser: { username } } }), 0);
   });
 
+  test('requests sent together on a session that has ended all answer 401', async () => {
+    const { id } = await db.adminUser.findUniqueOrThrow({ where: { username } });
+    const newSession = (lastUsedAt: Date) => {
+      const token = randomUUID();
+      return db.adminSession.create({
+        data: { tokenHash: createHash('sha256').update(token).digest('hex'), adminUserId: id, lastUsedAt, expiresAt: new Date(Date.now() + 3_600_000) },
+      }).then(() => token);
+    };
+    const ask = async (token: string) => (await api.send('GET', '/api/admin/sync-status', undefined, { headers: { 'x-admin-key': token } })).status;
+    for (let round = 0; round < 5; round += 1) {
+      const token = await newSession(new Date(Date.now() - 61 * 60_000));
+      assert.deepEqual(await Promise.all(Array.from({ length: 6 }, () => ask(token))), Array(6).fill(401));
+    }
+
+    // A sign-out that finishes between reading the session and marking it as used.
+    const token = await newSession(new Date());
+    let asked: Promise<number> | undefined;
+    await db.$transaction(async (tx) => {
+      await tx.adminSession.deleteMany({ where: { adminUserId: id } });
+      asked = ask(token);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    assert.equal(await asked, 401);
+  });
+
   test('a sign-in under way during a password reset does not get a session with the old password', async () => {
     const passwordHash = await hashPassword(`${PASSWORD} again`);
     let signingIn: ReturnType<typeof verify> | undefined;
