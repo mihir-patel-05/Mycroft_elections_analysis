@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { computeMovers, groupHistory, parseRaceKey, type MoverRow } from './history.js';
+import { computeMovers, groupHistory, MarketHistoryCache, parseRaceKey, type MoverRow } from './history.js';
 
 const hour = (h: number) => new Date(Date.UTC(2026, 9, 13, 0) + h * 3_600_000);
 
@@ -140,4 +140,45 @@ test('the 7-day window and an empty table', () => {
   // The same baseline is too old for 24 h.
   assert.equal(computeMovers(week.latest, week.baseline, { window: '24h', limit: 10 }).movers.length, 0);
   assert.deepEqual(computeMovers([], [], { window: '24h', limit: 10 }), { window: '24h', asOf: null, movers: [], excluded: { noBaseline: 0, thinQuote: 0 } });
+});
+
+test('each race is read once in five minutes, whatever mix of races is asked for', async () => {
+  const now = new Date('2026-10-20T12:30:00Z');
+  const hoursAgo = (hours: number) => new Date(now.getTime() - hours * 3_600_000);
+  const reads: string[][] = [];
+  let fail = false;
+  const db = {
+    marketSnapshot: {
+      findMany: async ({ where, take }: { where: { OR: Array<{ stateCode: string; districtCode: string }> }; take: number }) => {
+        assert.ok(take > 0, 'the read has a row limit');
+        reads.push(where.OR.map((ref) => `${ref.stateCode}-${ref.districtCode}`));
+        if (fail) throw new Error('database down');
+        // Newest first, as the query asks. The Republican market closed ten days ago.
+        return where.OR.flatMap((ref) => [
+          { hours: 1, side: 'D' }, { hours: 100, side: 'D' }, { hours: 240, side: 'R' },
+        ].map(({ hours, side }) => ({
+          scope: 'HOUSE_DISTRICT', ...ref, sourceMarketId: `T-${side}`, outcome: side, price: 0.5, capturedHour: hoursAgo(hours),
+        })));
+      },
+    },
+  } as never;
+  const cache = new MarketHistoryCache(db);
+  const [pa, az, tx] = ['PA-07', 'AZ-06', 'TX-28'].map((key) => parseRaceKey(key)!);
+
+  const [first] = await Promise.all([cache.get([pa, az], 14, now), cache.get([az, pa], 14, now)]);
+  assert.deepEqual(reads, [['PA-07', 'AZ-06']]);
+  assert.deepEqual(first.races.map((race) => race.race), ['PA-07', 'AZ-06']);
+  assert.deepEqual(first.races[0].markets.map((market) => market.points.map(([hour]) => hour)), [[hoursAgo(100).getTime(), hoursAgo(1).getTime()], [hoursAgo(240).getTime()]]);
+
+  // A shorter window from the same stored race: hours before it, and markets with none in it, are left out.
+  const shorter = await cache.get([tx, pa], 8, now);
+  assert.deepEqual(reads.slice(1), [['TX-28']]);
+  assert.deepEqual(shorter.races[1].markets.map((market) => [market.ticker, market.points.length]), [['T-D', 2]]);
+  assert.equal(shorter.from, new Date(now.getTime() - 8 * 86_400_000).toISOString());
+
+  const later = new Date(now.getTime() + 5 * 60_000);
+  fail = true;
+  await assert.rejects(cache.get([pa], 14, later), /database down/);
+  fail = false;
+  assert.equal((await cache.get([pa], 14, later)).races[0].markets.length, 2, 'a failed read is not kept');
 });

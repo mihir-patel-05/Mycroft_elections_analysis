@@ -93,6 +93,9 @@ export function groupHistory(rows: HistoryRow[], races: RaceRef[]): RaceHistory[
   }));
 }
 
+/** More than the largest request can hold (840 race-days of hourly prices, up to about five markets a race). */
+const MAX_HISTORY_ROWS = 100_000;
+
 export async function getMarketHistory(db: Db, races: RaceRef[], days: number, now = new Date()) {
   const from = new Date(now.getTime() - days * 24 * HOUR_MS);
   const rows = await db.marketSnapshot.findMany({
@@ -102,9 +105,64 @@ export async function getMarketHistory(db: Db, races: RaceRef[], days: number, n
       OR: races.map(({ scope, stateCode, districtCode }) => ({ scope, stateCode, districtCode })),
     },
     select: { scope: true, stateCode: true, districtCode: true, sourceMarketId: true, outcome: true, price: true, capturedHour: true },
-    orderBy: { capturedHour: 'asc' },
+    // Newest first, so a cut would lose the oldest hours. groupHistory puts each market back in order.
+    orderBy: { capturedHour: 'desc' },
+    take: MAX_HISTORY_ROWS,
   });
   return { from: from.toISOString(), to: now.toISOString(), days, races: groupHistory(rows, races) };
+}
+
+/** Prices are stored once an hour. */
+const HISTORY_CACHE_MS = 5 * 60_000;
+const HISTORY_CACHE_RACES = 1500;
+const HISTORY_WINDOWS = [7, 14, 30];
+
+/** The stored window that covers `days`. A race is read for one of three windows, not for each of 30 day counts. */
+export function historyWindow(days: number): number {
+  return HISTORY_WINDOWS.find((window) => days <= window) ?? HISTORY_WINDOWS[HISTORY_WINDOWS.length - 1];
+}
+
+/** `getMarketHistory`, with each race kept for five minutes, so a new mix of races reads only the ones not held yet. */
+export class MarketHistoryCache {
+  private readonly races = new Map<string, { at: number; history: Promise<RaceHistory> }>();
+
+  constructor(private readonly db: Db) {}
+
+  async get(races: RaceRef[], days: number, now = new Date()): ReturnType<typeof getMarketHistory> {
+    const window = historyWindow(days);
+    const key = (ref: RaceRef) => `${ref.race}:${window}`;
+    const missing = races.filter((ref) => {
+      const held = this.races.get(key(ref));
+      return !held || now.getTime() - held.at >= HISTORY_CACHE_MS;
+    });
+    if (missing.length > 0) {
+      const load = getMarketHistory(this.db, missing, window, now);
+      missing.forEach((ref, index) => {
+        const history = load.then((result) => result.races[index]);
+        this.races.delete(key(ref));
+        this.races.set(key(ref), { at: now.getTime(), history });
+        // A failed read is not kept, so the next request tries again.
+        history.catch(() => {
+          if (this.races.get(key(ref))?.history === history) this.races.delete(key(ref));
+        });
+      });
+    }
+    const held = races.map((ref) => this.races.get(key(ref))!.history);
+    while (this.races.size > HISTORY_CACHE_RACES) this.races.delete(this.races.keys().next().value!);
+
+    const from = now.getTime() - days * 24 * HOUR_MS;
+    return {
+      from: new Date(from).toISOString(),
+      to: now.toISOString(),
+      days,
+      races: (await Promise.all(held)).map(({ race, markets }) => ({
+        race,
+        markets: markets
+          .map((market) => ({ ...market, points: market.points.filter(([hour]) => hour >= from) }))
+          .filter((market) => market.points.length > 0),
+      })),
+    };
+  }
 }
 
 // ---------------------------------------------------------------------------

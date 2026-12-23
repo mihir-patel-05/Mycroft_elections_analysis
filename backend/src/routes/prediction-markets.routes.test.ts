@@ -14,6 +14,11 @@ test('history queries take race keys and a day count', async () => {
   const tooMany = Array.from({ length: 17 }, (_, i) => `PA-${String(i + 1).padStart(2, '0')}`)
     .concat(Array.from({ length: 38 }, (_, i) => `TX-${String(i + 1).padStart(2, '0')}`), Array.from({ length: 9 }, (_, i) => `AZ-0${i + 1}`));
   assert.equal(historyQuery.safeParse({ race: tooMany.join(',') }).success, false);
+  // Many races or a long window, not both.
+  const sixty = tooMany.slice(0, 60).join(',');
+  assert.equal(historyQuery.safeParse({ race: sixty, days: '14' }).success, true);
+  assert.equal(historyQuery.safeParse({ race: sixty, days: '15' }).success, false);
+  assert.equal(historyQuery.safeParse({ race: tooMany.slice(0, 28).join(','), days: '30' }).success, true);
 });
 
 test('movers queries default to 24 hours nationally', async () => {

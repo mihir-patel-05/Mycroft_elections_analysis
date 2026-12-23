@@ -1118,19 +1118,16 @@ export class FinanceService {
     amount: number;
     percentage: number;
   }[]> {
-    // Get all disbursements for this committee
-    const disbursements = await prisma.disbursement.findMany({
+    // Totals per description, added up by Postgres: a campaign files the same few descriptions thousands of times.
+    const disbursements = await prisma.disbursement.groupBy({
+      by: ['disbursementDescription'],
       where: {
         committeeId: { in: committeeIds },
         memoedSubtotal: false,
         disbursementAmount: { gt: 0 },
         ...disbursementCycleFilter(cycle),
       },
-      select: {
-        disbursementType: true,
-        disbursementDescription: true,
-        disbursementAmount: true,
-      },
+      _sum: { disbursementAmount: true },
     });
 
     // Categorize spending
@@ -1146,11 +1143,10 @@ export class FinanceService {
     };
 
     for (const disbursement of disbursements) {
-      const amount = disbursement.disbursementAmount?.toNumber() || 0;
+      const amount = disbursement._sum.disbursementAmount?.toNumber() || 0;
       const desc = (disbursement.disbursementDescription || '').toLowerCase();
-      const type = (disbursement.disbursementType || '').toUpperCase();
 
-      // Categorize based on description and type
+      // Categorize based on description
       if (desc.includes('media') || desc.includes('advertis') || desc.includes('tv') || 
           desc.includes('radio') || desc.includes('digital') || desc.includes('print')) {
         categories['Media/Advertising'] += amount;

@@ -364,9 +364,10 @@ export interface DistrictLookupResponse {
 /**
  * The 2026 congressional district(s) for an address or ZIP (Geocodio cd120).
  * Each call is billed, so only call it when the user asks for a lookup.
+ * Sent in the body: hosts and proxies often log full URLs, and this is someone's address.
  */
 export async function lookupDistrict(address: string): Promise<DistrictLookupResponse> {
-  return fetchAPI(`/districts/lookup?${new URLSearchParams({ address: address.trim() })}`);
+  return fetchAPI('/districts/lookup', { method: 'POST', body: JSON.stringify({ address: address.trim() }) });
 }
 
 export { API_BASE_URL };

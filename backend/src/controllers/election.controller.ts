@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { electionService } from '../services/election.service.js';
 import { parseCalendarDate } from '../utils/calendar-date.js';
 import { answerGenerateElections } from './generate-elections.js';
+import { cycleQuery, electionsQuery, queryProblem, stateText } from '../utils/query-params.js';
 
 export class ElectionController {
   /**
@@ -17,18 +18,14 @@ export class ElectionController {
    * - perPage: Results per page (default: 50)
    */
   async getElections(req: Request, res: Response): Promise<void> {
-    try {
-      const { state, district, officeType, electionType, cycle, page, perPage } = req.query;
+    const query = electionsQuery.safeParse(req.query);
+    if (!query.success) {
+      res.status(400).json({ error: queryProblem(query.error) });
+      return;
+    }
 
-      const result = await electionService.getElections({
-        state: state as string,
-        district: district as string,
-        officeType: officeType as string,
-        electionType: electionType as string,
-        cycle: cycle ? parseInt(cycle as string) : undefined,
-        page: page ? parseInt(page as string) : undefined,
-        perPage: perPage ? parseInt(perPage as string) : undefined,
-      });
+    try {
+      const result = await electionService.getElections(query.data);
 
       res.json(result);
     } catch (error: any) {
@@ -42,23 +39,26 @@ export class ElectionController {
    * Get all elections for a specific state
    */
   async getElectionsByState(req: Request, res: Response): Promise<void> {
-    try {
-      const { state } = req.params;
-      const { cycle } = req.query;
+    const query = cycleQuery.safeParse(req.query);
+    if (!query.success) {
+      res.status(400).json({ error: queryProblem(query.error) });
+      return;
+    }
 
-      if (!state || state.length !== 2) {
+    try {
+      const cycle = query.data.cycle ?? 2026;
+      const state = stateText.safeParse(req.params.state);
+
+      if (!state.success) {
         res.status(400).json({ error: 'Invalid state code. Must be a 2-letter state code (e.g., CA, TX)' });
         return;
       }
 
-      const elections = await electionService.getElectionsByState(
-        state,
-        cycle ? parseInt(cycle as string) : undefined
-      );
+      const elections = await electionService.getElectionsByState(state.data, cycle);
 
       res.json({
-        state: state.toUpperCase(),
-        cycle: cycle ? parseInt(cycle as string) : 2026,
+        state: state.data,
+        cycle,
         elections,
         count: elections.length,
       });
@@ -73,15 +73,19 @@ export class ElectionController {
    * Get race counts by state for map visualization
    */
   async getStateElectionCounts(req: Request, res: Response): Promise<void> {
-    try {
-      const { cycle } = req.query;
+    const query = cycleQuery.safeParse(req.query);
+    if (!query.success) {
+      res.status(400).json({ error: queryProblem(query.error) });
+      return;
+    }
 
-      const counts = await electionService.getStateElectionCounts(
-        cycle ? parseInt(cycle as string) : undefined
-      );
+    try {
+      const cycle = query.data.cycle ?? 2026;
+
+      const counts = await electionService.getStateElectionCounts(cycle);
 
       res.json({
-        cycle: cycle ? parseInt(cycle as string) : 2026,
+        cycle,
         states: counts,
       });
     } catch (error: any) {
