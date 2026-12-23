@@ -6,6 +6,7 @@ import { prisma } from './config/database.js';
 import { initializeScheduler } from './jobs/scheduler.js';
 import { releaseHeldSyncLeases } from './services/sync-lock.service.js';
 import { kalshiLiveFeed } from './services/kalshi/live-feed.js';
+import { logError } from './utils/safe-error.js';
 
 // Start server
 const startServer = async () => {
@@ -22,19 +23,19 @@ const startServer = async () => {
   });
 
   initializeScheduler();
-  void kalshiLiveFeed.start().catch((error) => console.error('❌ Kalshi live feed failed to start:', error));
+  void kalshiLiveFeed.start().catch((error) => logError('❌ Kalshi live feed failed to start:', error));
   // Testing only, until the results-ingestor service exists: the civicAPI loop inside api (one replica).
   if (env.RESULTS_INGESTOR_ENABLED && env.RESULTS_INGESTOR_IN_PROCESS) {
     void import('./features/election-results/civicapi/run.js')
       .then(({ startIngestorLoop }) => startIngestorLoop(prisma))
-      .catch((error) => console.error('❌ civicAPI results ingestor failed to start:', error));
+      .catch((error) => logError('❌ civicAPI results ingestor failed to start:', error));
   }
 
   try {
     await prisma.$connect();
     console.log('✅ Database connected successfully');
   } catch (error) {
-    console.error('⚠️  Database unavailable at startup; health endpoint will report 503:', error);
+    logError('⚠️  Database unavailable at startup; health endpoint will report 503:', error);
   }
 };
 

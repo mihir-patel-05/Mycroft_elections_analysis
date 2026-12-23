@@ -4,6 +4,7 @@ import { financeService } from '../services/finance.service.js';
 import { lobbyService } from '../services/lobby.service.js';
 import { LoadCache } from '../utils/load-cache.js';
 import { candidatesQuery, cycleQuery, pagedCycleQuery, queryProblem } from '../utils/query-params.js';
+import { logError } from '../utils/safe-error.js';
 
 /**
  * The two breakdowns read a candidate's itemized receipts and disbursements, which the FEC sync adds to a few times a
@@ -38,7 +39,7 @@ export class CandidateController {
 
       res.json(result);
     } catch (error: any) {
-      console.error('Error getting candidates:', error);
+      logError('Error getting candidates:', error);
       res.status(500).json({ error: 'Failed to fetch candidates' });
     }
   }
@@ -60,7 +61,7 @@ export class CandidateController {
 
       res.json(candidate);
     } catch (error: any) {
-      console.error('Error getting candidate:', error);
+      logError('Error getting candidate:', error);
       res.status(500).json({ error: 'Failed to fetch candidate' });
     }
   }
@@ -82,7 +83,7 @@ export class CandidateController {
 
       res.json(candidate);
     } catch (error: any) {
-      console.error('Error getting candidate:', error);
+      logError('Error getting candidate:', error);
       res.status(500).json({ error: 'Failed to fetch candidate' });
     }
   }
@@ -133,7 +134,7 @@ export class CandidateController {
         finances: financialData,
       });
     } catch (error: any) {
-      console.error('Error getting candidate finances:', error);
+      logError('Error getting candidate finances:', error);
       res.status(500).json({ error: 'Failed to fetch candidate finances' });
     }
   }
@@ -158,7 +159,7 @@ export class CandidateController {
 
       res.json(detailedFinances);
     } catch (error: any) {
-      console.error('Error getting detailed candidate finances:', error);
+      logError('Error getting detailed candidate finances:', error);
       
       if (error.message === 'Candidate not found') {
         res.status(404).json({ error: 'Candidate not found' });
@@ -188,7 +189,7 @@ export class CandidateController {
       const breakdown = await breakdowns.get(`lobbies:${cycleNum}:${id}`, () => lobbyService.getLobbyBreakdown(id, cycleNum));
       res.json(breakdown);
     } catch (error: any) {
-      console.error('Error getting lobby breakdown:', error);
+      logError('Error getting lobby breakdown:', error);
 
       if (error.message === 'Candidate not found') {
         res.status(404).json({ error: 'Candidate not found' });
@@ -243,7 +244,7 @@ export class CandidateController {
 
       res.json(receipts);
     } catch (error: any) {
-      console.error('Error getting candidate receipts:', error);
+      logError('Error getting candidate receipts:', error);
       res.status(500).json({ error: 'Failed to fetch candidate receipts' });
     }
   }
@@ -280,7 +281,7 @@ export class CandidateController {
 
       res.json(disbursements);
     } catch (error: any) {
-      console.error('Error getting candidate disbursements:', error);
+      logError('Error getting candidate disbursements:', error);
       res.status(500).json({ error: 'Failed to fetch candidate disbursements' });
     }
   }
@@ -305,7 +306,7 @@ export class CandidateController {
         ...result,
       });
     } catch (error: any) {
-      console.error('Error syncing candidates:', error);
+      logError('Error syncing candidates:', error);
       res.status(500).json({ error: 'Failed to sync candidates' });
     }
   }
@@ -347,7 +348,7 @@ export class CandidateController {
         committees: committeeResult,
       });
     } catch (error: any) {
-      console.error('Error syncing candidate data:', error);
+      logError('Error syncing candidate data:', error);
       res.status(500).json({ error: 'Failed to sync candidate data' });
     }
   }

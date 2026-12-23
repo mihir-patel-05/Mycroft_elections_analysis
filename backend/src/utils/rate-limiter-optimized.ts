@@ -1,5 +1,6 @@
 import Bottleneck from 'bottleneck';
 import { env } from '../config/env.js';
+import { logError } from './safe-error.js';
 
 // Calculate requests per second from requests per hour
 const requestsPerHour = env.FEC_API_MAX_REQUESTS_PER_HOUR;
@@ -43,5 +44,5 @@ fecRateLimiterOptimized.on('depleted', () => {
 });
 
 fecRateLimiterOptimized.on('error', (error) => {
-  console.error('❌ Rate limiter error:', error);
+  logError('❌ Rate limiter error:', error);
 });

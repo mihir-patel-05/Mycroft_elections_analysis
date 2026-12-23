@@ -10,6 +10,7 @@ import { auditChange } from '../services/admin-audit.js';
 import { claimLoginAttempt, clearLoginFailures } from '../services/login-throttle.service.js';
 import { passwordMatches } from '../services/passwords.js';
 import { logSignIn } from '../services/sign-in-log.js';
+import { logError } from '../utils/safe-error.js';
 
 console.log('🔐 Admin authentication configured: Database-based authentication');
 
@@ -64,7 +65,7 @@ export async function verifyAdminAuth(req: Request, res: Response, next: Functio
     await auditChange(req, res, { adminUserId: session.adminUserId, username: session.adminUser.username, sessionId: session.id });
     next();
   } catch (error) {
-    console.error('Error verifying admin session:', error);
+    logError('Error verifying admin session:', error);
     res.status(500).json({ error: 'Authentication service unavailable' });
   }
 }
@@ -140,7 +141,7 @@ export class AdminController {
         expiresAt: expiresAt.toISOString()
       });
     } catch (error: any) {
-      console.error('Error during login:', error);
+      logError('Error during login:', error);
       res.status(500).json({ error: 'Authentication failed' });
     }
   }
@@ -159,7 +160,7 @@ export class AdminController {
       }
       res.json({ message: 'Logged out successfully' });
     } catch (error) {
-      console.error('Error during admin logout:', error);
+      logError('Error during admin logout:', error);
       res.status(500).json({ error: 'Logout failed' });
     }
   }

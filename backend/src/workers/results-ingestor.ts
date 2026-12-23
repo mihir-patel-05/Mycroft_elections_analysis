@@ -15,6 +15,7 @@ import { prisma } from '../config/database.js';
 import { env } from '../config/env.js';
 import { replayFetch } from '../features/election-results/civicapi/ingestor.js';
 import { runFinalsPass, startIngestorLoop } from '../features/election-results/civicapi/run.js';
+import { logError } from '../utils/safe-error.js';
 
 function argument(name: string): string | undefined {
   const index = process.argv.indexOf(name);
@@ -58,7 +59,7 @@ async function main() {
 }
 
 main().catch(async (error) => {
-  console.error('[civicapi] Results ingestor failed:', error);
+  logError('[civicapi] Results ingestor failed:', error);
   await prisma.$disconnect();
   process.exit(1);
 });

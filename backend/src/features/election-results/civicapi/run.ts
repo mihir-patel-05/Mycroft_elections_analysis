@@ -11,6 +11,7 @@ import { artifactStoreFromSettings } from '../artifact-store.js';
 import { CivicApiIngestor, type FinalsFilter, type FinalsReport, type IngestorOptions } from './ingestor.js';
 import { CIVICAPI_PARSER_VERSION } from './parser.js';
 import { plainText } from '../../../utils/provider-text.js';
+import { logError } from '../../../utils/safe-error.js';
 
 /** Room for a call in every race. */
 const MAX_LOG_LINE = 50_000;
@@ -101,7 +102,7 @@ export function startIngestorLoop(db: PrismaClient, options: { fetchImpl?: typeo
       try {
         logReport(finals ? await ingestor.finalsPass() : await ingestor.cycle());
       } catch (error) {
-        console.error('[civicapi] Cycle failed:', error);
+        logError('[civicapi] Cycle failed:', error);
       }
       options.onCycle?.();
       if (options.maxCycles && ++cycles >= options.maxCycles) break;

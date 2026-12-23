@@ -3,6 +3,7 @@ import { electionService } from '../services/election.service.js';
 import { parseCalendarDate } from '../utils/calendar-date.js';
 import { answerGenerateElections } from './generate-elections.js';
 import { cycleQuery, electionsQuery, queryProblem, stateText } from '../utils/query-params.js';
+import { logError } from '../utils/safe-error.js';
 
 export class ElectionController {
   /**
@@ -29,7 +30,7 @@ export class ElectionController {
 
       res.json(result);
     } catch (error: any) {
-      console.error('Error getting elections:', error);
+      logError('Error getting elections:', error);
       res.status(500).json({ error: 'Failed to fetch elections' });
     }
   }
@@ -63,7 +64,7 @@ export class ElectionController {
         count: elections.length,
       });
     } catch (error: any) {
-      console.error('Error getting elections by state:', error);
+      logError('Error getting elections by state:', error);
       res.status(500).json({ error: 'Failed to fetch elections for state' });
     }
   }
@@ -89,7 +90,7 @@ export class ElectionController {
         states: counts,
       });
     } catch (error: any) {
-      console.error('Error getting state election counts:', error);
+      logError('Error getting state election counts:', error);
       res.status(500).json({ error: 'Failed to fetch state election counts' });
     }
   }
@@ -111,7 +112,7 @@ export class ElectionController {
 
       res.json(election);
     } catch (error: any) {
-      console.error('Error getting election:', error);
+      logError('Error getting election:', error);
       res.status(500).json({ error: 'Failed to fetch election' });
     }
   }
@@ -144,7 +145,7 @@ export class ElectionController {
 
       res.status(201).json(election);
     } catch (error: any) {
-      console.error('Error creating election:', error);
+      logError('Error creating election:', error);
       res.status(500).json({ error: 'Failed to create election' });
     }
   }
@@ -166,7 +167,7 @@ export class ElectionController {
 
       res.json(election);
     } catch (error: any) {
-      console.error('Error updating election:', error);
+      logError('Error updating election:', error);
       if ((error as any).code === 'P2025') {
         res.status(404).json({ error: 'Election not found' });
         return;
@@ -187,7 +188,7 @@ export class ElectionController {
 
       res.status(204).send();
     } catch (error: any) {
-      console.error('Error deleting election:', error);
+      logError('Error deleting election:', error);
       if ((error as any).code === 'P2025') {
         res.status(404).json({ error: 'Election not found' });
         return;

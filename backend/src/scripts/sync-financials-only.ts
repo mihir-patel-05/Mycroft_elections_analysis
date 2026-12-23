@@ -12,6 +12,7 @@
 import { prisma } from '../config/database.js';
 import { financeService } from '../services/finance.service.js';
 import { acquireSyncLease, releaseSyncLease, SyncAlreadyRunningError } from '../services/sync-lock.service.js';
+import { logError } from '../utils/safe-error.js';
 
 // Configuration - OPTIMIZED FOR SPEED
 const CONFIG = {
@@ -196,7 +197,7 @@ async function syncFinancialsOnly(): Promise<SyncStats> {
 
     return stats;
   } catch (error) {
-    console.error('\n❌ Fatal error during sync:', error);
+    logError('\n❌ Fatal error during sync:', error);
     throw error;
   }
 }
@@ -273,7 +274,7 @@ async function main() {
     // Exit with success
     process.exit(0);
   } catch (error) {
-    console.error('❌ Script failed:', error);
+    logError('❌ Script failed:', error);
     await prisma.$disconnect();
     process.exit(1);
   }

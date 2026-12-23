@@ -15,6 +15,7 @@ import { getPaginationParams, createPaginationResult, normalizePagination, Pagin
 import { createHash } from 'crypto';
 import { env } from '../config/env.js';
 import { refuseTotals } from '../utils/money-bounds.js';
+import { logError } from '../utils/safe-error.js';
 
 function stableSourceId(kind: 'receipt' | 'disbursement', sourceId: string | number | undefined, fields: unknown[]): string {
   if (sourceId !== undefined && sourceId !== null && String(sourceId).trim()) {
@@ -420,7 +421,7 @@ export class FinanceService {
         );
         synced += batch.length;
       } catch (error) {
-        console.error(`❌ Detailed totals ${i + 1}-${i + batch.length} failed to save:`, error);
+        logError(`❌ Detailed totals ${i + 1}-${i + batch.length} failed to save:`, error);
         errors += batch.length;
       }
     }
@@ -480,7 +481,7 @@ export class FinanceService {
 
       return { synced, errors };
     } catch (error) {
-      console.error('❌ Error syncing candidate financials:', error);
+      logError('❌ Error syncing candidate financials:', error);
       throw error;
     }
   }
@@ -610,7 +611,7 @@ export class FinanceService {
 
       return { synced, errors };
     } catch (error) {
-      console.error('❌ Error syncing financial summary:', error);
+      logError('❌ Error syncing financial summary:', error);
       throw error;
     }
   }
@@ -750,7 +751,7 @@ export class FinanceService {
           synced += result.count;
           console.log(`📊 Progress: ${synced}/${fecReceipts.length} receipts synced`);
         } catch (error) {
-          console.error(`❌ Error inserting receipt batch:`, error);
+          logError(`❌ Error inserting receipt batch:`, error);
           errors += batch.length;
         }
       }
@@ -764,7 +765,7 @@ export class FinanceService {
         exhausted: fecBatch.exhausted,
       };
     } catch (error) {
-      console.error('❌ Error syncing receipts:', error);
+      logError('❌ Error syncing receipts:', error);
       throw error;
     }
   }
@@ -858,7 +859,7 @@ export class FinanceService {
           synced += result.count;
           console.log(`📊 Progress: ${synced}/${fecDisbursements.length} disbursements synced`);
         } catch (error) {
-          console.error(`❌ Error inserting disbursement batch:`, error);
+          logError(`❌ Error inserting disbursement batch:`, error);
           errors += batch.length;
         }
       }
@@ -872,7 +873,7 @@ export class FinanceService {
         exhausted: fecBatch.exhausted,
       };
     } catch (error) {
-      console.error('❌ Error syncing disbursements:', error);
+      logError('❌ Error syncing disbursements:', error);
       throw error;
     }
   }

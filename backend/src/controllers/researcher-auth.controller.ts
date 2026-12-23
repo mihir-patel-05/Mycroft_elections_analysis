@@ -5,6 +5,7 @@ import { env } from '../config/env.js';
 import { claimLoginAttempt, clearLoginFailures } from '../services/login-throttle.service.js';
 import { passwordMatches } from '../services/passwords.js';
 import { logSignIn } from '../services/sign-in-log.js';
+import { logError } from '../utils/safe-error.js';
 
 const JWT_EXPIRES_IN = '24h';
 /** Named in every token and checked on the way back, so a token made for anything else is refused here. */
@@ -55,7 +56,7 @@ export async function researcherAuth(req: ResearcherRequest, res: Response, next
     req.researcher = { id: user.id, email: user.email, name: user.name };
     next();
   } catch (error) {
-    console.error('Error verifying researcher session:', error);
+    logError('Error verifying researcher session:', error);
     res.status(500).json({ error: 'Authentication service unavailable' });
   }
 }
@@ -109,7 +110,7 @@ export const researcherAuthController = {
         user: { id: user.id, email: user.email, name: user.name },
       });
     } catch (error) {
-      console.error('Error during researcher login:', error);
+      logError('Error during researcher login:', error);
       res.status(500).json({ error: 'Authentication failed' });
     }
   },
@@ -124,7 +125,7 @@ export const researcherAuthController = {
       await prisma.researcherUser.updateMany({ where: { id: req.researcher!.id }, data: { tokenVersion: { increment: 1 } } });
       res.json({ message: 'Signed out' });
     } catch (error) {
-      console.error('Error during researcher sign-out:', error);
+      logError('Error during researcher sign-out:', error);
       res.status(500).json({ error: 'Sign-out failed' });
     }
   },

@@ -5,6 +5,7 @@ import { getPaginationParams, createPaginationResult, normalizePagination, Pagin
 import { bulkTotalsData } from './finance.service.js';
 import { refuseTotals } from '../utils/money-bounds.js';
 import { findPrimaryLosers } from './primary-pruning.service.js';
+import { logError } from '../utils/safe-error.js';
 
 const publicCommitteeSelect = {
   id: true,
@@ -208,7 +209,7 @@ export class CandidateService {
         synced += batch.length - outOfRange;
         errors += outOfRange;
       } catch (error) {
-        console.error(`❌ ${office} candidates ${i + 1}-${i + batch.length} failed to save:`, error);
+        logError(`❌ ${office} candidates ${i + 1}-${i + batch.length} failed to save:`, error);
         errors += batch.length;
       }
     }
@@ -285,7 +286,7 @@ export class CandidateService {
           await this.upsertCandidate(fecCandidate);
           synced++;
         } catch (error) {
-          console.error(`❌ Error upserting candidate ${fecCandidate.candidate_id}:`, error);
+          logError(`❌ Error upserting candidate ${fecCandidate.candidate_id}:`, error);
           errors++;
         }
       }
@@ -294,7 +295,7 @@ export class CandidateService {
 
       return { synced, errors };
     } catch (error) {
-      console.error('❌ Error syncing candidates:', error);
+      logError('❌ Error syncing candidates:', error);
       throw error;
     }
   }
@@ -388,7 +389,7 @@ export class CandidateService {
         );
         synced += batch.length;
       } catch (error) {
-        console.error(`❌ Committees ${i + 1}-${i + batch.length} failed to save:`, error);
+        logError(`❌ Committees ${i + 1}-${i + batch.length} failed to save:`, error);
         errors += batch.length;
       }
     }
@@ -415,7 +416,7 @@ export class CandidateService {
           await this.upsertCommittee(fecCommittee);
           synced++;
         } catch (error) {
-          console.error(`❌ Error upserting committee ${fecCommittee.committee_id}:`, error);
+          logError(`❌ Error upserting committee ${fecCommittee.committee_id}:`, error);
           errors++;
         }
       }
@@ -424,7 +425,7 @@ export class CandidateService {
 
       return { synced, errors };
     } catch (error) {
-      console.error('❌ Error syncing committees:', error);
+      logError('❌ Error syncing committees:', error);
       throw error;
     }
   }

@@ -18,6 +18,7 @@
 import { createReadStream } from 'fs';
 import { parse } from 'csv-parse';
 import { prisma } from '../config/database.js';
+import { logError } from '../utils/safe-error.js';
 
 function arg(key: string): string | undefined {
   const flag = `--${key}=`;
@@ -153,7 +154,7 @@ async function main() {
 }
 
 main().catch(async (err) => {
-  console.error('❌ Import failed:', err);
+  logError('❌ Import failed:', err);
   await prisma.$disconnect();
   process.exit(1);
 });

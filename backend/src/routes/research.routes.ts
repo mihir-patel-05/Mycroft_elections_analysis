@@ -7,6 +7,7 @@ import { countyService } from '../services/county.service.js';
 import { simulationService } from '../services/simulation.service.js';
 import { LoadCache } from '../utils/load-cache.js';
 import { cycleNumber, cycleText, electionsQuery, queryProblem, stateText } from '../utils/query-params.js';
+import { logError } from '../utils/safe-error.js';
 
 const router = Router();
 
@@ -75,7 +76,7 @@ router.get('/races', async (req, res) => {
       })),
     });
   } catch (err: any) {
-    console.error('[research] /races error', err);
+    logError('[research] /races error', err);
     res.status(500).json({ error: 'Failed to list races' });
   }
 });
@@ -123,7 +124,7 @@ router.get('/races/:state/:officeType/:district/:cycle', async (req, res) => {
       },
     });
   } catch (err: any) {
-    console.error('[research] /races/:key error', err);
+    logError('[research] /races/:key error', err);
     res.status(500).json({ error: 'Failed to fetch race detail' });
   }
 });
@@ -170,7 +171,7 @@ router.post('/simulate', async (req, res) => {
     const result = await simulationService.simulate(parsed.data);
     res.json(result);
   } catch (err: any) {
-    console.error('[research] /simulate error', err);
+    logError('[research] /simulate error', err);
     res.status(500).json({ error: 'Simulation failed' });
   }
 });
