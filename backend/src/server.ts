@@ -4,6 +4,7 @@ import { app } from './app.js';
 import { env } from './config/env.js';
 import { prisma } from './config/database.js';
 import { initializeScheduler } from './jobs/scheduler.js';
+import { releaseHeldSyncLeases } from './services/sync-lock.service.js';
 import { kalshiLiveFeed } from './services/kalshi/live-feed.js';
 
 // Start server
@@ -48,6 +49,7 @@ process.on('SIGINT', async () => {
   console.log('\n🛑 Shutting down gracefully...');
   kalshiLiveFeed.stop();
   await kalshiLiveFeed.flushTicks();
+  await releaseHeldSyncLeases();
   await prisma.$disconnect();
   process.exit(0);
 });
@@ -56,6 +58,7 @@ process.on('SIGTERM', async () => {
   console.log('\n🛑 Shutting down gracefully...');
   kalshiLiveFeed.stop();
   await kalshiLiveFeed.flushTicks();
+  await releaseHeldSyncLeases();
   await prisma.$disconnect();
   process.exit(0);
 });

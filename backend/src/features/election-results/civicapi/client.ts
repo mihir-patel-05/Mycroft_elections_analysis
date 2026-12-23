@@ -4,6 +4,7 @@
  * comes back as a `RawResultsDocument` with its SHA-256. Browsers never call civicAPI.
  */
 import { createHash } from 'node:crypto';
+import { CIVICAPI_MAX_BYTES, providerFetch, ProviderRefusedError } from '../../../utils/provider-fetch.js';
 import type { RawResultsDocument } from '../parser.js';
 
 export interface CivicApiClientOptions {
@@ -29,6 +30,7 @@ export interface FetchedDocument extends RawResultsDocument<unknown> {
 }
 
 export class CivicApiError extends Error {
+  /** `status`: null for a timeout or network error, 0 when the answer was refused (its size, or where it redirected). */
   constructor(message: string, readonly status: number | null) {
     super(message);
     this.name = 'CivicApiError';
@@ -75,9 +77,9 @@ export class CivicApiClient {
     if (etag) headers['If-None-Match'] = etag;
     let response: Response;
     try {
-      response = await this.fetchImpl(url, { headers, signal: AbortSignal.timeout(this.options.timeoutMs) });
+      response = await providerFetch(url, { fetchImpl: this.fetchImpl, maxBytes: CIVICAPI_MAX_BYTES, headers, signal: AbortSignal.timeout(this.options.timeoutMs) });
     } catch (error) {
-      throw new CivicApiError(`civicAPI ${new URL(url).pathname} failed: ${error instanceof Error ? error.message : error}`, null);
+      throw new CivicApiError(`civicAPI ${new URL(url).pathname} failed: ${error instanceof Error ? error.message : error}`, error instanceof ProviderRefusedError ? 0 : null);
     }
     const fetchedAt = new Date().toISOString();
     if (response.status === 304) {

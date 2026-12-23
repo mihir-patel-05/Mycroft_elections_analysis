@@ -13,6 +13,8 @@ import { authHeaders, loadPrivateKey } from './auth.js';
 import { assignParties, buildCatalog, tickersTried, type CatalogMarket, type RaceCandidateName } from './catalog.js';
 import { loadRaceCandidates } from './race-candidates.js';
 import { isStateCode, quotePrice, type PriceType } from './shared.js';
+import { providerFetch, ProviderRefusedError } from '../../utils/provider-fetch.js';
+import { plainText } from '../../utils/provider-text.js';
 import { ballotRaces } from '../../utils/races.js';
 import { hourStart, writeMarketSnapshots, type SnapshotWriter } from './snapshots.js';
 import { marketTickWriter, TickBuffer, tickRow, tickTime, type TickerFields } from './ticks.js';
@@ -90,7 +92,7 @@ export async function getJson<T>(url: string): Promise<T | null> {
     let delay = 500 * 2 ** attempt;
     try {
       await restPacer.wait();
-      const response = await fetch(url, { signal: AbortSignal.timeout(8000), headers: { Accept: 'application/json' } });
+      const response = await providerFetch(url, { signal: AbortSignal.timeout(8000), headers: { Accept: 'application/json' } });
       if (response.status === 404) return null;
       if (response.ok) return response.json() as Promise<T>;
       if ((response.status !== 429 && response.status < 500) || attempt >= 4) throw new Error(`Kalshi REST returned ${response.status}`);
@@ -99,7 +101,7 @@ export async function getJson<T>(url: string): Promise<T | null> {
         restPacer.pause(delay);
       }
     } catch (error) {
-      if (attempt >= 4 || (error instanceof Error && /returned 4\d\d/.test(error.message))) throw error;
+      if (attempt >= 4 || error instanceof ProviderRefusedError || (error instanceof Error && /returned 4\d\d/.test(error.message))) throw error;
     }
     await sleep(delay);
   }
@@ -370,7 +372,7 @@ export class KalshiLiveFeed extends EventEmitter {
       if (!isObject(message) || !isObject(message.msg)) return;
       // The ticker's own fields are checked where they are read, since each can be missing or odd by itself.
       if (message.type === 'ticker') this.applyTicker(message.msg as TickerMessage);
-      else if (message.type === 'error') console.error('⚠️  Kalshi WebSocket error:', String(message.msg.code).slice(0, 20), String(message.msg.msg).slice(0, 200));
+      else if (message.type === 'error') console.error('⚠️  Kalshi WebSocket error:', plainText(message.msg.code), plainText(message.msg.msg));
     } catch (error) {
       // Once a minute, so a run of bad messages can't fill the log.
       if (Date.now() - this.badMessageLoggedAt < 60_000) return;

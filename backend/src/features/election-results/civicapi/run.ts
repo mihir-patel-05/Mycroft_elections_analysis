@@ -10,6 +10,10 @@ import { CivicApiClient } from './client.js';
 import { artifactStoreFromSettings } from '../artifact-store.js';
 import { CivicApiIngestor, type FinalsFilter, type FinalsReport, type IngestorOptions } from './ingestor.js';
 import { CIVICAPI_PARSER_VERSION } from './parser.js';
+import { plainText } from '../../../utils/provider-text.js';
+
+/** Room for a call in every race. */
+const MAX_LOG_LINE = 50_000;
 
 /** The bucket settings that are missing while others are set: documents then go to this container's disk, which a deploy wipes. */
 export function missingBucketSettings(settings: Record<string, string | undefined>): string[] {
@@ -60,7 +64,8 @@ export function civicClientFromEnv(fetchImpl?: typeof fetch) {
 /** One line for the log, for a cycle or a finals pass. */
 function logReport(result: Awaited<ReturnType<CivicApiIngestor['cycle']>>) {
   const calls = result.calls.length > 0 ? ` · calls: ${result.calls.join('; ')}` : '';
-  console.log(`[civicapi] ${result.status}: ${result.message}${result.details ? ` · ${result.details} detail requests` : ''} · ${result.durationMs} ms${calls}`);
+  // The message and calls hold names and issues from the feed, which must not start a log line of their own.
+  console.log(plainText(`[civicapi] ${result.status}: ${result.message}${result.details ? ` · ${result.details} detail requests` : ''} · ${result.durationMs} ms${calls}`, MAX_LOG_LINE));
 }
 
 /** One finals pass with the environment's settings (#136): the worker's `--finals-once` and the admin's state pass. */

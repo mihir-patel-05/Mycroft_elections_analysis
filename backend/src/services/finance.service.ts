@@ -14,6 +14,7 @@ import { isFecFatalError } from '../config/fec-client.js';
 import { getPaginationParams, createPaginationResult, normalizePagination, PaginationResult } from '../utils/pagination.js';
 import { createHash } from 'crypto';
 import { env } from '../config/env.js';
+import { refuseTotals } from '../utils/money-bounds.js';
 
 function stableSourceId(kind: 'receipt' | 'disbursement', sourceId: string | number | undefined, fields: unknown[]): string {
   if (sourceId !== undefined && sourceId !== null && String(sourceId).trim()) {
@@ -399,20 +400,21 @@ export class FinanceService {
       where: { cycle, candidateId: { in: [...totalsByCandidate.keys()] } },
       select: { candidateId: true },
     });
-    const candidateIds = existing.map((row) => row.candidateId);
     const syncedAt = new Date();
+    const totals = existing.map(({ candidateId }) => ({ candidateId, data: detailedTotalsData(combineCommitteeTotals(totalsByCandidate.get(candidateId)!), syncedAt) }))
+      .filter(({ candidateId, data }) => !refuseTotals(candidateId, data));
     let synced = 0;
-    let errors = 0;
+    let errors = existing.length - totals.length;
 
     const batchSize = 100;
-    for (let i = 0; i < candidateIds.length; i += batchSize) {
-      const batch = candidateIds.slice(i, i + batchSize);
+    for (let i = 0; i < totals.length; i += batchSize) {
+      const batch = totals.slice(i, i + batchSize);
       try {
         await prisma.$transaction(
-          batch.map((candidateId) =>
+          batch.map(({ candidateId, data }) =>
             prisma.candidateFinancial.update({
               where: { candidateId_cycle: { candidateId, cycle } },
-              data: detailedTotalsData(combineCommitteeTotals(totalsByCandidate.get(candidateId)!), syncedAt),
+              data,
             }),
           ),
         );
@@ -445,6 +447,10 @@ export class FinanceService {
       for (const fecTotal of fecTotals) {
         try {
           const financialData = detailedTotalsData(fecTotal, new Date());
+          if (refuseTotals(fecCandidateId, financialData)) {
+            errors++;
+            continue;
+          }
 
           await prisma.candidateFinancial.upsert({
             where: {
@@ -584,6 +590,11 @@ export class FinanceService {
 
       for (const fecSummary of fecSummaries) {
         try {
+          const { total_receipts, total_disbursements, cash_on_hand_end_period, debts_owed_by_committee } = fecSummary;
+          if (refuseTotals(committeeId, { total_receipts, total_disbursements, cash_on_hand_end_period, debts_owed_by_committee })) {
+            errors++;
+            continue;
+          }
           await this.upsertFinancialSummary(fecSummary);
           synced++;
         } catch (error) {

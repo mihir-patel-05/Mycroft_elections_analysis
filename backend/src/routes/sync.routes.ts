@@ -6,7 +6,7 @@ import { prisma } from '../config/database.js';
 import { triggerManualSync } from '../jobs/scheduler.js';
 import { startScheduleESync } from '../services/outside-spending/run-schedule-e-sync.js';
 import { verifySyncAuth } from '../middleware/sync-auth.js';
-import { SyncAlreadyRunningError } from '../services/sync-lock.service.js';
+import { acquireSyncLease, releaseSyncLease, SyncAlreadyRunningError } from '../services/sync-lock.service.js';
 import { failWithReference, safeJobError } from '../utils/error-answers.js';
 
 const router = Router();
@@ -18,6 +18,40 @@ const FEC_COMMITTEE_ID = /^C\d{8}$/;
 // All sync operations and their logs are operational endpoints. They must
 // never become public merely because an environment variable is missing.
 router.use(verifySyncAuth);
+
+/** 100 rows a page, so 5,000 rows a call. The full sync covers more. */
+const MAX_PAGES_PER_CALL = 50;
+
+/**
+ * Runs a small FEC sync under the full sync's lease, so two never share the FEC allowance or write the same rows at
+ * once, and refuses a page count out of range.
+ */
+export const oneFecSync = (handler: (req: Request, res: Response) => Promise<unknown>) => async (req: Request, res: Response): Promise<void> => {
+  const maxPages: unknown = req.body?.maxPages;
+  const pages = Number(maxPages);
+  if (maxPages !== undefined && maxPages !== null && (!Number.isInteger(pages) || pages < 1 || pages > MAX_PAGES_PER_CALL)) {
+    res.status(400).json({ error: `maxPages must be a whole number from 1 to ${MAX_PAGES_PER_CALL}` });
+    return;
+  }
+  let token: string | null;
+  try {
+    token = await acquireSyncLease('fec-full');
+  } catch (error) {
+    console.error('❌ Could not take the FEC sync lease:', error instanceof Error ? error.message : error);
+    res.status(503).json({ error: 'The sync could not start' });
+    return;
+  }
+  if (!token) {
+    res.status(409).json({ error: 'Another FEC sync is already running' });
+    return;
+  }
+  try {
+    await handler(req, res);
+  } finally {
+    // The lease ends by itself if this fails.
+    await releaseSyncLease('fec-full', token).catch((error) => console.warn('⚠️  Could not release the FEC sync lease:', error instanceof Error ? error.message : error));
+  }
+};
 
 /**
  * POST /api/sync/full
@@ -72,10 +106,10 @@ router.post('/outside-spending', async (_req, res) => {
 });
 
 // Sync candidates from FEC API
-router.post('/candidates', (req, res) => candidateController.syncCandidates(req, res));
+router.post('/candidates', oneFecSync((req, res) => candidateController.syncCandidates(req, res)));
 
 // Sync committees for a specific candidate
-router.post('/committees/:candidateId', async (req, res) => {
+router.post('/committees/:candidateId', oneFecSync(async (req, res) => {
   try {
     const { candidateId } = req.params;
     if (!FEC_CANDIDATE_ID.test(candidateId)) {
@@ -90,10 +124,10 @@ router.post('/committees/:candidateId', async (req, res) => {
   } catch (error: any) {
     failWithReference(res, 'Failed to sync committees', error);
   }
-});
+}));
 
 // Sync financial summary for a committee
-router.post('/finances/:committeeId', async (req, res) => {
+router.post('/finances/:committeeId', oneFecSync(async (req, res) => {
   try {
     const { committeeId } = req.params;
     if (!FEC_COMMITTEE_ID.test(committeeId)) {
@@ -112,10 +146,10 @@ router.post('/finances/:committeeId', async (req, res) => {
   } catch (error: any) {
     failWithReference(res, 'Failed to sync financial summary', error);
   }
-});
+}));
 
 // Sync receipts for a committee
-router.post('/receipts/:committeeId', async (req, res) => {
+router.post('/receipts/:committeeId', oneFecSync(async (req, res) => {
   try {
     const { committeeId } = req.params;
     if (!FEC_COMMITTEE_ID.test(committeeId)) {
@@ -139,10 +173,10 @@ router.post('/receipts/:committeeId', async (req, res) => {
   } catch (error: any) {
     failWithReference(res, 'Failed to sync receipts', error);
   }
-});
+}));
 
 // Sync disbursements for a committee
-router.post('/disbursements/:committeeId', async (req, res) => {
+router.post('/disbursements/:committeeId', oneFecSync(async (req, res) => {
   try {
     const { committeeId } = req.params;
     if (!FEC_COMMITTEE_ID.test(committeeId)) {
@@ -166,7 +200,7 @@ router.post('/disbursements/:committeeId', async (req, res) => {
   } catch (error: any) {
     failWithReference(res, 'Failed to sync disbursements', error);
   }
-});
+}));
 
 /**
  * GET /api/sync/status

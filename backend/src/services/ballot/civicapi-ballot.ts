@@ -6,6 +6,7 @@
  * issue in the report, never a crash.
  */
 import { nameParts } from '../../utils/person-name.js';
+import { plainText } from '../../utils/provider-text.js';
 import { ballotRaces, raceKey, type Race } from '../../utils/races.js';
 
 export interface BallotCandidate {
@@ -56,7 +57,8 @@ export function partyCode(party: string | null): string {
 /** civicAPI's race id. It goes into request paths and file names, so anything but digits is refused. */
 export const isElectionId = (value: string) => /^\d{1,12}$/.test(value);
 
-const text = (value: unknown) => (typeof value === 'string' ? value.trim() : typeof value === 'number' ? String(value) : '');
+// One short plain line: these names and labels are stored, shown and logged.
+const text = (value: unknown) => (typeof value === 'string' ? plainText(value) : typeof value === 'number' ? String(value) : '');
 const record = (value: unknown): Record<string, unknown> | null =>
   value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
 /** Lower case, no accents or punctuation, single spaces: "Pete  Ricketts" and "pete ricketts" agree. */

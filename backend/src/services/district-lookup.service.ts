@@ -12,11 +12,14 @@
 
 import { createHmac, randomBytes } from 'node:crypto';
 import { env } from '../config/env.js';
+import { providerFetch } from '../utils/provider-fetch.js';
 import { houseDistrict } from './election.service.js';
 
 const CACHE_LIMIT = 5000;
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const LOOKUPS_PER_REQUEST = 2;
+/** One address comes back as a few KB. */
+const MAX_BYTES = 1024 * 1024;
 
 export interface DistrictMatch {
   state: string;
@@ -161,7 +164,7 @@ export class DistrictLookupService {
 
     let response: Response;
     try {
-      response = await this.fetchImpl(url, { signal: AbortSignal.timeout(10_000) });
+      response = await providerFetch(url, { fetchImpl: this.fetchImpl, maxBytes: MAX_BYTES, signal: AbortSignal.timeout(10_000) });
     } catch {
       console.warn('⚠️  Geocodio lookup failed: network error');
       throw new DistrictLookupError('unavailable', 'District lookup is unavailable');

@@ -120,3 +120,12 @@ test('finance report source links the FEC filing page and the period the totals 
     syncedAt: syncedAt.toISOString(),
   });
 });
+
+test('totals out of range are refused; refunds, decimal strings and image numbers are not', async () => {
+  const { implausibleTotals } = await import('../utils/money-bounds.js');
+  const { combineCommitteeTotals, detailedTotalsData } = await import('./finance.service.js');
+  assert.deepEqual(implausibleTotals(bulkTotalsData(row, syncedAt)), []);
+  assert.deepEqual(implausibleTotals(bulkTotalsData({ ...row, receipts: -5000, cash_on_hand_end_period: '99999999999.00', disbursements: 1e300 }, syncedAt)), ['disbursements', 'cashOnHand']);
+  const committee = { committee_id: 'C1', committee_designation: 'P', cycle: 2026, receipts: 1000, last_beginning_image_number: '202610159784512345', last_report_year: 2026 };
+  assert.deepEqual(implausibleTotals(detailedTotalsData(combineCommitteeTotals([committee]), syncedAt)), []);
+});

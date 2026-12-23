@@ -8,11 +8,13 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { prisma } from '../../config/database.js';
 import { env } from '../../config/env.js';
+import { CivicApiClient } from '../../features/election-results/civicapi/client.js';
 import { houseDistrict } from '../election.service.js';
 import { candidateService } from '../candidate.service.js';
 import { financeService } from '../finance.service.js';
 import { fecApiService, type FECCandidate } from '../fec-api.service.js';
 import { certifiedSelect, isCertified } from '../../features/election-results/final-status.js';
+import { plainText } from '../../utils/provider-text.js';
 import { ballotRaces, raceKey } from '../../utils/races.js';
 import { majorParty, nameParts, sameFirstName, sharesSurname } from '../../utils/person-name.js';
 import { isElectionId, parseAggregate, type BallotCandidate, type BallotRace } from './civicapi-ballot.js';
@@ -69,12 +71,15 @@ export interface BallotSyncReport {
 }
 
 async function fetchJson(url: string): Promise<unknown> {
-  const response = await fetch(url, {
-    signal: AbortSignal.timeout(env.CIVICAPI_TIMEOUT_MS),
-    headers: { Accept: 'application/json', 'User-Agent': 'VoteInformed ballot sync (+https://civicapi.org attribution)' },
+  const { origin, pathname } = new URL(url);
+  // One client per read: a kept one would send the last ETag and could get an empty 304 back.
+  const client = new CivicApiClient({
+    baseUrl: origin,
+    timeoutMs: env.CIVICAPI_TIMEOUT_MS,
+    maxRps: env.CIVICAPI_MAX_RPS,
+    userAgent: 'VoteInformed ballot sync (+https://civicapi.org attribution)',
   });
-  if (!response.ok) throw new Error(`civicAPI ${new URL(url).pathname} returned ${response.status}`);
-  return response.json();
+  return (await client.get(pathname)).payload;
 }
 
 const NO_SURNAME = 'no FEC filer with that surname in this race';
@@ -247,7 +252,7 @@ export async function loadBallot(cycle: number, getJson: JsonFetcher = fetchJson
     if (parsed.races.length < Math.floor(want * MIN_SHARE)) {
       throw new Error(
         `civicAPI ${office} aggregate has ${parsed.races.length} of ${want} races; not writing. ` +
-        `First issues: ${parsed.issues.slice(0, 5).join('; ') || 'none'}`,
+        `First issues: ${list(parsed.issues.slice(0, 5)) || 'none'}`,
       );
     }
   }
@@ -540,15 +545,18 @@ export async function syncBallot(options: {
   return report;
 }
 
+/** Names and issues come from the feed: one plain line, and not a page of them. */
+const list = (items: string[], separator = '; ') => plainText(items.map((item) => plainText(item)).join(separator), 50_000);
+
 export function logBallotReport(report: BallotSyncReport): void {
   const verb = report.applied ? 'Loaded' : 'Would load';
   console.log(`🗳️  ${verb} ${report.candidates} ballot candidates in ${report.races} races; ${report.matchedToFec} matched to an FEC record`);
-  if (report.duplicatesResolved.length > 0) console.log(`🗳️  ${report.duplicatesResolved.length} matched among duplicate FEC records: ${report.duplicatesResolved.join('; ')}`);
-  if (report.loadedFromFec.length > 0) console.log(`🗳️  ${report.loadedFromFec.length} ${report.applied ? 'loaded' : 'would be loaded'} from an OpenFEC name search: ${report.loadedFromFec.join('; ')}`);
-  if (report.crossDistrict.length > 0) console.log(`🗳️  ${report.crossDistrict.length} matched to an FEC record filed under another district: ${report.crossDistrict.join('; ')}`);
-  if (report.writeIns.length > 0) console.log(`🗳️  ${report.writeIns.length} declared write-ins kept off the ballot list: ${report.writeIns.join('; ')}`);
-  if (report.racesWithoutCandidates.length > 0) console.warn(`⚠️  No ballot candidates listed for these races; any stored stay: ${report.racesWithoutCandidates.join(', ')}`);
-  if (report.unmatched.length > 0) console.log(`🗳️  ${report.unmatched.length} ballot candidates have no FEC record: ${report.unmatched.join('; ')}`);
-  if (report.certifiedDiffers.length > 0) console.warn(`⚠️  Certified races left as they are; compare civicAPI's list with the state's page: ${report.certifiedDiffers.join('; ')}`);
-  if (report.issues.length > 0) console.warn(`⚠️  ${report.issues.length} civicAPI issue(s): ${report.issues.join('; ')}`);
+  if (report.duplicatesResolved.length > 0) console.log(`🗳️  ${report.duplicatesResolved.length} matched among duplicate FEC records: ${list(report.duplicatesResolved)}`);
+  if (report.loadedFromFec.length > 0) console.log(`🗳️  ${report.loadedFromFec.length} ${report.applied ? 'loaded' : 'would be loaded'} from an OpenFEC name search: ${list(report.loadedFromFec)}`);
+  if (report.crossDistrict.length > 0) console.log(`🗳️  ${report.crossDistrict.length} matched to an FEC record filed under another district: ${list(report.crossDistrict)}`);
+  if (report.writeIns.length > 0) console.log(`🗳️  ${report.writeIns.length} declared write-ins kept off the ballot list: ${list(report.writeIns)}`);
+  if (report.racesWithoutCandidates.length > 0) console.warn(`⚠️  No ballot candidates listed for these races; any stored stay: ${list(report.racesWithoutCandidates, ', ')}`);
+  if (report.unmatched.length > 0) console.log(`🗳️  ${report.unmatched.length} ballot candidates have no FEC record: ${list(report.unmatched)}`);
+  if (report.certifiedDiffers.length > 0) console.warn(`⚠️  Certified races left as they are; compare civicAPI's list with the state's page: ${list(report.certifiedDiffers)}`);
+  if (report.issues.length > 0) console.warn(`⚠️  ${report.issues.length} civicAPI issue(s): ${list(report.issues)}`);
 }

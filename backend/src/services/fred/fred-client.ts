@@ -9,6 +9,9 @@
  * spaced `minIntervalMs` apart to stay under FRED's limit of 120 per minute.
  */
 
+import { providerFetch, ProviderRefusedError } from '../../utils/provider-fetch.js';
+import { plainText, withoutKey } from '../../utils/provider-text.js';
+
 export interface FredObservation {
   /** YYYY-MM-DD, the start of the period FRED dates the value to. */
   date: string;
@@ -88,7 +91,8 @@ export class FredClient {
       await this.pace();
       this.requestCount++;
       try {
-        const response = await this.fetchImpl(url, {
+        const response = await providerFetch(url, {
+          fetchImpl: this.fetchImpl,
           signal: AbortSignal.timeout(30_000),
           headers: { Accept: 'application/json', 'User-Agent': 'VoteInformed-FRED-sync/1.0 (+https://github.com/mihir-patel-05/2026Midterms)' },
         });
@@ -102,12 +106,12 @@ export class FredClient {
           }
           return parseObservations(body);
         }
-        const message = `FRED API ${response.status} for ${fredId}: ${errorMessage(text)}`;
+        const message = `FRED API ${response.status} for ${fredId}: ${plainText(withoutKey(errorMessage(text), this.options.apiKey), 200)}`;
         // Client errors (unknown series, bad key) will not succeed on retry.
         if (response.status < 500 && response.status !== 429) throw new FredRequestError(message);
         lastError = new Error(message);
       } catch (error) {
-        if (error instanceof FredRequestError) throw error;
+        if (error instanceof FredRequestError || error instanceof ProviderRefusedError) throw error;
         lastError = error;
       }
     }
@@ -131,7 +135,7 @@ function errorMessage(text: string): string {
   } catch {
     // Not JSON.
   }
-  return text.slice(0, 200);
+  return text;
 }
 
 export class FredRequestError extends Error {
