@@ -4,7 +4,7 @@ import { env } from '../config/env.js';
 import { prisma } from '../config/database.js';
 import { getPredictionMarkets, isStateCode, knownStateCode } from '../services/prediction-markets.service.js';
 import { kalshiLiveFeed, type FeedStatus, type PriceDelta } from '../services/kalshi/live-feed.js';
-import { getMarketHistory, getMovers, parseRaceKey, type RaceRef } from '../services/kalshi/history.js';
+import { getMovers, historyWindow, MarketHistoryCache, parseRaceKey, type RaceRef } from '../services/kalshi/history.js';
 import { CACHE_POLICIES, cache } from '../utils/v1-http.js';
 
 const router = Router();
@@ -72,6 +72,9 @@ router.get('/kalshi/stream', cache('stream'), (req, res) => {
 });
 
 const MAX_HISTORY_RACES = 60;
+// 60 races over 14 days. A longer window takes fewer races, so no one request reads months of hourly prices.
+const MAX_HISTORY_RACE_DAYS = 840;
+const marketHistory = new MarketHistoryCache(prisma);
 
 /** `race=PA-07,PA-SEN,US-HOUSE&days=14` */
 export const historyQuery = z.object({
@@ -93,6 +96,8 @@ export const historyQuery = z.object({
     return refs;
   }),
   days: z.coerce.number().int().min(1).max(30).default(14),
+}).refine(({ race, days }) => race.length * historyWindow(days) <= MAX_HISTORY_RACE_DAYS, {
+  message: 'Give fewer races for a window this long',
 });
 
 /** `window=24h|7d&state=PA&limit=10` */
@@ -116,7 +121,7 @@ router.get('/history', hourly, historyEnabled, async (req, res) => {
   const parsed = historyQuery.safeParse(req.query);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid query' });
   try {
-    res.json({ data: await getMarketHistory(prisma, parsed.data.race, parsed.data.days), source: SOURCE });
+    res.json({ data: await marketHistory.get(parsed.data.race, parsed.data.days), source: SOURCE });
   } catch (error) {
     console.error('Market history failed:', error instanceof Error ? error.message : error);
     res.status(503).json({ error: 'Market history is unavailable' });
