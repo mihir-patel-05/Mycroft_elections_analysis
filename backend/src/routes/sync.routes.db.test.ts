@@ -2,7 +2,7 @@ import 'dotenv/config';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import type { Request, Response } from 'express';
-import { testDatabase } from '../utils/test-database.js';
+import { holdTestLock, testDatabase } from '../utils/test-database.js';
 
 // The lease goes through the app's own database client, so this test points it at the test database first.
 const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
@@ -12,9 +12,15 @@ const { oneFecSync } = await import('./sync.routes.js');
 const { prisma } = await import('../config/database.js');
 
 const clear = () => prisma.syncLease.deleteMany({ where: { name: 'fec-full' } });
-before(async () => { if (!skip) await clear(); });
+let unlock = async () => {};
+before(async () => {
+  if (!testDatabaseUrl) return;
+  unlock = await holdTestLock(testDatabaseUrl, 'fec-full');
+  await clear();
+});
 after(async () => {
   if (!skip) await clear();
+  await unlock();
   await prisma.$disconnect();
 });
 

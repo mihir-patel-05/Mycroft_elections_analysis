@@ -1,6 +1,7 @@
+import 'dotenv/config';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { testDatabase } from './test-database.js';
+import { holdTestLock, testDatabase } from './test-database.js';
 
 const read = (value?: string) => testDatabase('TEST_DATABASE_URL', { TEST_DATABASE_URL: value });
 
@@ -13,4 +14,18 @@ test('tests only run against a local database with a test name', () => {
   // A tunnel to a hosted database is local by address, so the name has to say it is a test.
   for (const name of ['railway', 'postgres', 'midterms2026', '']) assert.throws(() => read(`postgresql://u:p@localhost:5432/${name}`), /does not name a test database/);
   assert.throws(() => read('not a url'), /not a database address/);
+});
+
+const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
+test('test files that hold the same lock take turns', { skip: !testDatabaseUrl }, async () => {
+  const order: string[] = [];
+  const release = await holdTestLock(testDatabaseUrl!, 'test-database');
+  const second = holdTestLock(testDatabaseUrl!, 'test-database').then((done) => { order.push('second'); return done; });
+  // Another name does not wait.
+  await (await holdTestLock(testDatabaseUrl!, 'test-database-other'))();
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  order.push('released');
+  await release();
+  await (await second)();
+  assert.deepEqual(order, ['released', 'second']);
 });

@@ -4,7 +4,7 @@ import { after, before, describe, test } from 'node:test';
 import { createHash, randomUUID } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import { startStaffServer } from './staff-test-server.js';
-import { testDatabase } from '../utils/test-database.js';
+import { holdTestLock, testDatabase } from '../utils/test-database.js';
 
 const testDatabaseUrl = testDatabase('TEST_DATABASE_URL');
 if (testDatabaseUrl) process.env.DATABASE_URL = testDatabaseUrl;
@@ -17,6 +17,7 @@ describe('the jobs an admin can start', { skip: !testDatabaseUrl }, () => {
   let electionService: { generateElections: (cycle?: number) => Promise<unknown> };
   let locks: typeof import('../services/sync-lock.service.js');
   let api: Awaited<ReturnType<typeof startStaffServer>>;
+  let unlock = async () => {};
   const token = randomUUID();
   const post = (path: string) => api.send('POST', path, {}, { headers: { 'x-admin-key': token } });
   const clean = async () => {
@@ -32,6 +33,7 @@ describe('the jobs an admin can start', { skip: !testDatabaseUrl }, () => {
     locks = await import('../services/sync-lock.service.js');
     const [{ default: admin }, { default: elections }] = await Promise.all([import('./admin.routes.js'), import('./elections.routes.js')]);
     api = await startStaffServer({ '/api/admin': admin, '/api/elections': elections });
+    unlock = await holdTestLock(testDatabaseUrl!, 'fec-full');
     await clean();
     await db.adminUser.create({
       data: { username: USERNAME, passwordHash: 'unused', sessions: { create: { tokenHash: createHash('sha256').update(token).digest('hex'), expiresAt: new Date(Date.now() + 60_000) } } },
@@ -40,6 +42,7 @@ describe('the jobs an admin can start', { skip: !testDatabaseUrl }, () => {
   after(async () => {
     await api.close();
     await clean();
+    await unlock();
     await db.$disconnect();
   });
 
