@@ -861,6 +861,142 @@ test('calls on a certified race stay as they are; what the feed changed is a war
 }));
 
 /** Runs the ballot sync for Georgia's Senate race; `georgia` changes what civicAPI lists for it. Every other race has no `elections` row, so it is skipped. */
+type FeedRace = { candidates: Array<{ name: string; votes: number; winner: boolean; advanced?: boolean }> };
+const standingCalls = async (db: PrismaClient, contestId: string) =>
+  (await db.raceCall.findMany({ where: { contestId, retractedAt: null }, orderBy: { firstSeenAt: 'asc' }, select: { kind: true, candidacy: { select: { ballotName: true } } } })).map((call) => `${call.kind} ${call.candidacy.ballotName}`);
+
+test('a race certified before its call takes the winner its certified count elects, and nobody else', { skip: !testDatabaseUrl }, () => withDatabase(async (db) => {
+  const { finals, feed, contest } = await lockedRecord(db);
+  const ga = await contest('GA');
+  const [leader, other] = (feed.docs[87087] as FeedRace).candidates.sort((a, b) => b.votes - a.votes);
+  await db.raceCall.deleteMany({ where: { contestId: ga.id } });
+  leader.winner = false;
+  await recordEntry(db, { state: 'GA', type: 'CERTIFIED', races: ['GA-SEN'], effectiveAt: '2026-11-20', sourceUrl: GA_PAGE }, await entryContext('2026-12-01T15:00:00Z'));
+  const certified = (await contest('GA')).currentSnapshotId;
+  const pass = async () => {
+    for (let index = 0; index < 2; index++) await finals.finalsPass({ states: ['GA'] });
+    assert.equal((await contest('GA')).currentSnapshotId, certified);
+    return standingCalls(db, ga.id);
+  };
+  assert.deepEqual(await pass(), []);
+
+  // The candidate who trails in the certified count, whatever the feed's own count now says.
+  const votes = other.votes;
+  Object.assign(other, { winner: true, votes: leader.votes + 1 });
+  assert.deepEqual(await pass(), []);
+  other.votes = votes;
+  // Two winners at once, one of them not on the ballot we hold, and a runoff.
+  leader.winner = true;
+  assert.deepEqual(await pass(), []);
+  other.winner = false;
+  const stranger = { ...structuredClone(other), candidate_id: 999_999, name: 'Someone Else', votes: 1, winner: true };
+  (feed.docs[87087] as FeedRace).candidates.push(stranger);
+  assert.deepEqual(await pass(), []);
+  (feed.docs[87087] as FeedRace).candidates.pop();
+  other.advanced = true;
+  assert.deepEqual(await pass(), []);
+  other.advanced = false;
+
+  assert.deepEqual(await pass(), [`WINNER ${leader.name}`]);
+  // Once called, the race keeps its winner when the feed drops the flag.
+  leader.winner = false;
+  assert.deepEqual(await pass(), [`WINNER ${leader.name}`]);
+}));
+
+test('a certified race left with the wrong winner takes the one its certified count elects', { skip: !testDatabaseUrl }, () => withDatabase(async (db) => {
+  const { feed, contest } = await lockedRecord(db);
+  const ga = await contest('GA');
+  // Each refresh from the admin screen is a new ingestor, which remembers nothing of the last one.
+  const refresh = async () => (await ingestor(db, feed.fetchImpl, { tierA: noTierA })).finalsPass({ states: ['GA'] });
+  const [first, second] = (feed.docs[87087] as FeedRace).candidates.sort((a, b) => b.votes - a.votes);
+  [first.votes, second.votes] = [second.votes, first.votes];
+  Object.assign(first, { winner: false });
+  Object.assign(second, { winner: true });
+  for (let index = 0; index < 3; index++) assert.deepEqual((await refresh()).callsHeld, [`GA-SEN: winner call for ${second.name} held back; another candidate is also marked as the winner`]);
+  assert.deepEqual(await standingCalls(db, ga.id), [`WINNER ${first.name}`]);
+
+  await recordEntry(db, { state: 'GA', type: 'CERTIFIED', races: ['GA-SEN'], effectiveAt: '2026-11-20', sourceUrl: GA_PAGE }, await entryContext('2026-12-01T15:00:00Z'));
+  const certified = (await contest('GA')).currentSnapshotId;
+  const moved = await refresh();
+  assert.deepEqual([moved.calls, moved.callsHeld], [[`GA-SEN called for ${second.name}`, 'GA-SEN winner call retracted'], []]);
+  assert.deepEqual(await standingCalls(db, ga.id), [`WINNER ${second.name}`]);
+  // Kept as history, not deleted.
+  assert.equal(await db.raceCall.count({ where: { contestId: ga.id, retractedAt: { not: null } } }), 1);
+
+  // The feed goes back to the candidate who lost the certified count: refused, however often.
+  Object.assign(first, { winner: true });
+  Object.assign(second, { winner: false });
+  for (let index = 0; index < 3; index++) {
+    const refused = await refresh();
+    assert.deepEqual([refused.calls, refused.callsHeld.length], [[], 1]);
+    assert(refused.callsHeld[0].startsWith(`GA-SEN: certified; civicAPI now calls ${first.name}`), refused.callsHeld[0]);
+  }
+  assert.deepEqual(await standingCalls(db, ga.id), [`WINNER ${second.name}`]);
+  assert.equal((await contest('GA')).currentSnapshotId, certified);
+}));
+
+test('the preview says when an opposed race has no winner call, or one for a candidate who does not lead the count', { skip: !testDatabaseUrl }, () => withDatabase(async (db) => {
+  const { source, contest } = await lockedRecord(db);
+  const warnings = async (state: string, input: Partial<Parameters<typeof previewEntry>[1]> = {}) =>
+    (await previewEntry(db, { state, type: 'CERTIFIED', races: [`${state}-SEN`], effectiveAt: '2026-11-20', sourceUrl: GA_PAGE, ...input })).races[0].warnings;
+  const [ga, me, fl] = [await contest('GA'), await contest('ME'), await contest('FL')];
+  const votes = ga.candidacies.map((candidacy) => ({ candidacyId: candidacy.id, name: candidacy.ballotName, votes: Number(ga.currentSnapshot!.candidateVotes.filter((vote) => vote.candidacyId === candidacy.id).sort((a, b) => Number(b.votes - a.votes))[0].votes) })).sort((a, b) => b.votes - a.votes);
+  const [leader, other] = votes;
+  const totalVotes = leader.votes + other.votes;
+  const counts = (first: number, second: number) => [{ race: 'GA-SEN', totalVotes, votes: [{ candidacyId: leader.candidacyId, votes: first }, { candidacyId: other.candidacyId, votes: second }] }];
+  assert.deepEqual(await warnings('GA'), [], 'the winner leads');
+
+  // The state's own count puts the other candidate ahead, or level; a correction is checked the same way.
+  const behind = new RegExp(`^The site shows ${leader.name} as the winner, but this count does not put them ahead`);
+  const flipped = counts(other.votes, leader.votes);
+  assert.equal((await warnings('GA', { counts: flipped })).length, 1);
+  assert.match((await warnings('GA', { counts: flipped }))[0], behind);
+  assert.match((await warnings('GA', { counts: counts(other.votes, other.votes) }))[0], behind);
+  const entry = await recordEntry(db, { state: 'GA', type: 'CERTIFIED', races: ['GA-SEN'], effectiveAt: '2026-11-20', sourceUrl: GA_PAGE }, await entryContext('2026-12-01T15:00:00Z'));
+  assert.match((await warnings('GA', { type: 'CORRECTED', effectiveAt: '2026-11-25', counts: flipped }))[0], behind);
+  await undoEntry(db, { state: 'GA', entryId: entry.entryId }, await entryContext('2026-12-01T16:00:00Z'));
+
+  await db.raceCall.deleteMany({ where: { contestId: { in: [ga.id, me.id, fl.id] } } });
+  const uncalled = await warnings('GA');
+  assert.equal(uncalled.length, 1);
+  assert.match(uncalled[0], /^No winner has been called/);
+  assert.deepEqual(await warnings('GA', { type: 'RECOUNT_STARTED' }), []);
+  // One candidate on the ballot needs no call.
+  await db.candidacy.update({ where: { id: other.candidacyId }, data: { ballotStatus: 'WRITE_IN' } });
+  assert.deepEqual(await warnings('GA'), []);
+
+  // Ranked choice and runoffs keep their own warning; a ranked-choice winner may trail on first choices.
+  assert.deepEqual((await warnings('ME')).map((line) => line.slice(0, 28)), ['Not decided on first choices']);
+  const trailing = me.currentSnapshot!.candidateVotes.sort((a, b) => Number(a.votes - b.votes))[0].candidacyId;
+  const call = { sourceId: source.id, calledAt: new Date('2026-11-04T03:00:00Z'), firstSeenAt: new Date('2026-11-04T03:00:00Z') };
+  await db.raceCall.create({ data: { ...call, contestId: me.id, candidacyId: trailing, kind: 'WINNER' } });
+  assert.deepEqual(await warnings('ME'), []);
+  await db.raceCall.createMany({ data: fl.candidacies.slice(0, 2).map((candidacy) => ({ ...call, contestId: fl.id, candidacyId: candidacy.id, kind: 'ADVANCED' as const })) });
+  assert.deepEqual((await warnings('FL')).map((line) => line.slice(0, 16)), ['Went to a runoff']);
+}));
+
+test('the most certified votes bring no winner in a ranked-choice race, a runoff, or a state that asks for a majority', { skip: !testDatabaseUrl }, () => withDatabase(async (db) => {
+  const { source, finals, feed, contest } = await lockedRecord(db);
+  const leaderOf = async (state: string) => {
+    const row = await contest(state);
+    const candidates = (feed.docs[row.sourceContestId!] as FeedRace).candidates.sort((a, b) => b.votes - a.votes);
+    await db.raceCall.deleteMany({ where: { contestId: row.id } });
+    return { row, candidates, id: (name: string) => row.candidacies.find((candidacy) => candidacy.ballotName === name)!.id };
+  };
+  const [me, fl, ga] = [await leaderOf('ME'), await leaderOf('FL'), await leaderOf('GA')];
+  await db.raceCall.createMany({ data: fl.candidates.slice(0, 2).map(({ name }) => ({ contestId: fl.row.id, candidacyId: fl.id(name), sourceId: source.id, kind: 'ADVANCED' as const, calledAt: new Date('2026-11-04T03:00:00Z'), firstSeenAt: new Date('2026-11-04T03:00:00Z') })) });
+  const before = await standingCalls(db, fl.row.id);
+  const certify = async (state: string, counts?: Parameters<typeof recordEntry>[1]['counts']) =>
+    recordEntry(db, { state, type: 'CERTIFIED', races: [`${state}-SEN`], effectiveAt: '2026-11-20', sourceUrl: GA_PAGE, counts }, await entryContext('2026-12-01T15:00:00Z'));
+  await certify('ME');
+  await certify('FL');
+  await certify('GA', [{ race: 'GA-SEN', totalVotes: ga.candidates[0].votes * 2, votes: ga.candidates.map(({ name, votes }) => ({ candidacyId: ga.id(name), votes })) }]);
+
+  for (const { candidates } of [me, fl, ga]) candidates.forEach((candidate, index) => Object.assign(candidate, { winner: index === 0, advanced: false }));
+  for (let index = 0; index < 3; index++) await finals.finalsPass({ states: ['ME', 'FL', 'GA'] });
+  assert.deepEqual([await standingCalls(db, me.row.id), await standingCalls(db, fl.row.id), await standingCalls(db, ga.row.id)], [[], before, []]);
+}));
+
 async function ballotSync(db: PrismaClient, georgia: (region: { candidates: Array<Record<string, unknown>> | null; election_id: unknown }) => void, others: Record<string, unknown> = {}) {
   const regions = (office: 'HOUSE' | 'SENATE') => Object.fromEntries(ballotRaces(2026)!.filter((race) => race.officeType === office).map((race) => [
     office === 'SENATE' ? race.state.toLowerCase() : `${race.state.toLowerCase()}-${race.district === '00' ? 'al' : race.district}`,

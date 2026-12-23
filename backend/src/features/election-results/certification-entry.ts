@@ -12,9 +12,10 @@ import { Prisma, type CertificationEventType, type CertificationStatus, type Pri
 import { certificationRecord, type CertificationRecord } from './certification-record.js';
 import { calendarDate, CERTIFICATION_CYCLE, CertificationInputError, civicSourceId, easternDay, httpUrl, raceLabel, RECORDABLE_EVENTS, stateCode, type RecordableEvent } from './certification.js';
 import { reportAlert } from '../../services/monitoring/sentry.js';
+import { normalizedName } from '../../services/ballot/civicapi-ballot.js';
 import { storePayload, type IngestOptions } from './civicapi/ingest.js';
 import { sha256 } from './civicapi/client.js';
-import { currentEvent, RANKED_CHOICE_STATES, standingEvents } from './final-status.js';
+import { currentEvent, RANKED_CHOICE_STATES, standingEvents, voteLeader } from './final-status.js';
 import { publishSnapshot } from './publication.js';
 
 const PARSER_VERSION = 'certification/1';
@@ -181,6 +182,17 @@ async function prepare(db: PrismaClient, input: EntryInput, now: Date) {
       if (!winner && contest.raceCalls.some((call) => call.kind === 'ADVANCED') && contest.rankedChoiceRounds.length === 0) warnings.push('Went to a runoff: this certifies the first round only. Enter the runoff’s result when the state certifies it');
       if (!winner && RANKED_CHOICE_STATES.has(code) && contest.rankedChoiceRounds.length === 0) warnings.push('Not decided on first choices: enter the ranked-choice final round too');
       if (opposed && locked?.total === 0) warnings.push('Our count has no votes for this race: check the state’s page');
+    }
+    // Where the most votes win, the site's winner should be the candidate who leads the count being certified.
+    const mostVotesWin = !RANKED_CHOICE_STATES.has(code) && contest.rankedChoiceRounds.length === 0 && !contest.raceCalls.some((call) => call.kind === 'ADVANCED');
+    if (!reason && !later && RECORDABLE_EVENTS[input.type] === 'CERTIFIED' && mostVotesWin && opposed && after && after.total > 0) {
+      const names = new Map(contest.candidacies.map((candidacy) => [candidacy.id, candidacy.ballotName ?? candidacy.person.displayName]));
+      const winners = [...new Set(contest.raceCalls.map((call) => names.get(call.candidacyId)!))];
+      const leader = voteLeader(Object.entries(after.votes).map(([id, votes]) => ({ name: names.get(id)!, votes })));
+      const wrong = winners.filter((name) => normalizedName(name) !== leader?.name);
+      const next = 'Get the latest count now, and again after certifying if this is still so';
+      if (winners.length === 0) warnings.push(`No winner has been called: the site will show this race as certified but not called. ${next}`);
+      if (wrong.length > 0) warnings.push(`The site shows ${wrong.join(' and ')} as the winner, but this count does not put them ahead. ${next}`);
     }
     return {
       contest,

@@ -5,6 +5,7 @@ import { verifyAdminAuth } from '../controllers/admin.controller.js';
 import { CertificationInputError, certificationOverview, parseCounts, parseDeadlines, RECORDABLE_EVENTS, setDeadlines, stateTotals } from '../features/election-results/certification.js';
 import { entryHistory, previewEntry, recordEntry, recordFinalRound, undoEntry, type EntryContext } from '../features/election-results/certification-entry.js';
 import { ingestorOptionsFromEnv, runFinalsPass } from '../features/election-results/civicapi/run.js';
+import type { FinalsReport } from '../features/election-results/civicapi/ingestor.js';
 import { clearResultsCache } from './results-v1.routes.js';
 import { safeJobError } from '../utils/error-answers.js';
 import { settlementDisagreements } from '../services/kalshi/settlements.js';
@@ -66,6 +67,17 @@ const handle = (work: Handler, writes = false) => async (req: import('express').
   }
 };
 
+const MAX_HELD_SHOWN = 5;
+/** What the admin reads after a refresh: the counts, the calls that were held back, and the races that failed. */
+export function refreshAnswer({ status, message, callsHeld }: Pick<FinalsReport, 'status' | 'message' | 'callsHeld'>): { status: string; message: string } {
+  // After the dot come the races that failed and why. A reason can be a raw database error, so it is checked first.
+  const [summary, failed] = message.split(' · ');
+  if (failed) console.error('[certification] Refresh had failures:', failed);
+  const more = callsHeld.length - MAX_HELD_SHOWN;
+  const held = callsHeld.length > 0 ? `calls not taken: ${callsHeld.slice(0, MAX_HELD_SHOWN).join('; ')}${more > 0 ? `; and ${more} more` : ''}` : null;
+  return { status, message: [summary, held, failed ? safeJobError(failed) : null].filter(Boolean).join(' · ') };
+}
+
 adminCertificationRouter.get('/', handle(async () => ({ states: await certificationOverview(prisma) })));
 /** Kalshi markets that settled on an outcome other than the race's winner, to look into (#136). */
 adminCertificationRouter.get('/settlements/disagreements', handle(async () => {
@@ -75,11 +87,7 @@ adminCertificationRouter.get('/settlements/disagreements', handle(async () => {
 adminCertificationRouter.get('/:state/totals', handle(async (req) => ({ races: await stateTotals(prisma, String(req.params.state)) })));
 /** Reads the state's latest count from civicAPI now, so a certification is compared with today's numbers. */
 adminCertificationRouter.post('/:state/refresh', handle(async (req) => {
-  const { status, message } = await runFinalsPass(prisma, { states: [String(req.params.state)] });
-  // After the dot come the races that failed and why. A reason can be a raw database error, so it is checked first.
-  const [summary, failed] = message.split(' · ');
-  if (failed) console.error('[certification] Refresh had failures:', failed);
-  return { status, message: failed ? `${summary} · ${safeJobError(failed)}` : summary };
+  return refreshAnswer(await runFinalsPass(prisma, { states: [String(req.params.state)] }));
 }, true));
 adminCertificationRouter.get('/:state/entries', handle(async (req) => ({ entries: await entryHistory(prisma, String(req.params.state)) })));
 adminCertificationRouter.post('/:state/parse-counts', handle(async (req) => {
