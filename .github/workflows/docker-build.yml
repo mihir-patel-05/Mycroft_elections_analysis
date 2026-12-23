@@ -73,8 +73,7 @@ jobs:
             -p 3001:3001 \
             "$IMAGE:${{ github.sha }}"
 
-          # The container runs `prisma generate` before the server starts, so
-          # poll for up to 60 seconds instead of sleeping a fixed time.
+          # Poll for up to 60 seconds instead of sleeping a fixed time.
           echo "Waiting for container to start..."
           HTTP_CODE=000
           for _ in $(seq 1 30); do
