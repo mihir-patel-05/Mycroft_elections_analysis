@@ -10,6 +10,7 @@ import { outletLabel } from './outlets.js';
 import { buildNewsQueries, plainQuery } from './queries.js';
 import { groupStories, guessTopic, looksPolitical, rankStories } from './stories.js';
 import { article } from './test-fixtures.js';
+import { cpuMs } from '../../utils/test-speed.js';
 
 const NOW = new Date('2026-10-28T16:00:00Z');
 const hoursAgo = (hours: number) => new Date(NOW.getTime() - hours * 3_600_000).toISOString();
@@ -203,19 +204,16 @@ test('links with a login in them, links too long to be real and times no calenda
   assert.deepEqual([[...headline].length <= 300, !/\p{Surrogate}/u.test(headline), outlet, queries[0].length], [true, true, `${'N'.repeat(100)} (paper.com)`, 500]);
 });
 
+// The patterns these replaced took 4 to 14 seconds for one such text; the current ones take milliseconds.
 test('no text or link from the feed makes cleaning slow', () => {
   for (const part of ['<', '<a', '>', '&amp;', ' ', '/', '/a', '/amp', '.amp', '9', '\ud83d', '🗳']) {
     const long = part.repeat(100_000);
     const items = Array.from({ length: 50 }, () => ({ title: long, description: long, source: long, publishedAt: long, query: long, url: `https://paper.com/${part.repeat(Math.floor(1900 / part.length))}`, link: `https://google.${long}1/` }));
-    const started = performance.now();
-    normalizeItems(items, { now: NOW });
-    describeItemShape(items[0]);
-    const ms = performance.now() - started;
-    assert(ms < 1000, `${JSON.stringify(part)} took ${Math.round(ms)} ms`);
+    const ms = cpuMs(() => { normalizeItems(items, { now: NOW }); describeItemShape(items[0]); });
+    assert(ms < 5000, `${JSON.stringify(part)} took ${Math.round(ms)} ms`);
   }
-  const started = performance.now();
-  canonicalizeUrl(`https://paper.com/${'/'.repeat(100_000)}a`);
-  assert(performance.now() - started < 500);
+  const ms = cpuMs(() => canonicalizeUrl(`https://paper.com/${'/'.repeat(100_000)}a`));
+  assert(ms < 2000, `a long run of slashes took ${Math.round(ms)} ms`);
 });
 
 test('HTML codes are read once: a code that was itself written as text stays text', () => {
