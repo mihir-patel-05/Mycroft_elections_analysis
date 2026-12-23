@@ -12,7 +12,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const reviewQuery = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
-  reason: z.enum(['no_race_match', 'ambiguous_race', 'likely_primary']).optional(),
+  reason: z.enum(['no_race_match', 'ambiguous_race', 'likely_primary', 'other_race_named']).optional(),
 });
 
 // The status a decision replaces, for a poll no longer waiting for review; without it such a poll answers 409.
