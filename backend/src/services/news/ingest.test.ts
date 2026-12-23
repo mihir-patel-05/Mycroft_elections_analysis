@@ -6,6 +6,7 @@ import { ApifyNewsClient, buildActorInput, parseInputOverrides } from './apify-c
 import { MIN_ITEMS_PER_RUN, planRun, remainingUsd } from './budget.js';
 import { isExcludedDomain } from './domain-rules.js';
 import { canonicalizeUrl, cleanHeadline, describeItemShape, describeRejected, normalizeItems, parsePublishedAt } from './normalize.js';
+import { outletLabel } from './outlets.js';
 import { buildNewsQueries, plainQuery } from './queries.js';
 import { groupStories, guessTopic, looksPolitical, rankStories } from './stories.js';
 import { article } from './test-fixtures.js';
@@ -147,6 +148,52 @@ test('text the database would refuse is cleaned: NULs, and emoji cut in half by 
   const item = { title: 'Poll\u0000 of the \ud83d race 🗳️', url: 'https://paper.com/a', publishedAt: hoursAgo(1), description: `${'x'.repeat(299)}🗳 and more`, source: 'Pa\u0000per', query: 'a\u0000 \udc00b' };
   const [{ headline, snippet, outlet, queries }] = normalizeItems([item], { now: NOW }).articles;
   assert.deepEqual([headline, snippet, outlet, queries], ['Poll of the race 🗳️', `${'x'.repeat(299)}🗳`, 'Paper', ['a b']]);
+});
+
+test('an outlet name stands alone only when the address backs it up', () => {
+  // A well-known outlet's own site, whatever the feed calls it.
+  assert.equal(outletLabel('Associated Press', 'apnews.com'), 'AP News');
+  assert.equal(outletLabel(null, 'edition.cnn.com'), 'CNN');
+  // Its name on any other site is dropped.
+  for (const [claim, domain] of [['Associated Press', 'news.example'], ['AP News', 'apnews.example'], ['ap  news', 'apnews.com.news.example'], ['NEW YORK TIMES', 'nytimes.example']]) {
+    assert.equal(outletLabel(claim, domain), domain);
+  }
+  // Everyone else: the domain is added unless it plainly is the name.
+  assert.equal(outletLabel('The Boston Globe', 'bostonglobe.com'), 'The Boston Globe');
+  assert.equal(outletLabel('Wire One', 'news.wireone.co.uk'), 'Wire One');
+  assert.equal(outletLabel('The Philadelphia Inquirer', 'inquirer.com'), 'The Philadelphia Inquirer (inquirer.com)');
+  assert.equal(outletLabel('Аssociated Press', 'news.example'), 'Аssociated Press (news.example)', 'a look-alike first letter');
+  assert.equal(outletLabel('Local Paper', 'localpaper.other.example'), 'Local Paper (localpaper.other.example)', 'a subdomain is not the site');
+  assert.equal(outletLabel('  ', 'paper.com'), 'paper.com');
+});
+
+test('links with a login in them, links too long to be real and times no calendar holds are refused; long text is cut', () => {
+  assert.equal(canonicalizeUrl('https://apnews.com@other.example/story'), null);
+  assert.equal(canonicalizeUrl('https://a:b@other.example/story'), null);
+  const good = { title: 'A story', url: 'https://paper.com/a', publishedAt: hoursAgo(1) };
+  const { articles, rejected } = normalizeItems([
+    { ...good, url: 'https://apnews.com@other.example/story' }, { ...good, url: `https://paper.com/${'a'.repeat(2000)}` },
+    { ...good, publishedAt: 1e20 }, { ...good, publishedAt: `${'9'.repeat(400)} hours ago` },
+    { ...good, title: '🗳️ '.repeat(400), source: 'N'.repeat(500), query: 'q'.repeat(5000) },
+  ], { now: NOW });
+  assert.deepEqual(rejected, { no_url: 2, no_publish_time: 2 });
+  const [{ headline, outlet, queries }] = articles;
+  assert.deepEqual([[...headline].length <= 300, !/\p{Surrogate}/u.test(headline), outlet, queries[0].length], [true, true, `${'N'.repeat(100)} (paper.com)`, 500]);
+});
+
+test('no text or link from the feed makes cleaning slow', () => {
+  for (const part of ['<', '<a', '>', '&amp;', ' ', '/', '/a', '/amp', '.amp', '9', '\ud83d', '🗳']) {
+    const long = part.repeat(100_000);
+    const items = Array.from({ length: 50 }, () => ({ title: long, description: long, source: long, publishedAt: long, query: long, url: `https://paper.com/${part.repeat(Math.floor(1900 / part.length))}`, link: `https://google.${long}1/` }));
+    const started = performance.now();
+    normalizeItems(items, { now: NOW });
+    describeItemShape(items[0]);
+    const ms = performance.now() - started;
+    assert(ms < 1000, `${JSON.stringify(part)} took ${Math.round(ms)} ms`);
+  }
+  const started = performance.now();
+  canonicalizeUrl(`https://paper.com/${'/'.repeat(100_000)}a`);
+  assert(performance.now() - started < 500);
 });
 
 test('HTML codes are read once: a code that was itself written as text stays text', () => {
