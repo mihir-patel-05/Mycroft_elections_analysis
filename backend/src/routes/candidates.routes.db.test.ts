@@ -34,6 +34,7 @@ before(async () => {
   if (!testDatabaseUrl) return;
   const { default: express } = await import('express');
   const { default: router } = await import('./candidates.routes.js');
+  const { default: elections } = await import('./elections.routes.js');
   ({ prisma: db } = await import('../config/database.js'));
   await cleanUp();
   ({ id } = await db.candidate.create({ data: { candidateId: FEC_ID, name: 'ZZTEST, PAT 50%', office: 'H', state: 'PA', party: 'DEM', cycles: [CYCLE], electionYears: [CYCLE] } }));
@@ -58,8 +59,9 @@ before(async () => {
   const app = express();
   app.use(express.json());
   app.use('/api/candidates', router);
+  app.use('/api/elections', elections);
   server = app.listen(0);
-  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/candidates`;
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
 });
 
 after(async () => {
@@ -70,7 +72,7 @@ after(async () => {
 });
 
 test('the finance and lobby breakdowns add up every itemized row, and are kept between requests', { skip: !testDatabaseUrl }, async () => {
-  const finances = await get(`/${id}/finances/detailed?cycle=${CYCLE}`);
+  const finances = await get(`/candidates/${id}/finances/detailed?cycle=${CYCLE}`);
   assert.equal(finances.status, 200);
   assert.deepEqual(finances.body.spendingCategories, [
     { category: 'Media/Advertising', amount: 600, percentage: 60 },
@@ -78,7 +80,7 @@ test('the finance and lobby breakdowns add up every itemized row, and are kept b
     { category: 'Other', amount: 150, percentage: 15 },
   ]);
 
-  const lobbies = await get(`/${id}/lobby-breakdown?cycle=${CYCLE}`);
+  const lobbies = await get(`/candidates/${id}/lobby-breakdown?cycle=${CYCLE}`);
   assert.equal(lobbies.body.totalReceipts, 500);
   assert.equal(lobbies.body.totalLobbyAmount, 215);
   const [oil] = lobbies.body.lobbies;
@@ -89,7 +91,23 @@ test('the finance and lobby breakdowns add up every itemized row, and are kept b
   );
 
   await db.receipt.create({ data: { committeeId: COMMITTEE, cycle: CYCLE, contributorName: 'LATE, LEE', contributorEmployer: 'EXXONMOBIL', contributionReceiptAmount: 1 } });
-  assert.equal((await get(`/${id}/lobby-breakdown?cycle=${CYCLE}`)).body.totalLobbyAmount, 215, 'the second request is answered from memory');
-  assert.equal((await get('/no-such-id/lobby-breakdown')).status, 404);
-  assert.equal((await get('/no-such-id/finances/detailed')).status, 404);
+  assert.equal((await get(`/candidates/${id}/lobby-breakdown?cycle=${CYCLE}`)).body.totalLobbyAmount, 215, 'the second request is answered from memory');
+  assert.equal((await get('/candidates/no-such-id/lobby-breakdown')).status, 404);
+  assert.equal((await get('/candidates/no-such-id/finances/detailed')).status, 404);
+});
+
+test('a filter the API does not offer is refused, never passed to the database', { skip: !testDatabaseUrl }, async () => {
+  const found = await get(`/candidates?cycle=${CYCLE}&state=pa&office=HOUSE&party=DEM`);
+  assert.deepEqual([found.status, found.body.data.map((row: { id: string }) => row.id)], [200, [id]]);
+  assert.equal((await get(`/elections?cycle=${CYCLE}&state=pa`)).status, 200);
+  assert.equal((await get(`/elections/states/pa?cycle=${CYCLE}`)).body.state, 'PA');
+  for (const path of [
+    '/candidates?state[not]=PA', '/candidates?party[contains]=D', '/candidates?party[nonsense]=D', '/candidates?cycle=abc', '/candidates?page=99999999999999999999',
+    `/candidates/${id}/finances?cycle=abc`, `/candidates/${id}/finances/detailed?cycle=0`, `/candidates/${id}/lobby-breakdown?cycle=99999999`,
+    '/elections?cycle=abc', '/elections?district[not]=07', '/elections?state[not]=PA', '/elections/states/counts?cycle=abc', '/elections/states/PA?cycle=abc', '/elections/states/P1',
+  ]) {
+    const { status, body } = await get(path);
+    assert.equal(status, 400, path);
+    assert.equal(typeof body.error, 'string', path);
+  }
 });
