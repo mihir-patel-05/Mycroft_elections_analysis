@@ -1,5 +1,6 @@
 import { config } from 'dotenv';
 import { z } from 'zod';
+import { refusedMadeUpData } from './made-up-data.js';
 import { settingProblems } from './env-problems.js';
 
 config();
@@ -149,6 +150,8 @@ const envSchema = z.object({
   RAILWAY_SERVICE_ADMIN_DASHBOARD_URL: z.string().trim().optional(),
   FEATURE_ELECTION_DASHBOARD: z.enum(['true', 'false']).default('false'),
   RESULTS_PROVIDER_MOCK_ENABLED: z.enum(['true', 'false']).default('false'),
+  // With NODE_ENV=production, mock and test-data results stay off unless this is true (made-up-data.ts). Test sites only.
+  ALLOW_MADE_UP_RESULTS: z.enum(['true', 'false']).default('false'),
   RESULTS_PROVIDER_ENABLED_IDS: z.string().default(''),
   RESULTS_STALE_AFTER_SECONDS: z.string().regex(/^[1-9]\d*$/).default('300'),
   // Requests per visitor IP per 15 minutes on the public API. Visitors on one campus network or phone carrier share
@@ -246,6 +249,11 @@ if (
     parsed.data.RESEARCHER_JWT_SECRET.length < 32)
 ) {
   throw new Error('RESEARCHER_JWT_SECRET must be explicitly set to at least 32 characters in production');
+}
+
+for (const name of refusedMadeUpData(parsed.data)) {
+  console.error(`❌ ${name}=true is ignored in production: it shows made-up results. On a test site, set ALLOW_MADE_UP_RESULTS=true as well`);
+  parsed.data[name] = 'false';
 }
 
 export const env = {
