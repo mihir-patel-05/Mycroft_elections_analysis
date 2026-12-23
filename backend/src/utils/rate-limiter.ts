@@ -7,6 +7,8 @@ const requestsPerSecond = requestsPerHour / 3600;
 
 /** Cooldown when OpenFEC returns 429 without a usable Retry-After header. */
 const RATE_LIMIT_COOLDOWN_MS = 60 * 60 * 1000;
+/** The longest pause one reply can cause: OpenFEC's limit is hourly, so a longer Retry-After is a mistake. */
+const MAX_COOLDOWN_MS = 2 * 60 * 60 * 1000;
 
 let rateLimitedUntil = 0;
 
@@ -29,7 +31,7 @@ export function assertFecNotRateLimited(): void {
 /** Open the circuit after a 429, honouring Retry-After when OpenFEC sends it. */
 export function tripFecRateLimit(retryAfterHeader?: string): FecRateLimitedError {
   const retryAfterMs = Number(retryAfterHeader) * 1000;
-  const cooldown = Number.isFinite(retryAfterMs) && retryAfterMs > 0 ? retryAfterMs : RATE_LIMIT_COOLDOWN_MS;
+  const cooldown = Number.isFinite(retryAfterMs) && retryAfterMs > 0 ? Math.min(retryAfterMs, MAX_COOLDOWN_MS) : RATE_LIMIT_COOLDOWN_MS;
   rateLimitedUntil = Math.max(rateLimitedUntil, Date.now() + cooldown);
   const error = new FecRateLimitedError(new Date(rateLimitedUntil));
   console.error(`🛑 ${error.message}`);
