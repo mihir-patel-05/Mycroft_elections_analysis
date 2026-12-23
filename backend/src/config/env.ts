@@ -1,6 +1,7 @@
 import { config } from 'dotenv';
 import { z } from 'zod';
 import { settingProblems } from './env-problems.js';
+import { isSecureProviderUrl } from '../utils/provider-url.js';
 
 config();
 
@@ -18,25 +19,29 @@ const DEFAULT_TRACKED_EVENTS = [
   ...['IA', 'NH', 'NV', 'SC'].flatMap((state) => [`KXDPRESPRIMARY-28${state}`, `KXRPRESPRIMARY-28${state}`]),
 ];
 
+/** A data provider's address: https (or wss), or plain on this machine for a stub. Blank means the default. */
+const providerUrl = (fallback: string, protocol: 'https' | 'wss' = 'https') => z.string().trim()
+  .refine((value) => !value || isSecureProviderUrl(value, protocol)).transform((value) => value || fallback).default(fallback);
+
 const envSchema = z.object({
   DATABASE_URL: z.string(),
   // The mock election dashboard must boot before external credentials exist.
   FEC_API_KEY: z.string().trim().optional(),
-  FEC_API_BASE_URL: z.string().default('https://api.open.fec.gov/v1'),
+  FEC_API_BASE_URL: providerUrl('https://api.open.fec.gov/v1'),
   // Address → 2026 congressional district lookup. Without a key the lookup returns 503.
   GEOCODIO_API_KEY: z.string().trim().optional(),
-  GEOCODIO_API_BASE_URL: z.string().default('https://api.geocod.io/v2'),
+  GEOCODIO_API_BASE_URL: providerUrl('https://api.geocod.io/v2'),
   // Billed lookups per UTC day before lookups are refused (free tier is 2,500).
   GEOCODIO_DAILY_LOOKUP_LIMIT: z.string().regex(/^\d+$/).default('2000'),
   // Census Data API for ACS demographics (`npm run sync:acs`). The sync needs an activated key:
   // Census answers keyless requests with a "Missing Key" page. The API server boots without it.
   CENSUS_API_KEY: z.string().trim().optional(),
-  CENSUS_API_BASE_URL: z.string().url().default('https://api.census.gov/data'),
+  CENSUS_API_BASE_URL: providerUrl('https://api.census.gov/data'),
   // ACS 5-year vintage to sync and serve. 2024 covers 2020-2024 and uses 119th Congress districts.
   CENSUS_ACS_YEAR: z.string().regex(/^20\d{2}$/).default('2024'),
   // FRED (St. Louis Fed) economic data. Optional: the API server boots without it.
   FRED_API_KEY: z.string().trim().optional(),
-  FRED_API_BASE_URL: z.string().url().default('https://api.stlouisfed.org/fred'),
+  FRED_API_BASE_URL: providerUrl('https://api.stlouisfed.org/fred'),
   // Economic indicators: the twice-daily FRED sync and GET /api/indicators.
   ECON_INDICATORS_ENABLED: z.enum(['true', 'false']).default('true'),
   // Serve S&P 500 and VIX, whose FRED copies bar reproduction without permission. Off until licensing is cleared.
@@ -52,8 +57,8 @@ const envSchema = z.object({
   KALSHI_API_KEY_ID: z.string().trim().optional(),
   KALSHI_PRIVATE_KEY: z.string().optional(),
   KALSHI_PRIVATE_KEY_PATH: z.string().trim().optional(),
-  KALSHI_WS_URL: z.string().url().default('wss://external-api-ws.kalshi.com/trade-api/ws/v2'),
-  KALSHI_REST_URL: z.string().url().default('https://external-api.kalshi.com/trade-api/v2'),
+  KALSHI_WS_URL: providerUrl('wss://external-api-ws.kalshi.com/trade-api/ws/v2', 'wss'),
+  KALSHI_REST_URL: providerUrl('https://external-api.kalshi.com/trade-api/v2'),
   // Hourly price history in market_snapshots, written while the live feed is connected.
   KALSHI_SNAPSHOTS_ENABLED: z.enum(['true', 'false']).default('true'),
   // Kalshi events the live feed follows beyond the 2026 races (F-20), comma-separated event tickers. Adding a
@@ -77,7 +82,7 @@ const envSchema = z.object({
   // database. With no polls database it reads VoteHub and keeps the answer in memory for 3 hours.
   NATIONAL_POLLS_ENABLED: z.enum(['true', 'false']).default('true'),
   // VoteHub's polling API: free, no key, CC BY 4.0 (credit VoteHub wherever polls are shown).
-  VOTEHUB_API_BASE_URL: z.string().url().default('https://polling.votehub.com'),
+  VOTEHUB_API_BASE_URL: providerUrl('https://polling.votehub.com'),
   // News top stories (docs/plans/news-agents.md, "Scope change"): the Apify sync and GET /api/news/top.
   NEWS_ENABLED: z.enum(['true', 'false']).default('false'),
   APIFY_TOKEN: z.string().trim().optional(),
@@ -121,7 +126,7 @@ const envSchema = z.object({
   // (services/ballot). Runs every 6 hours and after each FEC sync; nothing is written if an
   // aggregate looks incomplete.
   BALLOT_SYNC_ENABLED: z.enum(['true', 'false']).default('true'),
-  CIVICAPI_BASE_URL: z.string().url().default('https://civicapi.org/api/v2'),
+  CIVICAPI_BASE_URL: providerUrl('https://civicapi.org/api/v2'),
   CIVICAPI_HOUSE_RACE_ID: z.string().regex(/^\d+$/).default('87524'),
   CIVICAPI_SENATE_RACE_ID: z.string().regex(/^\d+$/).default('87528'),
   CIVICAPI_TIMEOUT_MS: z.string().regex(/^[1-9]\d*$/).default('20000'),
@@ -196,7 +201,7 @@ const envSchema = z.object({
   // EIA weekly gasoline and diesel prices for the Cost of living tab (PLAN.md §4.8). Free key:
   // https://www.eia.gov/opendata/register.php. Without it the fuel sync is off and the tab says so.
   EIA_API_KEY: z.string().trim().optional(),
-  EIA_API_BASE_URL: z.string().url().default('https://api.eia.gov/v2'),
+  EIA_API_BASE_URL: providerUrl('https://api.eia.gov/v2'),
   // GET /api/cost-of-living and the weekly EIA sync.
   COST_OF_LIVING_ENABLED: z.enum(['true', 'false']).default('true'),
   // GET /api/live-streams (the War Room's Live coverage panel). Admins can also hide it without a deploy.
@@ -219,16 +224,12 @@ const envSchema = z.object({
   // GovTrack publishes per-Congress sponsorship-analysis files (ideology + leadership
   // scores derived from cosponsorship networks) under this base path, as
   //   {BASE}/{congress}/sponsorshipanalysis_{h|s}.txt
-  IDEOLOGY_GOVTRACK_BASE_URL: z
-    .string()
-    .default('https://www.govtrack.us/data/analysis/by-congress'),
+  IDEOLOGY_GOVTRACK_BASE_URL: providerUrl('https://www.govtrack.us/data/analysis/by-congress'),
   // The unitedstates/congress-legislators crosswalk maps FEC candidate IDs to
   // GovTrack person IDs so we can join GovTrack scores onto our FEC-keyed candidates.
-  IDEOLOGY_LEGISLATORS_URL: z
-    .string()
-    .default(
-      'https://raw.githubusercontent.com/unitedstates/congress-legislators/main/legislators-current.yaml'
-    ),
+  IDEOLOGY_LEGISLATORS_URL: providerUrl(
+    'https://raw.githubusercontent.com/unitedstates/congress-legislators/main/legislators-current.yaml'
+  ),
 });
 
 const parsed = envSchema.safeParse(process.env);
