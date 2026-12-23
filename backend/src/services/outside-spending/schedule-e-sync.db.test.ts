@@ -191,3 +191,21 @@ test("a pass that read fewer lines than OpenFEC's own count deletes nothing", { 
   const withdrawn = await syncScheduleE(db, client, options({ now: new Date(NOW.getTime() + 2000) }));
   assert.equal(withdrawn.window.deleted, 1);
 });
+
+test("an amended report in a quiet month replaces its old lines when OpenFEC's count matches", { skip: !testDatabaseUrl }, async () => {
+  const others = Array.from({ length: 5 }, (_, index) => line(`q${index}`, '2026-10-01'));
+  const report = (version: string) => Array.from({ length: 12 }, (_, index) => line(`${version}${index}`, '2026-10-02'));
+  let data = [...others, ...report('old')];
+  const { client } = fakeFec(() => data, () => data.length);
+  await syncScheduleE(db, client, options());
+  data = [...others, ...report('new')];
+  const stats = await syncScheduleE(db, client, options({ now: new Date(NOW.getTime() + 1000) }));
+  assert.deepEqual([stats.window.deleted, stats.deleteRefused], [12, null]);
+  assert.deepEqual(await stored(), data.map((item) => item.sub_id).sort());
+
+  // More gone than read is refused even when the count matches.
+  data = others;
+  const cut = await syncScheduleE(db, client, options({ now: new Date(NOW.getTime() + 2000) }));
+  assert.equal(cut.window.deleted, 0);
+  assert.match(cut.deleteRefused ?? '', /read 5 lines but not 12 others/);
+});

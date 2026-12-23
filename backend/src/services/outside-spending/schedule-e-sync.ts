@@ -28,7 +28,11 @@ const BACKFILL_REFRESH_MS = 7 * 24 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** A finished pass must have read this share of OpenFEC's own count. Lines we cannot use are the rest. */
 const MIN_SHARE_OF_COUNT = 0.9;
-/** The most stored lines one pass may delete: this share of those it saw again, or a handful. Amendments replace far fewer. */
+/**
+ * The most stored lines one pass may delete when OpenFEC gives no count: this share of those it saw, or a handful.
+ * With a count the pass is known to be whole, so it may delete as many as it saw: an amended report replaces all its
+ * lines, which can be most of a quiet month.
+ */
 const MAX_DELETE_SHARE = 0.25;
 const MAX_DELETE_FEW = 10;
 
@@ -130,7 +134,8 @@ async function deleteUnseen(
   if (scope.total !== null && seen + scope.skipped < scope.total * MIN_SHARE_OF_COUNT) {
     return { deleted: 0, refused: `read ${seen + scope.skipped} of the ${scope.total} lines OpenFEC counts; kept ${gone} stored lines it did not return` };
   }
-  if (seen === 0 || gone > Math.max(MAX_DELETE_FEW, seen * MAX_DELETE_SHARE)) {
+  const mostDeleted = seen === 0 ? 0 : scope.total ? seen : Math.max(MAX_DELETE_FEW, seen * MAX_DELETE_SHARE);
+  if (gone > mostDeleted) {
     return { deleted: 0, refused: `read ${seen} lines but not ${gone} others that are stored; kept them` };
   }
   return { deleted: (await db.independentExpenditure.deleteMany({ where: unseen })).count, refused: null };
