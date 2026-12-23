@@ -10,6 +10,7 @@ import {
   recoverStaleSyncLogs,
   releaseSyncLease,
 } from '../services/sync-lock.service.js';
+import { auditChange } from '../services/admin-audit.js';
 import { claimLoginAttempt, clearLoginFailures } from '../services/login-throttle.service.js';
 import { passwordMatches } from '../services/passwords.js';
 import { logSignIn } from '../services/sign-in-log.js';
@@ -62,6 +63,7 @@ export async function verifyAdminAuth(req: Request, res: Response, next: Functio
     });
     // Routes that record who did something (poll reviews) read this.
     res.locals.adminUsername = session.adminUser.username;
+    await auditChange(req, res, { adminUserId: session.adminUserId, username: session.adminUser.username, sessionId: session.id });
     next();
   } catch (error) {
     console.error('Error verifying admin session:', error);
