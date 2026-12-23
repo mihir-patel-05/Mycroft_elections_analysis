@@ -1,7 +1,6 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
-import { componentTagger } from "lovable-tagger";
 
 // Sentry's release and environment (specs/014-monitoring): when not set, use the commit and environment Railway passes
 // to the build, so every error names the deploy it came from. Vite reads VITE_* from process.env after this runs.
@@ -14,7 +13,7 @@ export default defineConfig(({ mode }) => ({
     host: "::",
     port: 8080,
   },
-  plugins: [react(), mode === "development" && componentTagger()].filter(Boolean),
+  plugins: [react()],
   // A console line left in by mistake never reaches visitors: production builds drop these calls.
   esbuild: { pure: mode === "production" ? ["console.log", "console.info", "console.debug"] : [] },
   resolve: {
