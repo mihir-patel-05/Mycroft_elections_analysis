@@ -76,6 +76,15 @@ test('impossible numbers reject one race and leave the others', () => {
   assert.deepEqual(parsed.issues.filter((issue) => issue.severity === 'ERROR').map((issue) => issue.code).sort(), ['INVALID_VOTES', 'PERCENT_OUT_OF_RANGE']);
 });
 
+test('a race with more votes than it could have is left out', () => {
+  const body = fixture('senate-aggregate.json');
+  body.region_results.ga.candidates[0].votes = 40_000_000;
+  const parsed = parseAggregateResults(body, 'SENATE', 2026);
+  assert(!parsed.races.some((race) => race.label === 'GA-SEN'));
+  assert.equal(parsed.races.length, 34);
+  assert.deepEqual(parsed.issues.filter((issue) => issue.severity === 'ERROR').map((issue) => issue.code), ['IMPOSSIBLE_VOTES']);
+});
+
 test('a race whose election_id is not a number is left out', () => {
   const body = fixture('senate-aggregate.json');
   body.region_results.ga.election_id = '87087/../87088';

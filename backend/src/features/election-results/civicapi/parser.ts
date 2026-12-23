@@ -193,6 +193,9 @@ function parseCounties(value: unknown, label: string, race: CandidateTally[], is
   return counties.sort((a, b) => a.fips.localeCompare(b.fips));
 }
 
+// More votes than any state or district has ever cast, with room to spare: a fault in the feed, never a count.
+const MOST_VOTES = { SENATE: 30_000_000, HOUSE: 2_000_000 };
+
 /** One race, from an aggregate region or a detail document. Null when it is unusable. */
 function parseRace(
   body: Json,
@@ -207,6 +210,11 @@ function parseRace(
   if (share === undefined || !tallies) return null;
   if (tallies.candidates.length === 0) {
     issues.push({ severity: 'ERROR', code: 'NO_CANDIDATES', message: `${label} has no candidates` });
+    return null;
+  }
+  const total = totalVotes(tallies);
+  if (total > MOST_VOTES[race.officeType]) {
+    issues.push({ severity: 'ERROR', code: 'IMPOSSIBLE_VOTES', message: `${label} has ${total} votes, more than the race could have` });
     return null;
   }
   return {

@@ -148,6 +148,12 @@ export class CivicApiIngestor {
     total.warnings.push(...next.warnings);
   }
 
+  private async ingest(ctx: CycleContext, doc: FetchedDocument, parsed: ParsedDocument, options: Parameters<typeof ingestDocument>[5]): Promise<IngestOutcome> {
+    const outcome = await ingestDocument(this.db, this.memory, ctx, doc, parsed, options);
+    if (outcome.recheck) this.client.forget(doc.sourceUrl);
+    return outcome;
+  }
+
   /** One polling cycle. Never throws for a civicAPI problem; the report says what happened. */
   async cycle(now = new Date()): Promise<CycleReport> {
     const started = Date.now();
@@ -218,7 +224,7 @@ export class CivicApiIngestor {
       const ctx = await loadCycleContext(this.db, source.id);
       await this.chooseTiers(ctx);
       const tierA = this.tierA!;
-      const total: IngestOutcome = { published: [], unchanged: 0, rejected: [], callsMade: [], callsRetracted: [], needCallTime: [], warnings: [] };
+      const total: IngestOutcome = { published: [], unchanged: 0, rejected: [], callsMade: [], callsRetracted: [], needCallTime: [], warnings: [], recheck: false };
       for (const { doc, parsed } of docs) {
         if (doc.notModified) continue;
         for (const update of parsed.races) {
@@ -228,7 +234,7 @@ export class CivicApiIngestor {
           if (signature !== state.aggregateSignature) state.changed = true;
           state.aggregateSignature = signature;
         }
-        this.merge(total, await ingestDocument(this.db, this.memory, ctx, doc, parsed, {
+        this.merge(total, await this.ingest(ctx, doc, parsed, {
           ...this.options, runId: run.id, now, snapshotRaces: (update) => !tierA.has(update.sourceContestId),
         }));
       }
@@ -280,7 +286,7 @@ export class CivicApiIngestor {
         .filter(([, contest]) => !states || (contest.stateCode !== null && states.includes(contest.stateCode)))
         .sort((a, b) => a[1].label.localeCompare(b[1].label));
       const due = races.filter(([, contest]) => !certified.has(contest.id));
-      const total: IngestOutcome = { published: [], unchanged: 0, rejected: [], callsMade: [], callsRetracted: [], needCallTime: [], warnings: [] };
+      const total: IngestOutcome = { published: [], unchanged: 0, rejected: [], callsMade: [], callsRetracted: [], needCallTime: [], warnings: [], recheck: false };
       const { detailRps } = this.options.tierA;
       let fetched = 0;
       for (const [id, contest] of due) {
@@ -304,7 +310,7 @@ export class CivicApiIngestor {
             failures.push({ label: contest.label, reason: 'civicAPI marked this document test data; held back' });
             continue;
           }
-          this.merge(total, await ingestDocument(this.db, this.memory, ctx, doc, parsed, {
+          this.merge(total, await this.ingest(ctx, doc, parsed, {
             ...this.options, runId: run.id, now: new Date(), snapshotRaces: () => true, stampWithFetchTime: true,
           }));
           await recordIssues(this.db, run.id, parsed.issues.filter((issue) => issue.severity === 'ERROR'), null, null);
@@ -369,13 +375,14 @@ export class CivicApiIngestor {
         const race = { state: contest.stateCode!, officeType: contest.officeType, district: contest.officeType === 'SENATE' ? null : contest.label.slice(3) };
         const parsed = parseDetailResults(doc.payload, race, item.id);
         if (parsed.testData && !this.options.acceptTestData) continue;
-        this.merge(total, await ingestDocument(this.db, this.memory, ctx, doc, parsed, {
+        const outcome = await this.ingest(ctx, doc, parsed, {
           ...this.options, runId, now, snapshotRaces: () => item.owned && tierA.has(item.id),
-        }));
+        });
+        this.merge(total, outcome);
         await recordIssues(this.db, runId, parsed.issues.filter((issue) => issue.severity === 'ERROR'), null, null);
         if (state) {
           state.lastFetchedAt = Date.now();
-          state.changed = false;
+          state.changed = outcome.recheck;
           state.failures = 0;
         }
         this.callTimeQueue.delete(item.id);

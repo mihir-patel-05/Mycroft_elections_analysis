@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtemp, readdir } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -73,12 +74,17 @@ async function seedCatalog(db: PrismaClient) {
 /** Serves documents by civicAPI race id; `docs` can be swapped between cycles. */
 function server(docs: Record<string, unknown>) {
   const requests: string[] = [];
-  const fetchImpl = (async (url: string) => {
+  const options = { useEtags: false };
+  const fetchImpl = (async (url: string, init?: RequestInit) => {
     const id = /\/race\/(\d+)$/.exec(url)?.[1] ?? '';
     requests.push(id);
-    return id in docs ? new Response(JSON.stringify(docs[id]), { status: 200, headers: { 'content-type': 'application/json' } }) : new Response('{}', { status: 404 });
+    if (!(id in docs)) return new Response('{}', { status: 404 });
+    // The recorded documents carry no ETag; `useEtags` answers 304 for one the client already has.
+    const etag = `"${createHash('sha256').update(JSON.stringify(docs[id])).digest('hex')}"`;
+    if (options.useEtags && new Headers(init?.headers).get('if-none-match') === etag) return new Response(null, { status: 304 });
+    return new Response(JSON.stringify(docs[id]), { status: 200, headers: { 'content-type': 'application/json', ...(options.useEtags ? { etag } : {}) } });
   }) as typeof fetch;
-  return { docs, requests, fetchImpl };
+  return { docs, requests, fetchImpl, options };
 }
 
 async function ingestor(db: PrismaClient, fetchImpl: typeof fetch, options: Partial<IngestorOptions>) {
@@ -753,6 +759,56 @@ test('final rounds, runoffs, deadlines and the overview; wrong input writes noth
   // One candidate left out is an error, never 0 votes.
   await assert.rejects(recordEntry(db, { ...entry, counts: [{ race: 'GA-SEN', totalVotes: leader.votes, votes: [{ candidacyId: leader.candidacyId, votes: leader.votes }] }] }, context), /no certified count for/);
   assert.equal(await db.certificationEvent.count({ where: { sourceId: source.id } }), events);
+}));
+
+test('a count that collapses is held, and so is a second winner', { skip: !testDatabaseUrl }, () => withDatabase(async (db) => {
+  const { source, finals, feed, contest } = await lockedRecord(db);
+  const ga = await contest('GA');
+  // As on a feed that answers "not modified": what is held must still be read again.
+  feed.options.useEtags = true;
+  const georgia = feed.docs[87087] as { candidates: Array<{ name: string; votes: number; winner: boolean }> };
+  const counts = georgia.candidates.map((candidate) => candidate.votes);
+  const setCounts = (share: number) => georgia.candidates.forEach((candidate, index) => { candidate.votes = Math.round(counts[index] * share); });
+  const current = async () => (await contest('GA')).currentSnapshotId;
+  const pass = () => finals.finalsPass({ states: ['GA'] });
+  const standing = async () => (await db.raceCall.findMany({ where: { contestId: ga.id, kind: 'WINNER', retractedAt: null }, select: { candidacy: { select: { ballotName: true } } } })).map((call) => call.candidacy.ballotName);
+  const before = await current();
+  const [winner, other] = [...georgia.candidates].sort((a, b) => Number(b.winner) - Number(a.winner));
+  assert.deepEqual(await standing(), [winner.name]);
+
+  // No votes at all: held for as long as it lasts, and the calls in that document are not read either.
+  setCounts(0);
+  winner.winner = false;
+  for (let index = 0; index < 4; index++) assert.deepEqual([(await pass()).published, await current()], [0, before]);
+  assert.deepEqual(await standing(), [winner.name]);
+  assert(await db.ingestionError.findFirst({ where: { ingestionRun: { sourceId: source.id }, code: 'RACE_REJECTED', message: { contains: 'votes to none' } } }));
+  winner.winner = true;
+
+  // A tenth of the votes: held twice, then the third document in a row confirms it. One good document in between starts over.
+  setCounts(0.1);
+  assert.equal((await pass()).published, 0);
+  setCounts(1);
+  await pass();
+  setCounts(0.1);
+  assert.deepEqual([(await pass()).published, (await pass()).published], [0, 0]);
+  assert.equal(await current(), before);
+  assert.equal((await pass()).published, 1);
+  // Ordinary corrections, up or down, publish at once.
+  setCounts(0.09);
+  assert.equal((await pass()).published, 1);
+  setCounts(0.99);
+  assert.equal((await pass()).published, 1);
+
+  // Two winners in one document: the first call stands and the second is never added.
+  other.winner = true;
+  for (let index = 0; index < 3; index++) await pass();
+  assert.deepEqual(await standing(), [winner.name]);
+  // The feed moves the call: the new one is added when the old one is retracted, so the two never stand together.
+  winner.winner = false;
+  await pass();
+  assert.deepEqual(await standing(), [winner.name]);
+  await pass();
+  assert.deepEqual(await standing(), [other.name]);
 }));
 
 test('a document that could not be stored is stored later; a certification entry is then kept in the database', { skip: !testDatabaseUrl }, () => withDatabase(async (db) => {
