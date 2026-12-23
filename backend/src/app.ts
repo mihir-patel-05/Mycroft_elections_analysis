@@ -47,8 +47,24 @@ const allowedOrigins = [...new Set([
   .filter((origin): origin is string => Boolean(origin))
   .map((origin) => origin.replace(/\/+$/, ''));
 
-// Middleware
-app.use(cors({
+console.log(`[CORS] Allowed origins: ${allowedOrigins.join(', ') || 'none'}`);
+
+// One line for each refused origin, and at most 20 lines, every 10 minutes: anyone can send any Origin.
+const refusedOrigins = new Set<string>();
+setInterval(() => refusedOrigins.clear(), 10 * 60_000).unref();
+function noteRefusedOrigin(origin: string) {
+  const shown = JSON.stringify(origin.slice(0, 100));
+  if (refusedOrigins.has(shown) || refusedOrigins.size >= 20) return;
+  refusedOrigins.add(shown);
+  console.warn(`[CORS] Rejected origin ${shown}`);
+}
+
+app.use((_req: Request, res: Response, next: NextFunction) => {
+  // The answer differs by origin even when an origin is refused, and then `cors` doesn't say so.
+  res.vary('Origin');
+  next();
+});
+app.use(cors((req, done) => done(null, {
   origin: (origin, callback) => {
     // Allow requests with no origin (server-to-server, curl, etc.)
     if (!origin) {
@@ -57,12 +73,13 @@ app.use(cors({
       callback(null, origin);
     } else {
       // Omit CORS headers so the browser blocks it, instead of a 500 from the error handler.
-      console.warn(`[CORS] Rejected origin ${origin}; allowed: ${allowedOrigins.join(', ')}`);
+      noteRefusedOrigin(origin);
       callback(null, false);
     }
   },
-  credentials: true,
-}));
+  // Only the Google sign-in uses a cookie. Admin and researcher tokens travel in headers.
+  credentials: /^\/api\/auth(\/|$)/i.test(req.path),
+})));
 
 // The API serves only JSON and event streams, so it can refuse to be framed or run as a page.
 app.use((_req: Request, res: Response, next: NextFunction) => {

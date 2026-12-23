@@ -116,3 +116,27 @@ test('an error of ours is a 500 without its details, and its other fields are no
     other.close();
   }
 });
+
+test('CORS: the answer varies by origin, the cookie is for sign-in only, and refused origins are logged once', async () => {
+  const ip = '192.0.2.14';
+  const from = (Origin: string, path = '/api/v1/bootstrap', rest: Partial<Sent> = {}) => send(path, { ip, headers: { Origin }, ...rest });
+  const lines = await logged(async () => {
+    const allowed = await from('https://web.example');
+    assert.equal(allowed.headers['access-control-allow-origin'], 'https://web.example');
+    assert.equal(allowed.headers['access-control-allow-credentials'], undefined);
+    const signIn = await send('/api/auth/me', { ip, method: 'OPTIONS', headers: { Origin: 'https://web.example', 'Access-Control-Request-Method': 'GET' } });
+    assert.deepEqual([signIn.status, signIn.headers['access-control-allow-credentials']], [204, 'true']);
+
+    const long = `https://${'a'.repeat(500)}.example`;
+    for (const origin of ['https://other.example', 'https://other.example', long]) {
+      const refused = await from(origin);
+      assert.equal(refused.headers['access-control-allow-origin'], undefined);
+      assert.match(String(refused.headers.vary), /\bOrigin\b/);
+    }
+    for (let index = 0; index < 40; index++) await from(`https://made-up-${index}.example`, '/');
+  });
+  const refusals = lines.filter((line) => line.startsWith('[CORS]'));
+  assert.equal(refusals.filter((line) => line.includes('other.example')).length, 1);
+  assert.equal(refusals.length, 20);
+  assert(refusals.every((line) => line.length < 150 && !line.includes('web.example')), 'cut short, and without the list of allowed origins');
+});
