@@ -4,6 +4,7 @@ import { useWarRoomFlags } from "@/features/war-room/flags";
 import { CallWatcher } from "@/features/war-room/results/CallAlerts";
 import { MarketWatcher } from "@/features/war-room/results/MarketAlerts";
 import { useLiveResults } from "@/features/war-room/results/useLiveResults";
+import { loadFonts, WHITEHALL_FONTS } from "@/lib/webFonts";
 import { removeSkin, useTheme, wearSkin } from "../theme";
 import { addAppHead } from "./appHead";
 import { AppBar, TabStrip } from "./AppBar";
@@ -18,6 +19,7 @@ import "@/features/war-room/warRoom.css";
 function useSkin() {
   const theme = useTheme();
   useState(wearSkin);
+  useEffect(() => loadFonts(WHITEHALL_FONTS), []);
   useLayoutEffect(() => {
     wearSkin();
     return removeSkin;
