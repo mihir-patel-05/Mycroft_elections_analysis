@@ -1,7 +1,11 @@
-/** Railway gives service addresses as bare hosts; without https:// the browser would ask this site instead of the API. */
-function apiUrl(raw: string | undefined): string {
+/**
+ * Railway gives service addresses as bare hosts; without https:// the browser would ask this site instead of the API.
+ * Only `npm run dev` falls back to localhost. A built app with no address says so and sends nothing: a password must
+ * not go to whatever listens on the editor's own computer.
+ */
+function apiUrl(raw: string | undefined): string | null {
   const value = raw?.trim().replace(/\/+$/, '');
-  if (!value) return 'http://localhost:3001';
+  if (!value) return import.meta.env.DEV ? 'http://localhost:3001' : null;
   return /^https?:\/\//i.test(value) ? value : `${/^(localhost|127\.0\.0\.1)(:|$)/.test(value) ? 'http' : 'https'}://${value}`;
 }
 const API_URL = apiUrl(import.meta.env.VITE_API_URL);
@@ -117,6 +121,7 @@ class AdminAPI {
   }
 
   private async fetch<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+    if (!API_URL) throw new Error('This build has no API address. Set VITE_API_URL and deploy again.');
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
     };

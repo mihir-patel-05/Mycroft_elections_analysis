@@ -418,6 +418,8 @@ jobs:
         with:
           context: ./${{ matrix.image }}
           tags: mycroft-ci:${{ github.sha }}
+          # The admin image does not build without the API's address. No request is made to it here.
+          build-args: ${{ matrix.image == 'admin-dashboard' && 'VITE_API_URL=https://api.example.com' || '' }}
           load: true
           push: false
           cache-from: type=gha,scope=${{ matrix.image }}

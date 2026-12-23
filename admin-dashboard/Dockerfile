@@ -11,6 +11,8 @@ COPY . .
 # Vite inlines VITE_* at build time. Railway passes service variables as build
 # args; declared ARGs are visible to the RUN below as environment variables.
 ARG VITE_API_URL
+# Without the address the app could not reach the API, so stop here rather than deploy it.
+RUN test -n "$VITE_API_URL" || { echo "VITE_API_URL is not set: give the API's public address as a build argument" >&2; exit 1; }
 RUN npm run build
 
 # Serve with nginx
@@ -23,7 +25,7 @@ ENV NGINX_ENVSUBST_FILTER='^(PORT|VITE_API_URL)$'
 COPY 15-check-api-address.sh /docker-entrypoint.d/
 
 # nginx.conf names the API as the only other site the page may talk to.
-ARG VITE_API_URL=http://localhost:3001
+ARG VITE_API_URL
 ENV VITE_API_URL=$VITE_API_URL
 
 # Railway injects PORT at runtime; default to 80 elsewhere (e.g. docker-compose).

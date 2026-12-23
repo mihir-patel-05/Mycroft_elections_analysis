@@ -66,6 +66,9 @@ services:
     build:
       context: ./admin-dashboard
       dockerfile: Dockerfile
+      args:
+        # Where the browser finds the API. The admin image does not build without it.
+        VITE_API_URL: http://localhost:3001
     depends_on:
       - backend
     ports:
