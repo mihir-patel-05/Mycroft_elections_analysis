@@ -43,7 +43,7 @@ function fakeSearch(answer: unknown[] | Error, costUsd: number | null = 0.05, st
     async search(request) {
       requests.push(request);
       if (answer instanceof Error) throw answer;
-      return { items: answer, actorId: 'test/google-news', runId: `run-${Math.random()}`, status, costUsd };
+      return { items: answer, actorId: 'test/google-news', runId: `run-${Math.random()}`, build: '1.2.345', status, costUsd };
     },
   };
   return { client, requests };
@@ -114,6 +114,7 @@ describe('one run of 2028 news, with a database', { skip: !testDatabaseUrl }, ()
     const metadata = await metadataOf(stats.ingestionRunId);
     assert.deepEqual([metadata.costUsd, metadata.costEstimated, metadata.newArticles, metadata.rejected], [0.05, false, 3, { too_old: 1 }]);
     assert.deepEqual(metadata.labels, { ABOUT: 2, MAYBE: 0, NOT_RELATED: 1 });
+    assert.equal(metadata.actorBuild, '1.2.345');
     assert.deepEqual(metadata.people.map(({ key }) => key), ['jane-example', 'john-sample'], 'only who was searched for');
 
     const again = await sync(fakeSearch(rows()).client, { now: later(1) });

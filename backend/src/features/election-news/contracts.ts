@@ -37,6 +37,8 @@ export const RunMetadataSchema = z.object({
   costUsd: z.number(),
   costEstimated: z.boolean(),
   apifyRunId: z.string().nullable(),
+  /** The actor's version that ran. Older runs have none. */
+  actorBuild: z.string().nullish(),
   /** True when Apify ran out of time, so some searches may not have run. The next run searches these days again. */
   incomplete: z.boolean(),
   /** Why rows were not used, by reason (normalize.ts). */

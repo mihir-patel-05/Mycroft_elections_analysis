@@ -43,6 +43,7 @@ export async function runNewsSync(log: (message: string) => void = console.log):
     const search = new ApifyNewsClient({
       token: env.APIFY_TOKEN!,
       actorId: env.APIFY_NEWS_ACTOR_ID!,
+      build: env.APIFY_NEWS_ACTOR_BUILD,
       inputOverrides: parseInputOverrides(env.APIFY_NEWS_INPUT_JSON),
     });
     const picker = env.NEWS_AGENTS_ENABLED && env.ANTHROPIC_API_KEY ? new AnthropicPickerClient(env.ANTHROPIC_API_KEY) : null;

@@ -86,6 +86,28 @@ test('a paid run is asked for once, even when the reply is lost; reading its ans
   }
 });
 
+test('the chosen build of the actor is asked for, and the one that ran is reported', async () => {
+  const starts: Array<string | null> = [];
+  const server = createServer((request, response) => {
+    const url = new URL(request.url!, 'http://localhost');
+    if (request.method === 'POST') starts.push(url.searchParams.get('build'));
+    request.resume();
+    response.setHeader('content-type', 'application/json').end(JSON.stringify(url.pathname.includes('/datasets/')
+      ? [] : { data: { id: 'run1', status: 'SUCCEEDED', defaultDatasetId: 'set1', buildNumber: '1.2.345' } }));
+  });
+  await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve); });
+  try {
+    const options = { token: 'made-up', actorId: 'test/actor', baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
+    const request = { queries: ['a'], maxItemsPerQuery: 1, maxItems: 1, maxChargeUsd: 0.1 };
+    assert.equal((await new ApifyNewsClient({ ...options, build: '1.2.345' }).search(request)).build, '1.2.345');
+    await new ApifyNewsClient({ ...options, build: '' }).search(request);
+    assert.deepEqual(starts, ['1.2.345', null]);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
 test('URLs are canonicalized: host, tracking parameters, fragments, and AMP', () => {
   assert.equal(
     canonicalizeUrl('http://WWW.Example.com/politics/story/amp/?utm_source=x&b=2&fbclid=y&a=1#top'),

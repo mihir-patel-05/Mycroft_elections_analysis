@@ -276,6 +276,7 @@ export async function syncElectionNews(db: PrismaClient, options: ElectionNewsSy
     metadata.costEstimated = result.costUsd === null || result.costUsd < listedUsd;
     metadata.costUsd = metadata.costEstimated ? listedUsd : result.costUsd!;
     metadata.apifyRunId = result.runId;
+    metadata.actorBuild = result.build ?? null;
     metadata.incomplete = result.status === 'TIMED-OUT';
     const artifact = await keepAnswer(db, store, { sourceId: source.id, ingestionRunId: run.id }, result, queries);
 

@@ -164,6 +164,7 @@ export async function syncNews(db: PrismaClient, options: NewsSyncOptions): Prom
     const metadata = {
       ...baseMetadata,
       apifyRunId: result.runId,
+      actorBuild: result.build ?? null,
       apifyStatus: result.status,
       costUsd,
       costEstimated,

@@ -83,6 +83,8 @@ const envSchema = z.object({
   APIFY_TOKEN: z.string().trim().optional(),
   // Google News actor chosen by the bake-off, e.g. "someone/google-news-scraper".
   APIFY_NEWS_ACTOR_ID: z.string().trim().optional(),
+  // The actor's build number to run, e.g. "1.2.345", so its author can't change what runs. Unset, its newest build runs.
+  APIFY_NEWS_ACTOR_BUILD: z.string().trim().optional(),
   // JSON object merged over the default actor input; null removes a field and "$QUERIES" is the query list.
   APIFY_NEWS_INPUT_JSON: z.string().optional(),
   // All-in price per 1,000 results, for the estimate that caps each run.

@@ -70,7 +70,7 @@ export async function runElectionNews(log: (message: string) => void = console.l
     return await syncElectionNews(prisma, {
       ...electionNewsSettings(),
       search: new ApifyNewsClient({
-        token: env.APIFY_TOKEN!, actorId: env.APIFY_NEWS_ACTOR_ID!, inputOverrides: testedActor()?.input ?? parseInputOverrides(env.APIFY_NEWS_INPUT_JSON),
+        token: env.APIFY_TOKEN!, actorId: env.APIFY_NEWS_ACTOR_ID!, build: env.APIFY_NEWS_ACTOR_BUILD, inputOverrides: testedActor()?.input ?? parseInputOverrides(env.APIFY_NEWS_INPUT_JSON),
       }),
       store: electionNewsStore(),
       ai: env.NEWS_2028_AI_ENABLED
