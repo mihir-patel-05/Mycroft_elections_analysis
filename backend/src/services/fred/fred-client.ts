@@ -10,6 +10,7 @@
  */
 
 import { providerFetch, ProviderRefusedError } from '../../utils/provider-fetch.js';
+import { plainText, withoutKey } from '../../utils/provider-text.js';
 
 export interface FredObservation {
   /** YYYY-MM-DD, the start of the period FRED dates the value to. */
@@ -105,7 +106,7 @@ export class FredClient {
           }
           return parseObservations(body);
         }
-        const message = `FRED API ${response.status} for ${fredId}: ${errorMessage(text)}`;
+        const message = `FRED API ${response.status} for ${fredId}: ${plainText(withoutKey(errorMessage(text), this.options.apiKey), 200)}`;
         // Client errors (unknown series, bad key) will not succeed on retry.
         if (response.status < 500 && response.status !== 429) throw new FredRequestError(message);
         lastError = new Error(message);
@@ -134,7 +135,7 @@ function errorMessage(text: string): string {
   } catch {
     // Not JSON.
   }
-  return text.slice(0, 200);
+  return text;
 }
 
 export class FredRequestError extends Error {

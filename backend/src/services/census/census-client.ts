@@ -10,6 +10,7 @@
  */
 
 import { providerFetch, ProviderRefusedError } from '../../utils/provider-fetch.js';
+import { plainText, withoutKey } from '../../utils/provider-text.js';
 
 export type AcsGeoType = 'NATION' | 'STATE' | 'COUNTY' | 'CONGRESSIONAL_DISTRICT' | 'COUNTY_DISTRICT_PART';
 
@@ -204,6 +205,8 @@ export class CensusClient {
         // 204: the geography exists but has no rows (for example, no counties in a query).
         if (response.status === 204) return [];
         const text = await response.text();
+        // An error page can repeat the request, key included.
+        const said = withoutKey(text, this.options.apiKey);
         if (response.ok) {
           let body: unknown;
           try {
@@ -212,13 +215,13 @@ export class CensusClient {
             // A missing, invalid, or not-yet-activated key gets an HTML page
             // with a 200 status rather than an error code. Show what Census said.
             throw new CensusRequestError(
-              `Census API returned a non-JSON page for ${query.geoType} (HTTP ${response.status}, ${response.headers.get('content-type') ?? 'no content type'}): "${pageText(text)}". `
+              `Census API returned a non-JSON page for ${query.geoType} (HTTP ${response.status}, ${response.headers.get('content-type') ?? 'no content type'}): "${plainText(pageText(said))}". `
               + (this.options.apiKey ? 'Check that CENSUS_API_KEY is activated.' : 'Set CENSUS_API_KEY; Census rejects requests without a key.'),
             );
           }
           return parseAcsTable(body);
         }
-        const message = `Census API ${response.status} for ${query.geoType} (${query.for}${query.in ? ` in ${query.in}` : ''}): ${text.slice(0, 200)}`;
+        const message = `Census API ${response.status} for ${query.geoType} (${query.for}${query.in ? ` in ${query.in}` : ''}): ${plainText(said, 200)}`;
         // Client errors (bad variable, bad geography, bad key) will not succeed on retry.
         if (response.status < 500 && response.status !== 429) throw new CensusRequestError(message);
         lastError = new Error(message);

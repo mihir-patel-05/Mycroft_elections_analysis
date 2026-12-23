@@ -16,6 +16,7 @@
  */
 import { createHash } from 'node:crypto';
 import { providerFetch, ProviderRefusedError } from '../../utils/provider-fetch.js';
+import { plainText } from '../../utils/provider-text.js';
 import { stateNames } from '../kalshi/shared.js';
 
 export const VOTEHUB_SOURCE = 'votehub';
@@ -402,7 +403,7 @@ export class VoteHubClient {
             throw new VoteHubRequestError(`VoteHub returned a non-JSON response for ${url} (HTTP ${response.status})`);
           }
         }
-        const message = `VoteHub API ${response.status} for ${url}: ${body.slice(0, 200)}`;
+        const message = `VoteHub API ${response.status} for ${url}: ${plainText(body, 200)}`;
         // Client errors (an unknown poll type, a moved endpoint) will not succeed on retry.
         if (response.status < 500 && response.status !== 429) throw new VoteHubRequestError(message);
         lastError = new Error(message);

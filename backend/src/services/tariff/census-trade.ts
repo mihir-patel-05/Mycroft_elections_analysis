@@ -8,6 +8,7 @@
  */
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { providerFetch, ProviderRefusedError } from '../../utils/provider-fetch.js';
+import { plainText, withoutKey } from '../../utils/provider-text.js';
 
 export const CENSUS_TRADE_SOURCE_KEY = 'census-trade';
 export const TRADE_CATALOG_VERSION = 'census-statehs-v2';
@@ -101,7 +102,7 @@ export class CensusTradeClient {
       return JSON.parse(text);
     } catch {
       // A bad key gets an HTML page, not JSON.
-      throw new CensusTradeError(`Census returned something other than JSON ("${text.slice(0, 80).replace(/\s+/g, ' ')}"); check CENSUS_API_KEY`);
+      throw new CensusTradeError(`Census returned something other than JSON ("${plainText(withoutKey(text, this.options.apiKey), 80).replace(/\s+/g, ' ')}"); check CENSUS_API_KEY`);
     }
   }
 
