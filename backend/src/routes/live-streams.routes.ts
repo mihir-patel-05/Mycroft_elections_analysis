@@ -4,6 +4,7 @@ import { prisma } from '../config/database.js';
 import { env } from '../config/env.js';
 import { verifyAdminAuth } from '../controllers/admin.controller.js';
 import { adminStreams, publicStreams, setPanelShown, StreamInputError, updateStream, type LiveStreamsPayload } from '../services/live-streams.service.js';
+import { asyncHandler } from '../utils/async-handler.js';
 import { cache } from '../utils/v1-http.js';
 
 /** GET /api/live-streams: the outlets on the War Room's Live coverage panel. Cached 30 seconds. */
@@ -32,23 +33,23 @@ export const streamBody = z.object({
 }).strict();
 export const panelBody = z.object({ shown: z.boolean() }).strict();
 
-adminLiveStreamsRouter.get('/', async (_req, res) => {
+adminLiveStreamsRouter.get('/', asyncHandler(async (_req, res) => {
   res.json(await adminStreams(prisma));
-});
+}));
 
-adminLiveStreamsRouter.put('/panel', async (req, res) => {
+adminLiveStreamsRouter.put('/panel', asyncHandler(async (req, res) => {
   const body = panelBody.safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: 'Send { "shown": true | false }' });
   await setPanelShown(prisma, body.data.shown);
   cached = null;
   return res.json({ shown: body.data.shown });
-});
+}));
 
-adminLiveStreamsRouter.put('/:key', async (req, res) => {
+adminLiveStreamsRouter.put('/:key', asyncHandler(async (req, res) => {
   const body = streamBody.safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: 'Send { "input": "<YouTube link or id>" } and/or { "isEnabled": true | false }' });
   try {
-    const stream = await updateStream(prisma, req.params.key, body.data);
+    const stream = await updateStream(prisma, String(req.params.key), body.data);
     if (!stream) return res.status(404).json({ error: 'No such outlet' });
     cached = null;
     return res.json({ stream });
@@ -56,4 +57,4 @@ adminLiveStreamsRouter.put('/:key', async (req, res) => {
     if (error instanceof StreamInputError) return res.status(400).json({ error: error.message });
     throw error;
   }
-});
+}));
