@@ -113,6 +113,17 @@ describe('admin sign-in and sessions', { skip: !testDatabaseUrl }, () => {
     assert.equal(await db.adminSession.count({ where: { adminUser: { username } } }), 0);
   });
 
+  test('what the dashboard asks for by itself is answered, and does not keep an unused session open', async () => {
+    const { token } = (await (await verify(PASSWORD, '203.0.113.71')).json()) as { token: string };
+    const progress = async () => (await api.send('GET', '/api/admin/sync-status', undefined, { headers: { 'x-admin-key': token, 'x-admin-background': '1' } })).status;
+    const unusedSince = (minutes: number) => new Date(Date.now() - minutes * 60_000);
+    await db.adminSession.updateMany({ where: { adminUser: { username } }, data: { lastUsedAt: unusedSince(55) } });
+    assert.equal(await progress(), 200);
+    assert.ok((await db.adminSession.findFirstOrThrow({ where: { adminUser: { username } } })).lastUsedAt < unusedSince(54));
+    await db.adminSession.updateMany({ where: { adminUser: { username } }, data: { lastUsedAt: unusedSince(61) } });
+    assert.equal(await progress(), 401);
+  });
+
   test('requests sent together on a session that has ended all answer 401', async () => {
     const { id } = await db.adminUser.findUniqueOrThrow({ where: { username } });
     const newSession = (lastUsedAt: Date) => {

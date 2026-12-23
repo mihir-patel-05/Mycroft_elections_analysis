@@ -114,7 +114,8 @@ UPDATE admin_users SET is_active = false WHERE username = '<username>';
 **In place**
 
 - Sign-in: bcrypt password hashes, and a random 256-bit session token stored only as a SHA-256 hash. Sessions end after 24 hours,
-  after 1 hour without use, at sign-out, or when the password is reset.
+  after 1 hour without use, at sign-out, or when the password is reset. Typing, clicking or scrolling in the dashboard counts as
+  use; the progress check it makes by itself during a sync doesn't.
 - 10 failed sign-ins per address per 15 minutes, and 500 admin requests per address per 15 minutes. When 10 or more addresses
   send wrong passwords for one username within an hour, a growing wait per username (up to 5 minutes, counted in the database),
   except at addresses where its owner signed in before.

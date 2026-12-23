@@ -57,14 +57,17 @@ export async function verifyAdminAuth(req: Request, res: Response, next: Functio
       return;
     }
 
-    const { count } = await prisma.adminSession.updateMany({
-      where: { id: session.id },
-      data: { lastUsedAt: new Date() },
-    });
-    // A sign-out or password reset ended it since it was read.
-    if (count === 0) {
-      res.status(401).json({ error: 'Unauthorized', message: 'Session expired or invalid' });
-      return;
+    // The dashboard marks what it asks for by itself, so a page left open doesn't count as someone using it.
+    if (!req.headers['x-admin-background']) {
+      const { count } = await prisma.adminSession.updateMany({
+        where: { id: session.id },
+        data: { lastUsedAt: new Date() },
+      });
+      // A sign-out or password reset ended it since it was read.
+      if (count === 0) {
+        res.status(401).json({ error: 'Unauthorized', message: 'Session expired or invalid' });
+        return;
+      }
     }
     // Routes that record who did something (poll reviews) read this.
     res.locals.adminUsername = session.adminUser.username;
