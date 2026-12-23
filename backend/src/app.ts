@@ -2,10 +2,9 @@
 import { reportError } from './services/monitoring/sentry.js';
 import express, { Application, Request, Response, NextFunction } from 'express';
 import cors from 'cors';
-import rateLimit from 'express-rate-limit';
 import { env } from './config/env.js';
 import routes from './routes/index.js';
-import { skipPublicRateLimit } from './middleware/public-rate-limit.js';
+import { apiRateLimits } from './middleware/public-rate-limit.js';
 import { cacheDefaults } from './utils/v1-http.js';
 
 export const app: Application = express();
@@ -79,30 +78,10 @@ app.use((_req: Request, res: Response, next: NextFunction) => {
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Rate limiting for public API endpoints, per visitor IP. One map page view makes ~10 calls and an open War Room tab
-// about 60 every 15 minutes; people on one campus network or phone carrier share an IP, so the limit is
-// PUBLIC_RATE_LIMIT_MAX (3,000 by default). Cached election-night reads are not counted (see public-rate-limit.ts).
-const publicLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: env.PUBLIC_RATE_LIMIT_MAX,
-  message: 'Too many requests from this IP, please try again later.',
-  standardHeaders: true,
-  legacyHeaders: false,
-  // Admin routes have their own limiter below; counting them here too capped them at this limit.
-  skip: (req) => skipPublicRateLimit(req.path),
-});
-
-// Higher limit for admin endpoints (dashboard polls frequently)
-const adminLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 500,
-  message: 'Too many requests from this IP, please try again later.',
-  standardHeaders: true,
-  legacyHeaders: false,
-});
-
-app.use('/api/admin', adminLimiter);
-app.use('/api', publicLimiter);
+// Rate limits, per visitor. One map page view makes ~10 calls and an open War Room tab about 60 every 15 minutes; people
+// on one campus network or phone carrier share an IP, so the public limit is PUBLIC_RATE_LIMIT_MAX (3,000 by default) and
+// the one for reads answered from memory is CACHED_RATE_LIMIT_MAX (1,500 a minute). The dashboard polls often: 500.
+app.use('/api', apiRateLimits({ admin: 500, cached: env.CACHED_RATE_LIMIT_MAX, public: env.PUBLIC_RATE_LIMIT_MAX }));
 
 // Logging middleware
 app.use((req: Request, res: Response, next: NextFunction) => {
