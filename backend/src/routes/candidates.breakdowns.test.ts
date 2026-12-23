@@ -4,8 +4,11 @@ import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 
 process.env.DATABASE_URL ||= 'postgresql://unused:unused@localhost:5432/unused';
+// New breakdowns get half of it: 30.
+process.env.PUBLIC_RATE_LIMIT_MAX = '60';
 
 let server: Server;
+let finances: typeof import('../services/finance.service.js').financeService;
 let lobbies: typeof import('../services/lobby.service.js').lobbyService;
 
 const get = async (path: string, ip: string) => {
@@ -16,6 +19,7 @@ const get = async (path: string, ip: string) => {
 before(async () => {
   const { default: express } = await import('express');
   const { default: router } = await import('./candidates.routes.js');
+  ({ financeService: finances } = await import('../services/finance.service.js'));
   ({ lobbyService: lobbies } = await import('../services/lobby.service.js'));
   const app = express();
   app.set('trust proxy', 1);
@@ -28,6 +32,22 @@ after(async () => {
   await new Promise((resolve) => server.close(resolve));
   const { prisma } = await import('../config/database.js');
   await prisma.$disconnect();
+});
+
+test('only new breakdowns count against the limit, which follows the public one', async (t) => {
+  const detailed = t.mock.method(finances, 'getOrFetchDetailedFinances', async () => ({}) as never);
+  const lobby = t.mock.method(lobbies, 'getLobbyBreakdown', async () => ({}) as never);
+  const ip = '192.0.2.60';
+  for (let request = 0; request < 40; request++) assert.equal((await get('/one/finances/detailed', ip)).status, 200);
+  assert.equal(detailed.mock.callCount(), 1);
+
+  const statuses: number[] = [];
+  for (let candidate = 0; candidate < 30; candidate++) statuses.push((await get(`/new-${candidate}/LOBBY-breakdown/`, ip)).status);
+  assert.deepEqual(statuses, [...Array(29).fill(200), 429]);
+  assert.equal(lobby.mock.callCount(), 29);
+  assert.equal((await get('/one/lobby-breakdown', ip)).status, 429, 'the kept finances are another answer');
+  assert.equal((await get('/one/finances/detailed?cycle=2026', ip)).status, 200, 'what is in memory is still answered');
+  assert.equal((await get('/one/lobby-breakdown', '192.0.2.61')).status, 200);
 });
 
 test('one address with many slow breakdowns is told to wait, and another gets the next turn', async (t) => {

@@ -16,6 +16,12 @@ import { logError } from '../utils/safe-error.js';
 const breakdowns = new LoadCache<unknown>({ ttlMs: 15 * 60 * 1000, maxKeys: 2000, maxConcurrent: 2, maxWaitingPerVisitor: 20 });
 const breakdownKey = (kind: 'finances' | 'lobbies', id: string, cycle: number) => `${kind}:${cycle}:${id}`;
 
+/** Whether this request's breakdown is already in memory, or being worked out for someone else. */
+export function breakdownIsKept(kind: 'finances' | 'lobbies', req: Request): boolean {
+  const query = cycleQuery.safeParse(req.query);
+  return query.success && breakdowns.has(breakdownKey(kind, req.params.id, query.data.cycle ?? 2026));
+}
+
 export class CandidateController {
   /**
    * GET /api/candidates

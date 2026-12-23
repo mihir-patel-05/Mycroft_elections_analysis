@@ -56,6 +56,11 @@ export class LoadCache<T> {
     return promise;
   }
 
+  /** Whether `get` would answer this key without a new load. */
+  has(key: string): boolean {
+    return this.fresh(key, (this.options.now ?? Date.now)()) !== undefined;
+  }
+
   clear(): void {
     this.entries.clear();
   }

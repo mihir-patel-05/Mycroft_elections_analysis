@@ -82,6 +82,7 @@ test('a load past the waiting limit is refused, and kept answers are not', async
   await assert.rejects(cache.get('c', async () => 'c'), TooBusyError);
   assert.equal(await cache.get('kept', async () => 'new'), 'kept');
   assert.equal(cache.get('a', async () => 'new'), waiting[0], 'joining a load that waits takes no place');
+  assert.deepEqual([cache.has('kept'), cache.has('a'), cache.has('c')], [true, true, false]);
   release('first');
   assert.deepEqual(await Promise.all([first, ...waiting]), ['first', 'a', 'b']);
   assert.equal(await cache.get('c', async () => 'c'), 'c', 'a refusal is not kept');
