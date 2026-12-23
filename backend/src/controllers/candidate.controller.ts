@@ -2,6 +2,8 @@ import { Request, Response } from 'express';
 import { candidateService } from '../services/candidate.service.js';
 import { financeService } from '../services/finance.service.js';
 import { lobbyService } from '../services/lobby.service.js';
+import { clientKey } from '../utils/client-key.js';
+import { answerIfBusy } from '../utils/error-answers.js';
 import { LoadCache } from '../utils/load-cache.js';
 import { candidatesQuery, cycleQuery, pagedCycleQuery, queryProblem } from '../utils/query-params.js';
 import { logError } from '../utils/safe-error.js';
@@ -9,8 +11,16 @@ import { logError } from '../utils/safe-error.js';
 /**
  * The two breakdowns read a candidate's itemized receipts and disbursements, which the FEC sync adds to a few times a
  * week. Kept 15 minutes per candidate and cycle; at most two are worked out at once, so they can't fill the database pool.
+ * The visitors who wait take turns.
  */
-const breakdowns = new LoadCache<unknown>({ ttlMs: 15 * 60 * 1000, maxKeys: 2000, maxConcurrent: 2 });
+const breakdowns = new LoadCache<unknown>({ ttlMs: 15 * 60 * 1000, maxKeys: 2000, maxConcurrent: 2, maxWaitingPerVisitor: 20 });
+const breakdownKey = (kind: 'finances' | 'lobbies', id: string, cycle: number) => `${kind}:${cycle}:${id}`;
+
+/** Whether this request's breakdown is already in memory, or being worked out for someone else. */
+export function breakdownIsKept(kind: 'finances' | 'lobbies', req: Request): boolean {
+  const query = cycleQuery.safeParse(req.query);
+  return query.success && breakdowns.has(breakdownKey(kind, req.params.id, query.data.cycle ?? 2026));
+}
 
 export class CandidateController {
   /**
@@ -155,10 +165,11 @@ export class CandidateController {
       const { id } = req.params;
       const cycleNum = query.data.cycle ?? 2026;
 
-      const detailedFinances = await breakdowns.get(`finances:${cycleNum}:${id}`, () => financeService.getOrFetchDetailedFinances(id, cycleNum));
+      const detailedFinances = await breakdowns.get(breakdownKey('finances', id, cycleNum), () => financeService.getOrFetchDetailedFinances(id, cycleNum), clientKey(req.ip));
 
       res.json(detailedFinances);
     } catch (error: any) {
+      if (answerIfBusy(res, error)) return;
       logError('Error getting detailed candidate finances:', error);
       
       if (error.message === 'Candidate not found') {
@@ -186,9 +197,10 @@ export class CandidateController {
       const { id } = req.params;
       const cycleNum = query.data.cycle ?? 2026;
 
-      const breakdown = await breakdowns.get(`lobbies:${cycleNum}:${id}`, () => lobbyService.getLobbyBreakdown(id, cycleNum));
+      const breakdown = await breakdowns.get(breakdownKey('lobbies', id, cycleNum), () => lobbyService.getLobbyBreakdown(id, cycleNum), clientKey(req.ip));
       res.json(breakdown);
     } catch (error: any) {
+      if (answerIfBusy(res, error)) return;
       logError('Error getting lobby breakdown:', error);
 
       if (error.message === 'Candidate not found') {

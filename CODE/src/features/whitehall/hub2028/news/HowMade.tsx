@@ -22,7 +22,7 @@ export function HowMade({ collection, days, sources }: { collection: News2028Dat
           Articles that don't seem to be about the race, or political news about someone on the list, are left out. Our staff can also hide an article or correct its label.
           Articles from the {pastDays(days)} left out or hidden: {leftOut.toLocaleString("en-US")}.
         </li>
-        <li>"About 2028" means the article is about the presidential race. "May be related" means it names someone on the list but does not mention the race.</li>
+        <li>"About 2028" means the article is about the presidential race. "May be related" means it names someone on the list but does not mention the race, or that it is not clear whether it is about the race.</li>
         <li>An article about another party, or about more than one party, goes under "{OVERALL_NAME}". Every section is newest first.</li>
       </ul>
       <div className="h28-gap"><SourceLine sources={sources} /></div>

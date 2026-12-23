@@ -1,6 +1,7 @@
-import { Router } from 'express';
+import { Router, type RequestHandler } from 'express';
 import rateLimit from 'express-rate-limit';
-import { candidateController } from '../controllers/candidate.controller.js';
+import { env } from '../config/env.js';
+import { breakdownIsKept, candidateController } from '../controllers/candidate.controller.js';
 import { verifyAdminAuth } from '../controllers/admin.controller.js';
 import { verifySyncAuth } from '../middleware/sync-auth.js';
 import { oneFecSync } from './sync.routes.js';
@@ -12,16 +13,19 @@ const router = Router();
 // FEC data is synced daily.
 const synced = cache('standard');
 
-// The two breakdowns below read far more rows than any other page, so they get a tenth of the public allowance. A
-// candidate page asks for each once: 150 candidates per address every 15 minutes.
+// The two breakdowns below read far more rows than any other page, so new ones get half of the public allowance:
+// 1,500 every 15 minutes, or 750 candidate pages. People on one campus network or phone carrier share an address.
 const breakdownLimiter = rateLimit({
   keyGenerator: rateLimitKey,
   windowMs: 15 * 60 * 1000,
-  max: 300,
+  max: Math.ceil(env.PUBLIC_RATE_LIMIT_MAX / 2),
   message: { error: 'Too many finance requests, please try again later.' },
   standardHeaders: true,
   legacyHeaders: false,
 });
+/** A breakdown already in memory costs nothing, so it is not counted and never refused. */
+const limitNew = (kind: Parameters<typeof breakdownIsKept>[0]): RequestHandler =>
+  (req, res, next) => (breakdownIsKept(kind, req) ? next() : breakdownLimiter(req, res, next));
 
 // Get candidates with filters and pagination
 router.get('/', synced, (req, res) => candidateController.getCandidates(req, res));
@@ -33,10 +37,10 @@ router.get('/fec/:candidateId', synced, (req, res) => candidateController.getCan
 router.get('/:id', synced, (req, res) => candidateController.getCandidateById(req, res));
 
 // Get detailed candidate finances (funding sources, top donors, spending categories)
-router.get('/:id/finances/detailed', synced, breakdownLimiter, (req, res) => candidateController.getCandidateDetailedFinances(req, res));
+router.get('/:id/finances/detailed', synced, limitNew('finances'), (req, res) => candidateController.getCandidateDetailedFinances(req, res));
 
 // Get lobby/industry breakdown of donations for this candidate
-router.get('/:id/lobby-breakdown', synced, breakdownLimiter, (req, res) => candidateController.getCandidateLobbyBreakdown(req, res));
+router.get('/:id/lobby-breakdown', synced, limitNew('lobbies'), (req, res) => candidateController.getCandidateLobbyBreakdown(req, res));
 
 // Independent expenditures (FEC Schedule E) for and against this candidate
 router.get('/:id/outside-spending', outsideSpendingCache, candidateOutsideSpendingHandler);

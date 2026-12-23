@@ -1,3 +1,4 @@
+import type { Socket } from 'node:net';
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
@@ -67,13 +68,29 @@ const connectLimiter = rateLimit({
 });
 
 /**
+ * What to run when a connection closes. One listener each, however many streams share the connection: Node warns about
+ * a leak past ten.
+ */
+const onDisconnect = new WeakMap<Socket, Set<() => void>>();
+function cleanupsFor(socket: Socket): Set<() => void> {
+  let cleanups = onDisconnect.get(socket);
+  if (!cleanups) {
+    const all = cleanups = new Set<() => void>();
+    onDisconnect.set(socket, all);
+    socket.once('close', () => { for (const cleanup of all) cleanup(); });
+  }
+  return cleanups;
+}
+
+/**
  * Server-Sent Events: `snapshot` (full board) on connect and whenever the catalog
  * gains markets, `quotes` (changed prices, at most once a second), and `status`.
  * Never cached, compressed or buffered: a CDN or proxy holding it would freeze the prices.
  */
 router.get('/kalshi/stream', cache('stream'), connectLimiter, (req, res) => {
   // The visitor may have left while earlier middleware ran; nothing would free a slot taken now.
-  if (res.destroyed) return;
+  const { socket } = req;
+  if (res.destroyed || socket.destroyed) return;
   if (streamClients >= MAX_STREAM_CLIENTS) return res.status(503).json({ error: 'Too many live connections' });
   const ip = clientKey(req.ip);
   const fromIp = streamClientsByIp.get(ip) ?? 0;
@@ -90,7 +107,7 @@ router.get('/kalshi/stream', cache('stream'), connectLimiter, (req, res) => {
     if (res.destroyed || res.writableEnded) return;
     res.write(text);
     // Someone who stopped reading would otherwise have every later update queued for them in memory.
-    if (res.writableLength > MAX_STREAM_BACKLOG_BYTES) res.destroy();
+    if (res.writableLength > MAX_STREAM_BACKLOG_BYTES) socket.destroy();
   };
   // Spread out, so browsers cut off together by a deploy don't all come back in the same second.
   write(`retry: ${4000 + Math.round(Math.random() * 4000)}\n\n`);
@@ -101,13 +118,14 @@ router.get('/kalshi/stream', cache('stream'), connectLimiter, (req, res) => {
   const expiry = setTimeout(() => {
     res.end('retry: 1000\n\n');
     // Someone who isn't reading never receives the end, and would keep the slot.
-    setTimeout(() => res.destroy(), 10_000).unref();
+    setTimeout(() => { if (!closed) socket.destroy(); }, 10_000).unref();
   }, STREAM_MAX_AGE_MS * (1 + Math.random() / 4));
-  // On the response, not the request: a request whose body has already been read has emitted its `close` by now.
   let closed = false;
-  res.on('close', () => {
+  const cleanups = cleanupsFor(socket);
+  const cleanup = () => {
     if (closed) return;
     closed = true;
+    cleanups.delete(cleanup);
     clearInterval(ping);
     clearTimeout(expiry);
     streams.delete(write);
@@ -115,7 +133,11 @@ router.get('/kalshi/stream', cache('stream'), connectLimiter, (req, res) => {
     const remaining = (streamClientsByIp.get(ip) ?? 1) - 1;
     if (remaining > 0) streamClientsByIp.set(ip, remaining);
     else streamClientsByIp.delete(ip);
-  });
+  };
+  // On the response, not the request: a request whose body has already been read has emitted its `close` by now. And on
+  // the connection: a response that waits behind an earlier one on it never emits `close`.
+  res.on('close', cleanup);
+  cleanups.add(cleanup);
 });
 
 const MAX_HISTORY_RACES = 60;

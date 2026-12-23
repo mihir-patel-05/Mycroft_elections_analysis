@@ -74,7 +74,10 @@ export const NewsStorySchema = z.object({
   outlet: z.string().min(1),
   url: z.string().url(),
   publishedAt: z.string().datetime(),
-  /** "about": about the presidential race. "maybe": names someone on the list, without mentioning the race. */
+  /**
+   * "about": about the presidential race. "maybe": names someone on the list, without mentioning the race, or the code's
+   * rules say it is about the race and the AI says it is not.
+   */
   relation: z.enum(['about', 'maybe']),
   topic: TopicSchema,
   /** Null when nobody has judged it. */

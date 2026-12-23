@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { connect, type AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 
 process.env.DATABASE_URL ||= 'postgresql://unused:unused@localhost:5432/unused';
@@ -132,4 +132,42 @@ test('one address can open only so many new streams a minute', async () => {
   const other = await open({ ip: '192.0.2.41' });
   assert.equal(other.status, 200);
   other.close();
+});
+
+/** Sends `count` stream requests on one connection without waiting for an answer. */
+async function openTogether(count: number, ip: string) {
+  const socket = connect((server.address() as AddressInfo).port, '127.0.0.1');
+  socket.on('error', () => {});
+  await new Promise((resolve) => socket.once('connect', resolve));
+  socket.write(`GET ${PATH} HTTP/1.1\r\nHost: test\r\nX-Forwarded-For: ${ip}\r\n\r\n`.repeat(count));
+  return socket;
+}
+
+test('streams that share one connection all give their slots back when it closes', async () => {
+  const warnings: Error[] = [];
+  const onWarning = (warning: Error) => warnings.push(warning);
+  process.on('warning', onWarning);
+  // The second round finds every slot of the first one free.
+  for (let round = 0; round < 2; round++) {
+    const socket = await openTogether(12, '192.0.2.50');
+    await until(() => openStreams() === 10, 'ten streams is the limit for one address, on one connection too');
+    socket.destroy();
+    await until(() => openStreams() === 0, `slots still taken after round ${round + 1}`);
+  }
+  await new Promise((resolve) => setImmediate(resolve));
+  process.off('warning', onWarning);
+  assert.deepEqual(warnings, []);
+});
+
+test('a visitor who stops reading several streams on one connection is disconnected', async () => {
+  const socket = await openTogether(3, '192.0.2.51');
+  socket.pause();
+  await until(() => openStreams() === 3, 'not all open');
+  const big = [{ ticker: 'x'.repeat(1024 * 1024) }];
+  for (let sent = 0; sent < 64 && openStreams() > 0; sent++) {
+    feed.emit('quotes', big);
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  await until(() => openStreams() === 0, `still connected with more than ${backlogLimit} bytes waiting`);
+  socket.destroy();
 });
