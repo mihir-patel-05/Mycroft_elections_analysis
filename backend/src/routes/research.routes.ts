@@ -5,12 +5,24 @@ import { prisma } from '../config/database.js';
 import { researcherAuth, type ResearcherRequest } from '../controllers/researcher-auth.controller.js';
 import { countyService } from '../services/county.service.js';
 import { simulationService } from '../services/simulation.service.js';
+import { rateLimitKey } from '../utils/client-key.js';
 import { answerIfBusy } from '../utils/error-answers.js';
 import { LoadCache } from '../utils/load-cache.js';
 import { cycleNumber, cycleText, electionsQuery, queryProblem, stateText } from '../utils/query-params.js';
 import { logError } from '../utils/safe-error.js';
 
 const router = Router();
+
+// Per address, and before the token is checked, so that check has a limit too. Researchers in one office share an address:
+// this is ten of them at the full limit below. Whichever limit answers last sets the RateLimit headers.
+router.use(rateLimit({
+  keyGenerator: rateLimitKey,
+  windowMs: 60 * 1000,
+  max: 600,
+  message: { error: 'Too many requests, please wait a minute and try again.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+}));
 
 router.use(researcherAuth);
 
