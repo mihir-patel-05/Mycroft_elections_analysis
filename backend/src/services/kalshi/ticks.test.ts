@@ -76,6 +76,11 @@ test('a failed write is logged and kept for the next flush, never thrown', async
   assert.ok(errors.length >= 2);
 });
 
+test('an amount too large for the database is left empty', () => {
+  const row = tickRow({ ...message, volume_fp: '1000000000000000000', open_interest_fp: '999999999999999000.00', dollar_volume: 1e300 }, 'CONTROLH-2028', received)!;
+  assert.deepEqual([row.volume, row.openInterest, row.dollarVolume], [null, 999999999999999000, null]);
+});
+
 test('the live feed queues a tick for every price change on a followed market, and nothing else', async () => {
   const { KalshiLiveFeed } = await import('./live-feed.js');
   const { followedEventMarkets } = await import('./catalog.js');
