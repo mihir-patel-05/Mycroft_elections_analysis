@@ -27,6 +27,10 @@ keywords = ["key", "secret", "password", "token"]
   description = "Values that say they are made up"
   regexes = ['''(?i)(?:^|[-_.])(?:test|tests|testing|fake|dummy|example|placeholder|fixture|fictional|mock|sample|only|dev|your)(?:[-_.]|$)''', '''(?i)made-up|replace-with|change-?me''']
 
+  [[rules.allowlists]]
+  description = "Code, not a value: process.env.SYNC_API_KEY, or a variable or function name"
+  regexes = ['''^[A-Za-z_][A-Za-z0-9_]*(?:\??\.[A-Za-z_][A-Za-z0-9_]*)+!?$''', '''^[A-Za-z_]+!?$''']
+
 [[rules]]
 id = "mycroft-secret-literal"
 description = "A quoted value given to a password, key, secret or token"
