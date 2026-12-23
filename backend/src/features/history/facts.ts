@@ -35,12 +35,16 @@ export interface Facts { byPlace: Map<string, PlaceFacts>; source: SourceNote }
 export async function loadFacts(db: Db, geography: Geography, acsYear: number, place: { state?: string | null; id?: string } = {}): Promise<Facts | null> {
   const type = GEO_TYPES[geography];
   const state = place.state ?? null;
+  const id = place.id ?? null;
   const rows = await db.$queryRaw<Array<{ id: string | null; estimates: Record<string, number | null> | null }>>`
-    SELECT CASE geo_type WHEN 'STATE' THEN state_code WHEN 'COUNTY' THEN county_fips ELSE state_code || '-' || district_code END AS id,
-      (SELECT jsonb_object_agg(e.key, e.value) FROM jsonb_each(estimates) e WHERE e.key = ANY(${VARIABLES})) AS estimates
-    FROM area_demographics
-    WHERE geo_type = ${type}::"DemographicGeoType" AND acs_year = ${acsYear} AND (${state}::text IS NULL OR state_code = ${state})`;
-  const byPlace = new Map(rows.flatMap((row) => (row.id && row.estimates && (!place.id || place.id === row.id) ? [[row.id, factsOf(row.estimates)] as const] : [])));
+    SELECT area.id, (SELECT jsonb_object_agg(e.key, e.value) FROM jsonb_each(area.estimates) e WHERE e.key = ANY(${VARIABLES})) AS estimates
+    FROM (
+      SELECT CASE geo_type WHEN 'STATE' THEN state_code WHEN 'COUNTY' THEN county_fips ELSE state_code || '-' || district_code END AS id, estimates
+      FROM area_demographics
+      WHERE geo_type = ${type}::"DemographicGeoType" AND acs_year = ${acsYear} AND (${state}::text IS NULL OR state_code = ${state})
+    ) area
+    WHERE ${id}::text IS NULL OR area.id = ${id}`;
+  const byPlace = new Map(rows.flatMap((row) => (row.id && row.estimates ? [[row.id, factsOf(row.estimates)] as const] : [])));
   if (!byPlace.size) return null;
   return {
     byPlace,
