@@ -4,7 +4,7 @@ import { ELECTORAL_VOTES } from "@/features/simulator/electoralVotes";
 import type { Outcome, Side } from "@/features/simulator/model";
 import type { FieldCandidate } from "../api/types";
 import { SENATE_NOT_UP_2028, SENATE_SEAT_NOTES, SENATE_SEATS_2028 } from "../seats2028";
-import { mapFromText, mapText, readMap, readMode, writeMap, writeMode } from "./address";
+import { isOldLink, mapFromText, mapText, readAddress, readMap, readMode, writeAddress, writeMap, writeMode } from "./address";
 import { brushesFor, initials, nomineeName } from "./brushes";
 import { countElectoral, countSenate, countStates, electoralVerdict, electoralWinner, isTie, leaders, picksFrom2024, senateMajority, senateVerdict } from "./count";
 import { clearMode, EMPTY_MAP, paint, UNITS, unitVotes, type YourMap } from "./picks";
@@ -34,6 +34,20 @@ describe("the address", () => {
   it("comes back the same", () => {
     expect(readMap(new URLSearchParams(writeMap(new URLSearchParams(), map).toString()))).toEqual(map);
     expect(mapText(EMPTY_MAP)).toBe("");
+  });
+  it("keeps the map behind the #, which is never sent to a server", () => {
+    const written = writeAddress({ search: "?mode=senate&x=1", hash: "" }, map);
+    expect(written).toEqual({ search: "mode=senate&x=1", hash: `#${mapText(map)}` });
+    expect(readAddress(written)).toEqual(map);
+    expect(writeAddress(written, EMPTY_MAP)).toEqual({ search: "mode=senate&x=1", hash: "" });
+  });
+  it("opens an old link that holds the map in its query string, and moves it", () => {
+    const old = { search: `?mode=dem&${mapText(map)}`, hash: "" };
+    expect(isOldLink(old)).toBe(true);
+    expect(readAddress(old)).toEqual(map);
+    const moved = writeAddress(old, readAddress(old));
+    expect(moved).toEqual({ search: "mode=dem", hash: `#${mapText(map)}` });
+    expect(isOldLink(moved)).toBe(false);
   });
   it("writes equal maps the same way, whatever order they were filled in", () => {
     const again = { ...map, president: Object.fromEntries(Object.entries(map.president).reverse()) };

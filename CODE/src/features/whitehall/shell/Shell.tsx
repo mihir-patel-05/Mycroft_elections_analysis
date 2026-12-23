@@ -62,7 +62,8 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <>
       <div className="wh shell">
-        <a className="skip" href="#main">Skip to content</a>
+        {/* Moves the focus without changing the address: some screens keep their state behind the "#". */}
+        <a className="skip" href="#main" onClick={(event) => { event.preventDefault(); main.current?.focus(); }}>Skip to content</a>
         {testData ? <div className="band" role="note"><div className="wrap"><span className="t">{testData}</span></div></div> : null}
         <AppBar results={results} />
         <TabStrip />
