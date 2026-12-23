@@ -28,7 +28,7 @@ In the Mycroft project: **Create → GitHub Repo → this repository**, then in 
 
 | Variable | Value | Notes |
 |---|---|---|
-| `VITE_API_URL` | `https://${{api.RAILWAY_PUBLIC_DOMAIN}}` | The public address of `api`. Read when the image is built, so changing it needs a new deploy, not a restart. It's published in the page, so it's the only `VITE_` variable here and never a secret |
+| `VITE_API_URL` | `https://${{api.RAILWAY_PUBLIC_DOMAIN}}` | The public address of `api`. Read when the image is built, so changing it needs a new deploy, not a restart. The build stops when it's empty. It's published in the page, so it's the only `VITE_` variable here and never a secret |
 
 Railway sets `PORT` itself. Put no database address, key or password on this service: it needs none.
 
@@ -94,7 +94,7 @@ UPDATE admin_users SET is_active = false WHERE username = '<username>';
 
 | If | Then |
 |---|---|
-| "Cannot connect to server" at sign-in | `ADMIN_URL` on `api` doesn't match the address in the browser (look for `[CORS] Rejected origin` in `api`'s log), or `VITE_API_URL` was missing when `admin` was built (the browser console shows requests to `localhost`) |
+| "Cannot connect to server" at sign-in | `ADMIN_URL` on `api` doesn't match the address in the browser (look for `[CORS] Rejected origin` in `api`'s log), or `VITE_API_URL` is wrong. The image does not build when it is missing, and nginx does not start when it is not a plain `https://` address |
 | "Too many login attempts" | Either 10 failed sign-ins from this address in 15 minutes, or 5 or more in a row on this username from anywhere. The second wait is at most 5 minutes and never applies at the address of your last good sign-in. If someone keeps guessing at your username while you are somewhere new, make yourself a second username with the script in section 4 |
 | The health check fails | Look at `admin`'s deploy log. nginx prints the line of the config it refused |
 

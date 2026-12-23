@@ -42,6 +42,22 @@ export function LiveCoverageAdmin() {
     }
   };
 
+  const save = async (stream: LiveStreamRow) => {
+    const input = drafts[stream.key]?.trim();
+    // An empty box is not an instruction to clear: pressing Enter in it does nothing.
+    if (!input) return;
+    await run(stream.key, async () => {
+      await liveStreamsAPI.update(stream.key, { input });
+      setDrafts((all) => ({ ...all, [stream.key]: '' }));
+    }, `${stream.name} updated`);
+  };
+
+  const clear = (stream: LiveStreamRow) => {
+    const ids = [stream.videoId && `video ${stream.videoId}`, stream.channelId && `channel ${stream.channelId}`].filter(Boolean).join(' and ');
+    if (!window.confirm(`Clear ${stream.name}'s stream? This removes ${ids}, and the site shows a link instead.`)) return;
+    void run(stream.key, () => liveStreamsAPI.update(stream.key, { input: '' }), `${stream.name} cleared (it was ${ids})`);
+  };
+
   return (
     <div className="bg-slate-800 rounded-xl border border-slate-700 overflow-hidden mb-8">
       <div className="px-6 py-4 border-b border-slate-700 flex flex-wrap items-center justify-between gap-3">
@@ -57,7 +73,7 @@ export function LiveCoverageAdmin() {
       </div>
       <p className="px-6 pt-4 text-sm text-slate-400">
         Paste each outlet's election-night YouTube link (watch, youtu.be, or /live/ link), or a channel link
-        (youtube.com/channel/UC…) to show whatever that channel is streaming. Leave it empty for a link-out tile.
+        (youtube.com/channel/UC…) to show whatever that channel is streaming. Clear removes both, for a link-out tile.
         The site picks changes up within two minutes. Calls in a broadcast are the network's; never copy them into results.
       </p>
       {message && (
@@ -89,13 +105,18 @@ export function LiveCoverageAdmin() {
                   <td className="px-6 py-4">
                     <form className="flex gap-2" onSubmit={(event) => {
                       event.preventDefault();
-                      void run(stream.key, () => liveStreamsAPI.update(stream.key, { input: drafts[stream.key] ?? '' }), `${stream.name} updated`);
+                      void save(stream);
                     }}>
                       <input aria-label={`${stream.name} YouTube link`} value={drafts[stream.key] ?? ''} onChange={(event) => setDrafts({ ...drafts, [stream.key]: event.target.value })}
                         placeholder="https://www.youtube.com/watch?v=…" className="w-72 rounded-lg bg-slate-900 border border-slate-600 px-3 py-1.5 text-sm text-white" />
-                      <button type="submit" disabled={busy === stream.key} className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-sm rounded-lg">
-                        {drafts[stream.key] ? 'Save' : 'Clear'}
+                      <button type="submit" disabled={busy === stream.key || !drafts[stream.key]?.trim()} className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-sm rounded-lg">
+                        Save
                       </button>
+                      {(stream.videoId || stream.channelId) && (
+                        <button type="button" disabled={busy === stream.key} onClick={() => clear(stream)} className="px-3 py-1.5 border border-slate-600 hover:bg-slate-700 disabled:opacity-50 text-slate-200 text-sm rounded-lg">
+                          Clear
+                        </button>
+                      )}
                     </form>
                   </td>
                   <td className="px-6 py-4">

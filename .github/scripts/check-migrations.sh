@@ -12,7 +12,12 @@
 #      than production did.
 #   3. A new migration folder holds a non-empty migration.sql.
 #
-# A statement that destroys data is reported as a warning for the reviewer; it does not fail.
+# A new migration that removes or rewrites data fails, unless its author says in the file itself that this is meant:
+#
+#   -- data-change-approved: <why it is safe, and which backup covers it>
+#
+# The line is part of the diff, so whoever reviews the pull request approves the reason too. A statement that loosens
+# rules or rights (constraints, triggers, grants, roles) is a warning.
 set -euo pipefail
 # Migration names are compared as plain bytes, as Prisma sorts them.
 export LC_ALL=C
@@ -59,11 +64,22 @@ for dir in backend/prisma/migrations backend/prisma/polls/migrations; do
       continue
     fi
 
-    # Statements that destroy data. Comment lines are ignored.
-    destructive="$(grep -inE '(DROP[[:space:]]+(TABLE|COLUMN|SCHEMA|TYPE)|TRUNCATE[[:space:]]|DELETE[[:space:]]+FROM)' "$sql" | grep -vE '^[0-9]+:[[:space:]]*--' || true)"
+    # Comment lines are ignored. UPDATE counts only at the start of a statement, so ON UPDATE, FOR UPDATE and
+    # DO UPDATE SET do not match.
+    statements="$(grep -nvE '^[[:space:]]*--' "$sql" || true)"
+    destructive="$(grep -iE '(DROP[[:space:]]+(TABLE|COLUMN|SCHEMA|TYPE|VIEW|MATERIALIZED)|TRUNCATE[[:space:]]|DELETE[[:space:]]+FROM|(^[0-9]+:|;)[[:space:]]*UPDATE[[:space:]])' <<< "$statements" || true)"
     if [[ -n "$destructive" ]]; then
-      warn "This migration removes data or structure. Confirm it cannot touch the locked 2026 record (docs/plans/lock-2026-record.md) and that a backup exists." "$sql"
-      printf '%s\n' "$destructive" | sed 's/^/    /'
+      if grep -qE '^--[[:space:]]*data-change-approved:[[:space:]]*[^[:space:]]' "$sql"; then
+        warn "This migration removes or rewrites data, and says why. Check the reason, that it cannot touch the locked 2026 record (docs/plans/lock-2026-record.md) and that a backup exists." "$sql"
+      else
+        problem "$sql removes or rewrites data. Confirm it cannot touch the locked 2026 record (docs/plans/lock-2026-record.md) and that a backup exists, then add a line to it: -- data-change-approved: <reason>"
+      fi
+      sed 's/^/    /' <<< "$destructive"
+    fi
+    loosened="$(grep -iE '(DROP[[:space:]]+(CONSTRAINT|TRIGGER|FUNCTION|POLICY|ROLE)|DISABLE[[:space:]]+(TRIGGER|ROW)|(GRANT|REVOKE)[[:space:]]|(ALTER|CREATE)[[:space:]]+(ROLE|USER))' <<< "$statements" || true)"
+    if [[ -n "$loosened" ]]; then
+      warn "This migration changes a constraint, a trigger or a right. Check that it is meant." "$sql"
+      sed 's/^/    /' <<< "$loosened"
     fi
     echo "New migration: $dir/$name"
   done <<< "$added"

@@ -163,7 +163,7 @@ flowchart LR
 
 What's in it:
 
-- **Code:** three independent npm projects in one Git repo. `CODE/` is the War Room (React 18, Vite, Tailwind, MapLibre). `admin-dashboard/` is the admin app. `backend/` is the API (Node 20, Express 4, Prisma 6, Zod, `node-cron`, `ws`).
+- **Code:** three independent npm projects in one Git repo. `CODE/` is the War Room (React 18, Vite, Tailwind, MapLibre). `admin-dashboard/` is the admin app. `backend/` is the API (Node 22, Express 4, Prisma 6, Zod, `node-cron`, `ws`).
 - **Size:** 50 Prisma models, nearly 60 backend test files and more than 100 backend source files.
 - **On Railway:** `Backend`, `Frontend`, `Admin_Dashboard`, two Postgres services, the `db-backup` cron and a bucket.
 - **Known problems** from the Oct 29 security review that are about architecture: **H1** (no caching on hot endpoints), **H2** (multi-hour syncs inside the API process), **M3** (no alerting) and **M9** (one process owns the API, cron, WebSocket, SSE and all in-memory state).
