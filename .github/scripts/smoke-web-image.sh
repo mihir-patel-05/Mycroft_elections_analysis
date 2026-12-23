@@ -71,6 +71,10 @@ check "nginx does not advertise its version" test "$(header / server)" = nginx
 check "/healthz answers the health check" is "$(curl -s "$base/healthz")" ok
 
 if [[ "$kind" == "public" ]]; then
+  # The full policy only reports for now (CODE/nginx.conf).
+  report_only="$(header / content-security-policy-report-only)"
+  check "the full content policy is sent in report-only form" has "$report_only" "object-src 'none'"
+  check "the content policy names the API the image was built with" has "$report_only" "connect-src 'self' http"
   check "unused browser features are switched off" has "$(header / permissions-policy)" "camera=()"
   # Anything stricter breaks the Google sign-in pop-up.
   check "the opener policy lets the sign-in pop-up answer" is "$(header / cross-origin-opener-policy)" same-origin-allow-popups

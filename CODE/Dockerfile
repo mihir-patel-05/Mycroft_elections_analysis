@@ -57,6 +57,13 @@ FROM nginx:alpine AS runner
 
 COPY --from=builder /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/templates/default.conf.template
+# Fill in only these names, so no other variable can replace part of nginx.conf ($uri, for example).
+ENV NGINX_ENVSUBST_FILTER='^(PORT|VITE_API_URL)$'
+COPY 15-api-address.envsh /docker-entrypoint.d/
+
+# nginx.conf names the API in its content policy.
+ARG VITE_API_URL=http://localhost:3001
+ENV VITE_API_URL=$VITE_API_URL
 
 # Railway injects PORT at runtime; default to 80 elsewhere (e.g. docker-compose).
 ENV PORT=80
