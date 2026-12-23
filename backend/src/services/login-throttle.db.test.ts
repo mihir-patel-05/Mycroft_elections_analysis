@@ -19,7 +19,7 @@ describe('waiting after repeated wrong passwords', { skip: !testDatabaseUrl }, (
   const keys: string[] = [];
   beforeEach(() => {
     name = `test-${randomUUID()}`;
-    for (const row of [...PLACES.map((place) => `admin:${name}\0${place}`), `admin:${name}`, `researcher:${name}`]) {
+    for (const row of [...[...PLACES, NEW].map((place) => `admin:${name}\0${place}`), `admin:${name}`, `researcher:${name}`]) {
       keys.push(createHash('sha256').update(row).digest('hex'));
     }
   });
@@ -72,6 +72,12 @@ describe('waiting after repeated wrong passwords', { skip: !testDatabaseUrl }, (
     await spread(1);
     assert.equal((await claim(2, NEW)).allowed, false);
     for (const place of PLACES) assert.equal((await claim(2, place)).allowed, true);
+  });
+
+  test('a wrong password for a made-up name never makes an address a known one', async () => {
+    await claimLoginAttempt(db, 'admin', `${name}\0${NEW}`, NEW, at(0));
+    await spread(1);
+    assert.equal((await claim(2, NEW)).allowed, false);
   });
 
   test('after a password reset there is no wait anywhere for 15 minutes', async () => {

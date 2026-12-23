@@ -23,7 +23,7 @@ export type LoginAttempt = { allowed: true; failures: number } | { allowed: fals
 
 /** Only a hash is stored: people type passwords into the username box. */
 const keyFor = (area: LoginArea, name: string) => createHash('sha256').update(`${area}:${name}`).digest('hex');
-/** Names can't hold a NUL, so this never matches the key of another name. */
+/** The routes refuse a name with a NUL. If one got here it could share this key, so the row must also name the address. */
 const knownKeyFor = (area: LoginArea, name: string, address: string) => keyFor(area, `${name}\0${address}`);
 
 /**
@@ -39,7 +39,9 @@ export async function claimLoginAttempt(
 ): Promise<LoginAttempt> {
   const key = keyFor(area, name);
   const address = clientKey(ip);
-  const known = await db.loginThrottle.findUnique({ where: { key: knownKeyFor(area, name, address) } });
+  // Only a good sign-in fills in knownAddress; a row made by a wrong password never counts.
+  const knownRow = await db.loginThrottle.findUnique({ where: { key: knownKeyFor(area, name, address) } });
+  const known = knownRow?.knownAddress === address;
   const hourAgo = new Date(now.getTime() - HOUR_MS);
   const addresses = Prisma.sql`(CASE
     WHEN t."addresses_since" < ${hourAgo}::timestamptz THEN ARRAY[${address}::text]
@@ -58,7 +60,7 @@ export async function claimLoginAttempt(
         ELSE ${now}::timestamptz + make_interval(secs => LEAST(${MAX_WAIT_SECONDS}::int, ${FIRST_WAIT_SECONDS}::int * power(2, LEAST(t."failures" + 1 - ${MANY_ADDRESSES}::int, 20))))
       END,
       "updated_at" = ${now}::timestamptz
-      WHERE t."blocked_until" IS NULL OR t."blocked_until" <= ${now}::timestamptz OR t."open_until" > ${now}::timestamptz OR ${known !== null}::boolean
+      WHERE t."blocked_until" IS NULL OR t."blocked_until" <= ${now}::timestamptz OR t."open_until" > ${now}::timestamptz OR ${known}::boolean
     RETURNING "failures"
   `;
   if (rows.length === 0) {

@@ -45,6 +45,13 @@ describe('admin sign-in and sessions', { skip: !testDatabaseUrl }, () => {
     assert.equal((await verify(PASSWORD, '192.0.2.77')).status, 200);
   });
 
+  test('a username with a NUL is refused before it is counted', async () => {
+    const before = await db.loginThrottle.count();
+    const response = await api.send('POST', '/api/admin/verify', { username: `${username}\x00192.0.2.82`, password: 'wrong password' }, { from: '192.0.2.82' });
+    assert.equal(response.status, 400);
+    assert.equal(await db.loginThrottle.count(), before);
+  });
+
   test('guesses from one address never keep the owner out, even at a first sign-in', async () => {
     const statuses = [];
     for (let i = 0; i < 12; i += 1) statuses.push((await verify('wrong password', '198.51.100.40')).status);

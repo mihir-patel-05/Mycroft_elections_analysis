@@ -53,6 +53,12 @@ describe('researcher sign-in and tokens', { skip: !testDatabaseUrl }, () => {
     }
   });
 
+  test('an email with a NUL is refused before it is counted', async () => {
+    const before = await db.loginThrottle.count();
+    assert.equal((await login('wrong password', '192.0.2.83', `${user.email}\x00192.0.2.83`)).status, 400);
+    assert.equal(await db.loginThrottle.count(), before);
+  });
+
   test('signing out ends the token on the server, on every device', async () => {
     const [laptop, phone] = [await tokenOf(await login(PASSWORD)), await tokenOf(await login(PASSWORD))];
     assert.equal(await me(laptop), 200);
