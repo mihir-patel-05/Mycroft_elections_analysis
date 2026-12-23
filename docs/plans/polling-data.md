@@ -73,7 +73,7 @@ A pure function in `backend/src/services/polls/average.ts`, unit-tested like `in
 **Backend** (`backend/src/services/polls/`)
 - **Client** (`votehub-client.ts`): reads `/polls?poll_type=` page by page, about one request a second. The parser accepts the variations VoteHub's beta shows and skips, with a reason, any record it can't read.
 - **Race matching** (`race-match.ts`): a poll is published only when two or more answers are FEC candidates in one race, no other race matches as many, and they come from at least two parties. Otherwise it waits for review with `no_race_match`, `ambiguous_race`, or `likely_primary`.
-- **Sync** (`poll-sync.ts`): runs every 3 hours from the scheduler, or by hand with `npm run sync:polls`. A row is rewritten only when its content hash changes. An admin's decision is never overridden. A poll that disappears from VoteHub is hidden, unless the response came back less than half full.
+- **Sync** (`poll-sync.ts`): runs every 3 hours from the scheduler, or by hand with `npm run sync:polls`. A row is rewritten only when its content hash changes. An admin's decision is never overridden. A poll that disappears from VoteHub is hidden, unless more than 10% of its type (and more than 5 polls) went missing at once: then they stay and an alert goes out.
 - **Average** (`average.ts`, `polls-avg-v1`): as described above, with one addition: a candidate is counted once per poll.
 - **API:**
   - `GET /api/polls?race=PA-SEN` and `GET /api/polls/averages?races=PA-SEN,PA-07`.
@@ -112,7 +112,7 @@ What the sync does about it:
 
 - It reads every page. A list that stops short of its own `total` is an error, never a short list.
 - A type that comes back empty counts as failed.
-- The polls we already hold stay. The "removed from the source" rule needs at least half of them to come back, and they don't.
+- The polls we already hold stay. The "removed from the source" rule needs at least 90% of them to come back, and they don't.
 - A poll that returns under a new ID updates the row we have, so it isn't listed twice and an admin's decision stands. It is the same poll when the race, end date and sample size match, and either every share matches or the same candidates are within half a point (the new service rounds some shares). A different pair of candidates from the same survey is a different poll.
 
 **Checked against the live service on Dec 20,** in a throwaway database, with the 665 polls on Mycroft and all 4,503 candidates:

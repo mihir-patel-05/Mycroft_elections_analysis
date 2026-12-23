@@ -111,6 +111,31 @@ test('poll sync inserts, re-runs cheaply, applies changes, keeps reviews, and hi
   }
 });
 
+test('a list that comes back well short hides nothing; a few missing polls are hidden', { skip: !testDatabaseUrl }, async () => {
+  const source = 'votehub-test-short';
+  const db = new PollsPrismaClient({ datasources: { db: { url: testDatabaseUrl } } });
+  const all = Array.from({ length: 30 }, (_, index) => votehubPoll({ id: `short-${index}`, pollster: `Pollster ${index}`, sample_size: 500 + index }));
+  const sync = (count: number, hours: number) => syncPolls(db, new VoteHubClient({ baseUrl: 'https://polling.votehub.com', retries: 0, minIntervalMs: 0, fetchImpl: fakeVoteHubFetch({ 'us-senator': all.slice(0, count) }) }), CANDIDATES, {
+    source, pollTypes: ['us-senator'], now: new Date(NOW.getTime() + hours * 60 * 60 * 1000), log: () => {},
+  });
+  const published = () => db.poll.count({ where: { source, status: 'PUBLISHED' } });
+  try {
+    await db.poll.deleteMany({ where: { source } });
+    await sync(30, 0);
+    assert.equal(await published(), 30);
+    // 80% came back: more than half, and still too many missing at once.
+    const short = await sync(24, 3);
+    assert.deepEqual([short.status, short.removed, await published()], ['SUCCEEDED', 0, 30]);
+    assert.match((await db.pollSyncRun.findUniqueOrThrow({ where: { id: short.runId } })).errorSummary ?? '', /6 of 30 stored polls are missing/);
+    const few = await sync(27, 6);
+    assert.deepEqual([few.removed, await published()], [3, 27]);
+  } finally {
+    await db.poll.deleteMany({ where: { source } });
+    await db.pollSyncRun.deleteMany({ where: { source } });
+    await db.$disconnect();
+  }
+});
+
 test('a poll we hold under another ID updates that row instead of being listed twice', { skip: !testDatabaseUrl }, async () => {
   const source = 'votehub-test-ids';
   const db = new PollsPrismaClient({ datasources: { db: { url: testDatabaseUrl } } });
