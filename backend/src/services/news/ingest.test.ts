@@ -43,6 +43,21 @@ test('actor input defaults can be renamed or removed by the overrides', () => {
   assert.throws(() => parseInputOverrides('[1]'), /JSON object/);
 });
 
+test('a broken input setting is named and never quoted', async () => {
+  assert.throws(() => parseInputOverrides('pasted'), { message: 'APIFY_NEWS_INPUT_JSON is not valid JSON' });
+  const { env } = await import('../../config/env.js');
+  const { newsConfigProblem } = await import('./run-news-sync.js');
+  const before = { APIFY_TOKEN: env.APIFY_TOKEN, APIFY_NEWS_ACTOR_ID: env.APIFY_NEWS_ACTOR_ID, APIFY_NEWS_INPUT_JSON: env.APIFY_NEWS_INPUT_JSON };
+  Object.assign(env, { APIFY_TOKEN: 'made-up', APIFY_NEWS_ACTOR_ID: 'test/actor', APIFY_NEWS_INPUT_JSON: 'pasted' });
+  try {
+    assert.equal(newsConfigProblem(), 'APIFY_NEWS_INPUT_JSON is not a valid JSON object');
+    env.APIFY_NEWS_INPUT_JSON = '{"language":"en"}';
+    assert.equal(newsConfigProblem(), null);
+  } finally {
+    Object.assign(env, before);
+  }
+});
+
 test('a paid run is asked for once, even when the reply is lost; reading its answer is tried again', async () => {
   const calls: string[] = [];
   const server = createServer((request, response) => {

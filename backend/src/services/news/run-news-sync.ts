@@ -16,6 +16,11 @@ const LEASE_MS = 20 * 60 * 1000;
 export function newsConfigProblem(): string | null {
   if (!env.APIFY_TOKEN) return 'APIFY_TOKEN is not set';
   if (!env.APIFY_NEWS_ACTOR_ID) return 'APIFY_NEWS_ACTOR_ID is not set (pick the actor with the bake-off in docs/plans/news-agents.md)';
+  try {
+    parseInputOverrides(env.APIFY_NEWS_INPUT_JSON);
+  } catch {
+    return 'APIFY_NEWS_INPUT_JSON is not a valid JSON object';
+  }
   return null;
 }
 

@@ -102,7 +102,13 @@ export function buildActorInput(request: NewsSearchRequest, overrides: Record<st
 /** Parses APIFY_NEWS_INPUT_JSON; anything but a JSON object is a configuration error. */
 export function parseInputOverrides(json: string | undefined): Record<string, unknown> {
   if (!json?.trim()) return {};
-  const parsed: unknown = JSON.parse(json);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(json);
+  } catch {
+    // The parser's own message quotes the setting, and this one is logged.
+    throw new Error('APIFY_NEWS_INPUT_JSON is not valid JSON');
+  }
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
     throw new Error('APIFY_NEWS_INPUT_JSON must be a JSON object');
   }
