@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TopStory } from "@/features/news/topStories";
-import { statesIn, storiesFor, topicsIn } from "./stories";
+import { readFilters, statesIn, storiesFor, topicsIn } from "./stories";
 
 const story = (rank: number, stateCode: string | null, topic: TopStory["topic"]): TopStory => ({
   rank, headline: `Story ${rank}`, snippet: null, outlet: "Outlet", outletDomain: "outlet.test", url: `https://outlet.test/${rank}`,
@@ -9,6 +9,13 @@ const story = (rank: number, stateCode: string | null, topic: TopStory["topic"])
 const all = [story(1, "PA", "CAMPAIGN"), story(2, null, "POLLS"), story(3, "GA", "VOTING"), story(4, "PA", "POLLS"), story(5, null, "CAMPAIGN")];
 
 describe("War Room news filters", () => {
+  it("reads the address, and takes only topics and states we have", () => {
+    expect(readFilters(new URLSearchParams("topic=POLLS&state=PA"))).toEqual({ topic: "POLLS", state: "PA" });
+    for (const name of ["__proto__", "constructor", "toString", "ZZ", ""]) {
+      expect(readFilters(new URLSearchParams({ topic: name, state: name })), name).toEqual({ topic: null, state: null });
+    }
+  });
+
   it("splits a state's own stories from national ones", () => {
     const { local, national } = storiesFor(all, { state: "PA", topic: null });
     expect(local.map((item) => item.rank)).toEqual([1, 4]);

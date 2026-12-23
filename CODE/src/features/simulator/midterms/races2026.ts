@@ -1,3 +1,4 @@
+import { hasOwn } from "@/lib/hasOwn";
 import type { Side } from "../model";
 
 export interface SenateRace {
@@ -55,7 +56,7 @@ export const SENATE_RACES_2026: Record<string, SenateRace> = {
 };
 
 export const SENATE_RACE_CODES = Object.keys(SENATE_RACES_2026);
-export const isSenateRace = (code: string) => code in SENATE_RACES_2026;
+export const isSenateRace = (code: string) => hasOwn(SENATE_RACES_2026, code);
 
 /**
  * Seats not on the ballot until 2028 or 2030. Angus King (ME) and Bernie Sanders (VT) are

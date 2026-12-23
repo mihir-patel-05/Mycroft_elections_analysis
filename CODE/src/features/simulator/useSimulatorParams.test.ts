@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EMPTY_SCENARIO, type Scenario } from "./model";
-import { MAX_COUNTY_EDITS, parseScenario, writeScenario } from "./useSimulatorParams";
+import { isSenateRace } from "./midterms/races2026";
+import { isState, MAX_COUNTY_EDITS, parseScenario, writeScenario } from "./useSimulatorParams";
 
 const roundTrip = (scenario: Scenario) => {
   const search = new URLSearchParams();
@@ -9,6 +10,11 @@ const roundTrip = (scenario: Scenario) => {
 };
 
 describe("scenario links", () => {
+  it("take only real states, not names every object inherits", () => {
+    expect([isState("PA"), isSenateRace("GA")]).toEqual([true, true]);
+    for (const name of ["__proto__", "constructor", "ZZ"]) expect([isState(name), isSenateRace(name)], name).toEqual([false, false]);
+  });
+
   it("leave every default out", () => {
     expect(roundTrip(EMPTY_SCENARIO).search.toString()).toBe("");
   });

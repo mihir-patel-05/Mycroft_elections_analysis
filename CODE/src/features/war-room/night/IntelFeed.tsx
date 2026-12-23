@@ -1,3 +1,4 @@
+import { WebLink } from "@/components/WebLink";
 import { dateTimeEt } from "@/features/whitehall/format";
 import { useEconIndicators } from "@/features/election-monitor/economy";
 import { useMarketMovers } from "@/features/election-monitor/marketHistory";
@@ -40,7 +41,7 @@ export function IntelFeed({ status, counts, countsErrorAt }: {
             <li key={`${item.tag}-${item.at}-${item.text}`}>
               <time dateTime={item.at}>{dateTimeEt(item.at)}</time>
               <span className="wr-tag" data-tone={TAG_TONE[item.tag]}>{item.tag}</span>
-              <span>{item.href ? <a href={item.href} target="_blank" rel="noopener noreferrer">{item.text}</a> : item.text}</span>
+              <span>{item.href ? <WebLink href={item.href}>{item.text}</WebLink> : item.text}</span>
             </li>
           ))}
         </ol>

@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { deleteAccount, fetchAccount, signInWithGoogle, signOutEverywhere } from "./api";
 import { googleClientId } from "./flags";
 import { loadGoogleIdentity, type GoogleCredentialResponse } from "./googleIdentity";
-import { safeNext } from "./paths";
+import { nextFrom } from "./paths";
 import { ACCOUNT_QUERY_KEY, useAccount } from "./useAccount";
 import { useSignOut } from "./useSignOut";
 
@@ -55,8 +55,7 @@ function GoogleButton({ onCredential, onError }: { onCredential: (credential: st
  * visitor asked for. Someone already signed in can continue or sign out here.
  */
 export default function LoginPage() {
-  const [params] = useSearchParams();
-  const next = safeNext(params.get("next"));
+  const next = nextFrom(useLocation());
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const account = useAccount();

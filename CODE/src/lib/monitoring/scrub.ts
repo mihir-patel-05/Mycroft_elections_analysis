@@ -16,9 +16,11 @@ export function stripUrlsInText(text: string): string {
   return text.replace(/((?:https?:\/\/|\/)[^\s?#]*)[?#][^\s]*/g, "$1");
 }
 
-/** Text that may quote a URL: query strings and fragments removed, then secret-looking pairs masked. */
+const EMAIL = /[^\s@"'<>()[\]=:,;]+@[^\s@"'<>()[\]=:,;]+\.[a-z]{2,}/gi;
+
+/** Text that may quote a URL: query strings and fragments removed, then secret-looking pairs and email addresses masked. */
 export function scrubText(text: string): string {
-  return maskSecrets(stripUrlsInText(text));
+  return maskSecrets(stripUrlsInText(text)).replace(EMAIL, "[email]");
 }
 
 /** The URL without its query string or fragment. Works on absolute and relative URLs. */
@@ -44,9 +46,12 @@ export interface ScrubbableEvent {
 
 const URL_KEYS = ["url", "from", "to"];
 
-/** Null drops the breadcrumb. Console breadcrumbs are always dropped: our logs can print a request URL. */
+/**
+ * Null drops the breadcrumb. Console breadcrumbs are always dropped: our logs can print a request URL. So are clicks and
+ * typing ("ui."): they copy the element's title and label, which can name the visitor.
+ */
 export function scrubBreadcrumb<B extends Breadcrumb>(breadcrumb: B): B | null {
-  if (breadcrumb.category === "console") return null;
+  if (typeof breadcrumb.category === "string" && /^(console$|ui\.)/.test(breadcrumb.category)) return null;
   const out = { ...breadcrumb };
   if (typeof out.message === "string") out.message = scrubText(out.message);
   if (out.data) {

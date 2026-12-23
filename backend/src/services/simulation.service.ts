@@ -94,9 +94,10 @@ function applySwing(
   return { d: (d / total) * 100, r: (r / total) * 100, o: (o / total) * 100 };
 }
 
+/** Null for no votes and for an exact tie: neither party is the default. */
 function winnerOf(d: number, r: number, o: number): 'D' | 'R' | 'O' | null {
   const max = Math.max(d, r, o);
-  if (max === 0) return null;
+  if (max === 0 || [d, r, o].filter((share) => share === max).length > 1) return null;
   if (max === d) return 'D';
   if (max === r) return 'R';
   return 'O';

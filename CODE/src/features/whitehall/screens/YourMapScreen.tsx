@@ -10,14 +10,15 @@ import type { MapLayerId } from "../map/types";
 import { NoData, Pane, PartyMark, ReadState, ScreenHead, SourceLine } from "../ui/parts";
 import { mapFromText, mapText } from "../yourMap/address";
 import { BrushPanel } from "../yourMap/BrushPanel";
-import { brushesFor, nomineeName } from "../yourMap/brushes";
+import { brushesFor, brushesOfResult, nomineeName } from "../yourMap/brushes";
 import { ElectoralPane, NominationPane, SenatePane } from "../yourMap/Counts";
-import { picksFrom2024 } from "../yourMap/count";
+import { isResult, picksFrom2024 } from "../yourMap/count";
 import { KeepPanel } from "../yourMap/KeepPanel";
 import { ListPanel } from "../yourMap/ListPanel";
 import { peopleFor } from "../yourMap/lists";
 import { NomineePickers } from "../yourMap/NomineePickers";
 import { clearMode, isNomination, isUnit, type Mode, paint, PARTY_OF, unitName } from "../yourMap/picks";
+import { useSavedMaps } from "../yourMap/saved";
 import { SeatTable } from "../yourMap/SeatTable";
 import { StateGrid } from "../yourMap/StateGrid";
 import { useYourMap } from "../yourMap/useYourMap";
@@ -45,7 +46,8 @@ const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_Yo
 
 /** Fill in the 2028 map yourself (F-99, specs/018-your-map). */
 export default function YourMapScreen() {
-  const { map, mode, setMode, change, undo, undoes } = useYourMap();
+  const maps = useSavedMaps();
+  const { map, mode, fromLink, setMode, change, undo, undoes } = useYourMap(maps.saved);
   const read = useField();
   const field = read.data?.data.candidates ?? null;
   const past = usePastYear<PresidentYear>("president", mode === "president" ? 2024 : null);
@@ -60,8 +62,9 @@ export default function YourMapScreen() {
   const [said, setSaid] = useState("");
 
   const text = mapText(map);
-  const is2024 = mode === "president" && result2024 !== null && mapText({ ...map, president: result2024 }) === text;
-  const layer = useMemo(() => buildYourLayer(map, mode, brushes, today(), is2024 ? RESULT_2024_SOURCE : null), [map, mode, brushes, is2024]);
+  const is2024 = mode === "president" && isResult(map, result2024);
+  const shown = useMemo(() => (is2024 && past.data ? brushesOfResult(brushes, past.data.candidates) : brushes), [is2024, past.data, brushes]);
+  const layer = useMemo(() => buildYourLayer(map, mode, shown, today(), is2024 ? RESULT_2024_SOURCE : null), [map, mode, shown, is2024]);
   const onPaint = (unit: string) => {
     if (!isUnit(mode, unit)) {
       setSaid(`${unitName(unit)} has no Senate seat up in 2028.`);
@@ -87,6 +90,7 @@ export default function YourMapScreen() {
   return (
     <div className="ym">
       <ScreenHead title="Your 2028 map" lede="Call every state your own way: who wins each party's nomination there, who wins it in November, and who wins each Senate seat. A pick is your prediction of the result, never how you plan to vote." />
+      {fromLink ? <p className="small" role="note">This map came from a link. Names were typed by whoever made it.</p> : null}
       <div className="seg ym-modes" role="group" aria-label="What to fill in">
         {TABS.map((tab) => (
           <button key={tab.mode} type="button" className="btn" aria-pressed={mode === tab.mode} onClick={() => open(tab.mode)}>
@@ -133,7 +137,7 @@ export default function YourMapScreen() {
           <WhitehallMap layer={YOUR_MAP_LAYER} onLayer={ignore} geography="state" onGeography={ignore} geographies={STATES} layers={NO_LAYERS} height={430} extra={layer}
             selected={null} alsoSelected={last ? [last.slice(0, 2)] : undefined} onSelect={(place) => { if (place) onPaint(place); }} />
           <Pane title={mode === "senate" ? "Every seat, as buttons" : "Every state, as buttons"} actions={<span className="small">{isNomination(mode) && brushes.length === 0 ? "Nobody to paint with yet" : `Painting: ${painting}`}</span>}>
-            <StateGrid map={map} mode={mode} brushes={brushes} last={last} onPaint={onPaint} />
+            <StateGrid map={map} mode={mode} brushes={shown} last={last} onPaint={onPaint} />
             <p className="small ym-gap">Select a state to paint it. Select it again to clear it.{mode === "president" ? " Maine's and Nebraska's districts go the way their state does until you call them." : ""}</p>
             {mode === "president" ? <SourceLine sources={[ELECTORAL_VOTES_SOURCE]} /> : null}
           </Pane>
@@ -147,7 +151,7 @@ export default function YourMapScreen() {
               : <NominationPane map={map} mode={mode} brushes={brushes} onPresident={() => open("president")}
                   onNominee={(person) => change(`making ${person.label} the nominee`, (now) => ({ ...now, nominees: { ...now.nominees, [PARTY_OF[mode]]: person.id } }))} />}
           <Pane title={SOON[mode]}><ComingSoon /></Pane>
-          <KeepPanel text={text} onOpen={(saved) => { change("opening a saved map", () => mapFromText(saved)); setLast(null); }} />
+          <KeepPanel text={text} maps={maps} onOpen={(saved) => { change("opening a saved map", () => mapFromText(saved)); setLast(null); }} />
         </div>
       </div>
     </div>

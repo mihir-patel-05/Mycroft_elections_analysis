@@ -1,8 +1,16 @@
-import type { NewsTopic, TopStory } from "@/features/news/topStories";
+import { TOPICS, type NewsTopic, type TopStory } from "@/features/news/topStories";
+import { hasOwn } from "@/lib/hasOwn";
+import { STATE_NAMES } from "../raceCodes";
 
 export interface StoryFilter {
   state: string | null;
   topic: NewsTopic | null;
+}
+
+/** The filters in an address. A topic or state we don't have means no filter. */
+export function readFilters(search: URLSearchParams): StoryFilter {
+  const topic = search.get("topic") ?? "", state = search.get("state") ?? "";
+  return { topic: hasOwn(TOPICS, topic) ? topic : null, state: hasOwn(STATE_NAMES, state) ? state : null };
 }
 
 /**

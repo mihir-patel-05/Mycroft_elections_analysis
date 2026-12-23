@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ExternalLink, TrendingUp } from 'lucide-react';
+import { WebLink } from '@/components/WebLink';
 import { useKalshiMarkets, type KalshiMarket, type KalshiScope } from '@/features/election-monitor/useKalshiLive';
 import { historyByTicker, useMarketHistory, type MarketHistory } from '@/features/election-monitor/marketHistory';
 import { partyTone } from '@/features/election-monitor/constants';
@@ -93,7 +94,7 @@ function QuoteCards({ race, trend }: { race: Race; trend: Trend }) {
   return (
     <div className="ed-predictions-quotes">
       {race.rows.map((row, index) => (
-        <a key={row.ticker} href={row.url} target="_blank" rel="noopener noreferrer" aria-label={`Kalshi ${row.eventTitle}, ${row.outcome}, ${row.pricePercent!.toFixed(1)}%`}>
+        <WebLink key={row.ticker} href={row.url} aria-label={`Kalshi ${row.eventTitle}, ${row.outcome}, ${row.pricePercent!.toFixed(1)}%`}>
           <span className="ed-predictions-source">Kalshi</span>
           <span className="ed-predictions-outcome">{row.outcome}{row.party ? ` (${row.party})` : ''}</span>
           <strong key={row.updatedAt} data-moved={row.moved}>{row.pricePercent!.toFixed(1)}%</strong>
@@ -102,7 +103,7 @@ function QuoteCards({ race, trend }: { race: Race; trend: Trend }) {
           <span className="ed-predictions-spark">
             <Sparkline series={[series[index]]} domain={trend.domain} width={150} height={24} title={`${row.outcome}, hourly price, past ${HISTORY_DAYS} days`} />
           </span>
-        </a>
+        </WebLink>
       ))}
     </div>
   );
@@ -116,7 +117,7 @@ function RaceList({ races, trend }: { races: Race[]; trend: Trend }) {
         const [lead, next] = race.rows;
         return (
           <li key={race.race}>
-            <a href={lead.url} target="_blank" rel="noopener noreferrer"
+            <WebLink href={lead.url}
               aria-label={`${raceLabel(race.race)}: ${race.rows.map((row) => `${row.outcome} ${row.pricePercent!.toFixed(1)}%`).join(', ')}`}>
               <span className="ed-predictions-race">{raceLabel(race.race)}</span>
               <span className="ed-predictions-outcome">{lead.outcome}{lead.party ? ` (${lead.party})` : ''}</span>
@@ -126,7 +127,7 @@ function RaceList({ races, trend }: { races: Race[]; trend: Trend }) {
               </span>
               <strong key={lead.updatedAt} data-moved={lead.moved}>{lead.pricePercent!.toFixed(1)}%</strong>
               {next && <small>{next.outcome} {next.pricePercent!.toFixed(1)}%</small>}
-            </a>
+            </WebLink>
           </li>
         );
       })}

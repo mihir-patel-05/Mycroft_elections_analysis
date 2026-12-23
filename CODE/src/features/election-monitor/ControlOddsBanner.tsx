@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import { ExternalLink } from "lucide-react";
+import { WebLink } from "@/components/WebLink";
 import { formatEtTime, partyTone, priceTypeLabel } from "./constants";
 import { useControlOdds, type KalshiFeedStatus, type KalshiMarket } from "./useKalshiLive";
 
@@ -18,7 +19,7 @@ function ControlBar({ chamber, markets }: { chamber: string; markets: KalshiMark
   // Yes prices on both sides rarely sum to exactly 100; scale the bar, label the real prices.
   const demShare = (dem.pricePercent / (dem.pricePercent + rep.pricePercent)) * 100;
   return (
-    <a className="em-control" href={dem.url} target="_blank" rel="noopener noreferrer"
+    <WebLink className="em-control" href={dem.url}
       aria-label={`${chamber} control on Kalshi: Democrats ${dem.pricePercent.toFixed(1)}%, Republicans ${rep.pricePercent.toFixed(1)}%`}>
       <div className="em-control-head">
         <span>{chamber} control</span>
@@ -32,7 +33,7 @@ function ControlBar({ chamber, markets }: { chamber: string; markets: KalshiMark
         style={{ "--dem": `${demShare}%`, "--dem-color": partyTone("DEM").fg, "--rep-color": partyTone("REP").fg } as CSSProperties}>
         <span />
       </div>
-    </a>
+    </WebLink>
   );
 }
 

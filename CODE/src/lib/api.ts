@@ -30,12 +30,11 @@ async function fetchAPI<T>(
   options?: RequestInit
 ): Promise<T> {
   const url = `${API_BASE_URL}${API_PREFIX}${endpoint}`;
-  // Logs name the path only: a query string can hold a visitor's address or search (specs/014-monitoring).
+  // The log names the path and status only: a query string or a response can hold a visitor's address or search
+  // (specs/014-monitoring), and the console outlives them on a shared computer.
   const path = `${API_PREFIX}${endpoint}`.split(/[?#]/)[0];
 
   try {
-    console.log(`[API] Fetching: ${path}`);
-
     const response = await fetch(url, {
       ...options,
       headers: {
@@ -50,24 +49,24 @@ async function fetchAPI<T>(
         error: `HTTP ${response.status}: ${response.statusText}`,
       }));
 
-      console.error(`[API Error] ${path}:`, errorData);
+      console.error(`[API Error] ${path}: HTTP ${response.status}`);
       throw new Error(errorData.error || errorData.message || 'API request failed');
     }
 
-    const data = await response.json();
-    console.log(`[API Success] ${path}:`, data);
-
-    return data as T;
+    return (await response.json()) as T;
   } catch (error) {
-    // Network errors or other fetch failures
-    if (error instanceof Error) {
-      console.error(`[API Network Error] ${path}:`, error.message);
-      throw error;
-    }
-
-    console.error(`[API Unknown Error] ${path}:`, error);
+    // Callers show the message. The browser already notes a failed request in its own log.
+    if (error instanceof Error) throw error;
     throw new Error('An unexpected error occurred');
   }
+}
+
+/**
+ * An ID as one part of a path. IDs come from page addresses, so one holding "/", "?" or ".." would name another route.
+ */
+function pathPart(id: string): string {
+  if (/^\.{1,2}$/.test(id.trim())) throw new Error('Not a valid ID');
+  return encodeURIComponent(id);
 }
 
 /**
@@ -129,7 +128,7 @@ export async function getCandidateById(id: string): Promise<Candidate> {
     throw new Error('Candidate ID is required');
   }
 
-  const endpoint = `/candidates/${id}`;
+  const endpoint = `/candidates/${pathPart(id)}`;
   return fetchAPI<Candidate>(endpoint);
 }
 
@@ -148,7 +147,7 @@ export async function getCandidateByFecId(candidateId: string): Promise<Candidat
     throw new Error('FEC Candidate ID is required');
   }
 
-  const endpoint = `/candidates/fec/${candidateId}`;
+  const endpoint = `/candidates/fec/${pathPart(candidateId)}`;
   return fetchAPI<Candidate>(endpoint);
 }
 
@@ -171,7 +170,7 @@ export async function getCandidateFinances(
     throw new Error('Candidate ID is required');
   }
 
-  const endpoint = `/candidates/${id}/finances?cycle=${cycle}`;
+  const endpoint = `/candidates/${pathPart(id)}/finances?cycle=${cycle}`;
   return fetchAPI<CandidateFinanceResponse>(endpoint);
 }
 
@@ -196,7 +195,7 @@ export async function getCandidateDetailedFinances(
     throw new Error('Candidate ID is required');
   }
 
-  const endpoint = `/candidates/${id}/finances/detailed?cycle=${cycle}`;
+  const endpoint = `/candidates/${pathPart(id)}/finances/detailed?cycle=${cycle}`;
   return fetchAPI<DetailedFinanceResponse>(endpoint);
 }
 
@@ -213,7 +212,7 @@ export async function getCandidateLobbyBreakdown(
     throw new Error('Candidate ID is required');
   }
 
-  const endpoint = `/candidates/${id}/lobby-breakdown?cycle=${cycle}`;
+  const endpoint = `/candidates/${pathPart(id)}/lobby-breakdown?cycle=${cycle}`;
   return fetchAPI<LobbyBreakdownResponse>(endpoint);
 }
 
@@ -277,7 +276,7 @@ export async function getElectionsByState(
   const queryParams = new URLSearchParams();
   if (cycle) queryParams.append('cycle', cycle.toString());
 
-  const url = `/elections/states/${state.toUpperCase()}${
+  const url = `/elections/states/${pathPart(state.toUpperCase())}${
     queryParams.toString() ? `?${queryParams.toString()}` : ''
   }`;
   return fetchAPI(url);
@@ -315,7 +314,7 @@ export async function getStateElectionCounts(
  * ```
  */
 export async function getElectionById(id: string): Promise<Election> {
-  return fetchAPI(`/elections/${id}`);
+  return fetchAPI(`/elections/${pathPart(id)}`);
 }
 
 // ============================================================================
@@ -424,7 +423,7 @@ export interface RaceOutsideSpending {
 
 /** Independent expenditures for and against one candidate (VoteInformed or FEC ID). */
 export async function getCandidateOutsideSpending(id: string, cycle: number = 2026): Promise<CandidateOutsideSpending> {
-  const response = await fetchAPI<{ data: CandidateOutsideSpending }>(`/candidates/${encodeURIComponent(id)}/outside-spending?cycle=${cycle}`);
+  const response = await fetchAPI<{ data: CandidateOutsideSpending }>(`/candidates/${pathPart(id)}/outside-spending?cycle=${cycle}`);
   return response.data;
 }
 

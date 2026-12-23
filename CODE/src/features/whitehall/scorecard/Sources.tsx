@@ -1,3 +1,4 @@
+import { WebLink } from "@/components/WebLink";
 import type { SourceNote } from "../api/types";
 import { sourceTime } from "./scores";
 
@@ -9,7 +10,7 @@ export function Sources({ sources }: { sources: SourceNote[] }) {
       {sources.map((source, index) => (
         <span key={source.name}>
           {index > 0 ? " · " : ""}
-          {source.url ? <a href={source.url} target="_blank" rel="noreferrer">{source.name}</a> : source.name}
+          {source.url ? <WebLink href={source.url}>{source.name}</WebLink> : source.name}
           {`, ${sourceTime(source)}`}{source.note ? `. ${source.note}` : ""}
         </span>
       ))}

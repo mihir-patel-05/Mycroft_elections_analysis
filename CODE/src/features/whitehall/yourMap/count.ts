@@ -4,7 +4,8 @@ import { EMPTY_SCENARIO, simulate, type Outcome, type Side } from "@/features/si
 import type { PresidentYear } from "@/features/election-monitor/pastResults";
 import { PARTY_NAMES, PARTY_PLURALS } from "../format";
 import { SENATE_NOT_UP_2028 } from "../seats2028";
-import { callOf, UNITS, unitVotes, type Picks } from "./picks";
+import { mapText } from "./address";
+import { callOf, UNITS, unitVotes, type Picks, type YourMap } from "./picks";
 
 /** Adding up a viewer's picks, and saying what they come to. Neither party is ever the default. */
 
@@ -39,6 +40,13 @@ export function picksFrom2024(data: PresidentYear): Record<string, Outcome> {
   for (const code of DISTRICT_CODES) if (DISTRICT_BASELINES[2024][code]) picks[code] = DISTRICT_BASELINES[2024][code];
   return picks;
 }
+
+/**
+ * Whether the presidential map still is a past result. With a 2028 nominee picked it is a prediction, whatever the
+ * states say: nobody picked here ran then.
+ */
+export const isResult = (map: YourMap, result: Record<string, Outcome> | null): boolean =>
+  result !== null && !map.nominees.D && !map.nominees.R && mapText({ ...map, president: result }) === mapText(map);
 
 /* ---- Senate ---- */
 

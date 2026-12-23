@@ -1,3 +1,4 @@
+import { WebLink } from "@/components/WebLink";
 import {
   BIN_COLORS, datasetFor, MARGIN_BREAKS, noCountiesNote, PAST_OFFICES, pastOfficeLabels, SHIFT_BREAKS, STATUS_COLORS,
   type PastMetric, type PastOffice,
@@ -127,12 +128,12 @@ export function PastResultsLegend({ view, office }: { view: PastResultsView; off
       </details>
       {source && (
         <p className="em-past-source">
-          Source: <a href={source.doi} target="_blank" rel="noopener noreferrer">{source.attribution}</a>
+          Source: <WebLink href={source.doi}>{source.attribution}</WebLink>
         </p>
       )}
       {fromSource && fromSource !== source && (
         <p className="em-past-source">
-          {view.from}: <a href={fromSource.doi} target="_blank" rel="noopener noreferrer">{fromSource.attribution}</a>
+          {view.from}: <WebLink href={fromSource.doi}>{fromSource.attribution}</WebLink>
         </p>
       )}
     </div>

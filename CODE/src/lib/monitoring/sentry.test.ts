@@ -96,8 +96,19 @@ describe("console breadcrumbs (address leak through the API client's logs)", () 
     expect(event.breadcrumbs).toEqual([{ category: "navigation", data: { to: "/race/PA-07" } }]);
   });
 
+  it("a click is dropped, because it copies the button's title and label", () => {
+    const click = { category: "ui.click", message: 'button.btn.sm[type="button"][title="Signed in as ann@example.com"]' };
+    expect(scrubBreadcrumb(click)).toBeNull();
+    expect(scrubEvent({ breadcrumbs: [click, { category: "ui.input", message: "input" }] }).breadcrumbs).toEqual([]);
+  });
+
+  it("an email address in any text is masked", () => {
+    expect(scrubEvent({ message: "No account for ann.b+x@mail.example.com.", exception: { values: [{ value: 'user "ann@example.com" missing' }] } }))
+      .toEqual({ message: "No account for [email].", exception: { values: [{ value: 'user "[email]" missing' }] } });
+  });
+
   it("console arguments are removed from any other breadcrumb", () => {
-    expect(scrubBreadcrumb({ category: "ui.click", data: { arguments: ["1 Main St"], target: "button" } })).toEqual({ category: "ui.click", data: { target: "button" } });
+    expect(scrubBreadcrumb({ category: "app", data: { arguments: ["1 Main St"], target: "button" } })).toEqual({ category: "app", data: { target: "button" } });
   });
 
   it("URLs inside message text lose their query strings and fragments", () => {

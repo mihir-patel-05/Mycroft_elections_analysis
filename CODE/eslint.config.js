@@ -21,7 +21,14 @@ export default tseslint.config(
       ...reactHooks.configs.recommended.rules,
       "react-refresh/only-export-components": ["warn", { allowConstantExport: true }],
       "@typescript-eslint/no-unused-vars": "off",
+      // The console of a shared computer keeps what a page prints, so nothing goes there but warnings and errors.
+      // Production builds also drop console.debug (vite.config.ts).
+      "no-console": ["error", { allow: ["debug", "warn", "error"] }],
     },
+  },
+  {
+    files: ["**/*.test.{ts,tsx}"],
+    rules: { "no-console": "off" },
   },
   {
     files: ["src/components/ui/**/*.{ts,tsx}"],

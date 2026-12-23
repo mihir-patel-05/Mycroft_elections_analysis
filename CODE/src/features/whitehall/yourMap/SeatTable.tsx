@@ -1,3 +1,4 @@
+import { WebLink } from "@/components/WebLink";
 import type { Side } from "@/features/simulator/model";
 import { PARTY_NAMES } from "../format";
 import { stateName } from "../map/places";
@@ -23,8 +24,8 @@ export function SeatTable({ picks }: { picks: Record<string, Side> }) {
                     <td><strong>{stateName(unit)}</strong></td>
                     <td>
                       <PartyMark party={seat.holder} label />{seat.senator}
-                      {seat.retiring ? <> · <a href={seat.retiring.source} target="_blank" rel="noreferrer">not running in 2028</a></> : null}
-                      {note ? <div className="small">{note.text} <a href={note.source} target="_blank" rel="noreferrer">Source</a></div> : null}
+                      {seat.retiring ? <> · <WebLink href={seat.retiring.source}>not running in 2028</WebLink></> : null}
+                      {note ? <div className="small">{note.text} <WebLink href={note.source}>Source</WebLink></div> : null}
                     </td>
                     <td className="ym-pick">{picks[unit] ? <><PartyMark party={picks[unit]} />{PARTY_NAMES[picks[unit]]}</> : "Not called"}</td>
                   </tr>

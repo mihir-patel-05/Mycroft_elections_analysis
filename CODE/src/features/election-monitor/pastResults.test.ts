@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { BASE_YEARS } from "@/features/simulator/useSimulatorParams";
-import { datasetFor, marginHistory, noCountiesNote, personName, presidentResult, type PastMeta, type PresidentSeries, type PresidentYear } from "./pastResults";
+import { datasetFor, describeResult, marginHistory, noCountiesNote, personName, presidentResult, winnerBin, type PastMeta, type PresidentSeries, type PresidentYear } from "./pastResults";
 
 const read = <T,>(name: string): T => JSON.parse(readFileSync(fileURLToPath(new URL(`../../../public/data/past-results/${name}.json`, import.meta.url)), "utf8"));
 const meta = read<PastMeta>("meta");
@@ -42,5 +42,20 @@ describe("presidential results before 2000", () => {
 
   it("keep initials in capitals", () => {
     expect(personName("GEORGE H.W. BUSH")).toBe("George H.W. Bush");
+  });
+});
+
+describe("an exact tie", () => {
+  const names = { D: "ANN ALDER", R: "BEN BIRCH" };
+  it("has no winner, no party's colour, and says so", () => {
+    const tie = presidentResult([500, 500, 20], names);
+    expect(tie.winner).toBeUndefined();
+    expect(tie.margin).toBe(0);
+    expect(winnerBin(tie)).toBe("tie");
+    expect(describeResult(tie, "president", 2024)).toEqual(["Exact tie: Ann Alder (D) and Ben Birch (R)"]);
+  });
+  it("is broken by one vote, the same way for each party", () => {
+    expect(presidentResult([501, 500, 0], names).winner!.party).toBe("D");
+    expect(presidentResult([500, 501, 0], names).winner!.party).toBe("R");
   });
 });

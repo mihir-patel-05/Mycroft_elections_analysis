@@ -65,7 +65,7 @@ describe("with sign-in switched on", () => {
 describe("what the gate shows", () => {
   it("sends someone signed out to sign in, keeping the address", () => {
     expect(gateView({ gated: true, location: at("/races/PA-07", "?from=x", "#polls"), account: signedOut }))
-      .toEqual({ show: "login", to: "/login?next=%2Fraces%2FPA-07%3Ffrom%3Dx%23polls" });
+      .toEqual({ show: "login", to: "/login?next=%2Fraces%2FPA-07%3Ffrom%3Dx#polls" });
   });
 
   it("shows a failed check, with its reason, instead of sending anyone round to sign in", () => {

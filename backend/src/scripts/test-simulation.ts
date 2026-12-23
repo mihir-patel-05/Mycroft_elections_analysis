@@ -69,4 +69,9 @@ const override = simulateFromRows(fixture, {
 });
 assert(override.races[0].simulatedWinner === 'R', 'per-race override applies');
 
+// An exact tie has no winner: neither party is the default
+const tie = simulateFromRows(rows('CA', '01', '06001', { DEMOCRAT: 500, REPUBLICAN: 500, OTHER: 20 }), {});
+assert(tie.races[0].baselineWinner === null && tie.races[0].simulatedWinner === null, 'a tie has no winner');
+assert(tie.races[0].flipped === false, 'a tie is not a flip');
+
 console.log('\nAll simulation tests passed.');

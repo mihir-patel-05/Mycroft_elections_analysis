@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isOpenPath, loginPath, safeNext } from "./paths";
+import { isOpenPath, loginPath, nextFrom, safeNext } from "./paths";
 
 describe("pages open without signing in", () => {
   it("are the sign-in page, the trust pages, /data and the researcher pages", () => {
@@ -17,7 +17,7 @@ describe("pages open without signing in", () => {
 
 describe("the return address", () => {
   it("keeps the path, query and hash", () => {
-    expect(loginPath({ pathname: "/races/PA-07", search: "?from=x", hash: "#polls" })).toBe("/login?next=%2Fraces%2FPA-07%3Ffrom%3Dx%23polls");
+    expect(loginPath({ pathname: "/races/PA-07", search: "?from=x", hash: "#polls" })).toBe("/login?next=%2Fraces%2FPA-07%3Ffrom%3Dx#polls");
     expect(safeNext("/races/PA-07?from=x#polls")).toBe("/races/PA-07?from=x#polls");
   });
 
@@ -25,10 +25,19 @@ describe("the return address", () => {
     expect(loginPath({ pathname: "/" })).toBe("/login");
   });
 
-  it("survives the round trip through the sign-in page's query string", () => {
-    const login = loginPath({ pathname: "/compare", search: "?from=2020&to=2024", hash: "#table" });
-    const next = new URLSearchParams(login.split("?")[1]).get("next");
-    expect(safeNext(next)).toBe("/compare?from=2020&to=2024#table");
+  it("survives the round trip through the sign-in page", () => {
+    const back = (asked: Parameters<typeof loginPath>[0]) => nextFrom(new URL(loginPath(asked), "https://site.example"));
+    expect(back({ pathname: "/compare", search: "?from=2020&to=2024", hash: "#table" })).toBe("/compare?from=2020&to=2024#table");
+    expect(back({ pathname: "/" })).toBe("/");
+    // A sign-in address made before the hash was kept apart.
+    expect(nextFrom({ search: "?next=%2Fcompare%23table", hash: "" })).toBe("/compare#table");
+    expect(nextFrom({ search: "?next=%2F%2Fevil.example", hash: "#x" })).toBe("/");
+  });
+
+  it("never puts the hash where it would be sent to the server", () => {
+    const login = new URL(loginPath({ pathname: "/2028/map", search: "?mode=dem", hash: "#dem=jane-doe_IA" }), "https://site.example");
+    expect(login.search).not.toContain("jane-doe");
+    expect(login.hash).toBe("#dem=jane-doe_IA");
   });
 
   it("goes home for anything that isn't an address on this site", () => {

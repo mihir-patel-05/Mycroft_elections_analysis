@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
+import { hasOwn } from "@/lib/hasOwn";
 import { DISTRICT_CODES, ELECTORAL_VOTES } from "./electoralVotes";
 import { EMPTY_SCENARIO, marginPick, type Outcome, type Pick, type Rating, type Scenario } from "./model";
 
@@ -35,7 +36,7 @@ const ratingLetters: Record<Rating, string> = { safe: "s", likely: "k", lean: "l
 const ratingsByLetter = Object.fromEntries(Object.entries(ratingLetters).map(([rating, letter]) => [letter, rating])) as Record<string, Rating>;
 export const round1 = (value: number) => Math.round(value * 10) / 10;
 export const clamp = (value: number, limit: number) => Math.max(-limit, Math.min(limit, value));
-const isState = (code: string) => code in ELECTORAL_VOTES;
+export const isState = (code: string) => hasOwn(ELECTORAL_VOTES, code);
 
 /** "PA2,GA-1.5" → { PA: 2, GA: -1.5 }. */
 export function parseSwings(value: string | null, valid: (code: string) => boolean = isState) {

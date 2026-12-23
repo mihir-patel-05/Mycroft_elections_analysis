@@ -1,10 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { API_BASE_URL } from "@/lib/apiBase";
 
 /**
  * Runtime off switches for the War Room's election-night extras, set by an admin (admin dashboard, War Room switches)
  * without a deploy. Every flag is on until the API says otherwise, and the last answer is kept if the API stops
- * answering, so a blip never flips a switch. Refreshed every minute.
+ * answering, so a blip never flips a switch. The browser keeps that answer too, so a panel that is switched off does
+ * not flash up on the next visit. Refreshed every minute.
  */
 export const WAR_ROOM_FLAG_NAMES = [
   "runoff_labels",
@@ -35,7 +37,26 @@ export function parseFlags(body: unknown): WarRoomFlags {
   return flags;
 }
 
+const KEY = "war-room.flags.v1";
+type Store = Pick<Storage, "getItem" | "setItem">;
+/** The last answer this browser got, or everything on. Blocked storage only means nothing is remembered. */
+export function readLastFlags(store: () => Store = () => window.localStorage): WarRoomFlags {
+  try {
+    return parseFlags(JSON.parse(store().getItem(KEY) ?? "null"));
+  } catch {
+    return ALL_ON;
+  }
+}
+export function keepFlags(flags: WarRoomFlags, store: () => Store = () => window.localStorage) {
+  try {
+    store().setItem(KEY, JSON.stringify({ flags }));
+  } catch {
+    // Not kept.
+  }
+}
+
 export function useWarRoomFlags(): WarRoomFlags {
+  const [last] = useState(() => readLastFlags());
   const query = useQuery({
     queryKey: ["war-room", "flags"],
     refetchInterval: 60_000,
@@ -45,10 +66,12 @@ export function useWarRoomFlags(): WarRoomFlags {
     queryFn: async ({ signal }) => {
       const response = await fetch(`${API_BASE_URL}/api/war-room/flags`, { signal });
       if (!response.ok) throw new Error(`Flags returned ${response.status}`);
-      return parseFlags(await response.json());
+      const flags = parseFlags(await response.json());
+      keepFlags(flags);
+      return flags;
     },
   });
-  return query.data ?? ALL_ON;
+  return query.data ?? last;
 }
 
 export function useWarRoomFlag(name: WarRoomFlag): boolean {

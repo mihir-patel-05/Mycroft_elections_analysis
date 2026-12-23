@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { WebLink } from "@/components/WebLink";
 import { dateTimeEt } from "@/features/whitehall/format";
 import { numberFormat } from "@/features/election-monitor/constants";
 import { earlyVoteEnabled } from "@/lib/featureFlags";
@@ -188,7 +189,7 @@ export function EarlyVoteScreen() {
             </Panel>
 
             <p className="wr-ev-source">
-              Src: <a href={data.source.url} target="_blank" rel="noreferrer">{data.source.attribution}</a>.
+              Src: <WebLink href={data.source.url}>{data.source.attribution}</WebLink>.
               Party is voter registration, not vote choice; independents and minor parties vote too, and early ballots are not results.
               * Party not published for some ballots in that state; shares cover those with one.
               — civicAPI lists nothing under that label for the state. † No separate unaffiliated count is listed, so Other may include unaffiliated voters.

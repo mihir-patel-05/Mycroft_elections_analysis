@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { WebLink } from "@/components/WebLink";
 import { API_BASE_URL } from "@/lib/apiBase";
 import { liveStreamsEnabled } from "@/lib/featureFlags";
 import { Badge, Panel, StatusLine } from "../panels/Panel";
@@ -42,12 +43,14 @@ function Player({ stream, loud, onSound, onClose }: { stream: Stream & { embed: 
   useEffect(() => command(frame.current, loud ? "unMute" : "mute"), [loud]);
   return (
     <div className="wr-stream-player">
-      <iframe ref={frame} src={embedUrl(stream.embed, window.location.origin)} title={`${stream.name} live stream`}
+      {/* The sandbox lets the player run and open YouTube in a new tab, but never send this tab somewhere else. */}
+      <iframe sandbox="allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox"
+        ref={frame} src={embedUrl(stream.embed, window.location.origin)} title={`${stream.name} live stream`}
         allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin"
         onLoad={() => command(frame.current, loud ? "unMute" : "mute")} />
       <div className="wr-stream-actions">
         <button type="button" className="wr-btn" aria-pressed={loud} onClick={onSound}>{loud ? "🔊 Sound on" : "🔇 Sound off"}</button>
-        <a className="wr-btn" href={stream.watchUrl} target="_blank" rel="noreferrer">Not playing? Watch on YouTube</a>
+        <WebLink className="wr-btn" href={stream.watchUrl}>Not playing? Watch on YouTube</WebLink>
         <button type="button" className="wr-btn" onClick={onClose} aria-label={`Close ${stream.name}`}>Close</button>
       </div>
     </div>
@@ -85,7 +88,7 @@ export function LiveCoverage() {
                 ) : stream.embed ? (
                   <button type="button" className="wr-btn wr-stream-watch" onClick={() => watch(stream.key)}>▶ Watch live</button>
                 ) : (
-                  <p className="wr-stream-off">Not streaming here right now. <a href={stream.watchUrl} target="_blank" rel="noreferrer">Watch on {new URL(stream.watchUrl).hostname.replace(/^www\./, "")}</a></p>
+                  <p className="wr-stream-off">Not streaming here right now. <WebLink href={stream.watchUrl}>Watch on {new URL(stream.watchUrl).hostname.replace(/^www\./, "")}</WebLink></p>
                 )}
               </li>
             );
