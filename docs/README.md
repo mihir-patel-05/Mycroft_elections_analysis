@@ -27,6 +27,7 @@ These describe code that already runs. The code points to them by path, so they 
 | [`plans/polling-data.md`](plans/polling-data.md) | Polls from VoteHub in the separate polls database |
 | [`plans/war-room-frontend.md`](plans/war-room-frontend.md) | The pre-election War Room look and its feature flag (history; Whitehall's look is in the prototype) |
 | [`reviews/SECURITY_REVIEW.md`](reviews/SECURITY_REVIEW.md) | The Oct 29 security, data-integrity and reliability review. Codes like M4 and H2 in other docs point here |
+| [`reviews/WHITEHALL_QC_CHECKLIST.md`](reviews/WHITEHALL_QC_CHECKLIST.md) | The hand check of the live site, screen by screen (Dec 24), with the oddities seen while writing it |
 | `prototypes/election-dashboard-poc.html` | The first dashboard proof of concept. The web app's CSS was ported from it |
 
 ## Elsewhere in the repo
