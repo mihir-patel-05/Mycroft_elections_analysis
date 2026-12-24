@@ -201,6 +201,8 @@ The workflow also sends `{"force": ...}` (line 44) which the endpoint ignores, a
 
 **How to verify.** Run the workflow manually and confirm a green run and no Slack message.
 
+**Status (Dec 24).** Closed by deleting `sync-fec-data.yml`. The FEC sync runs only from `backend/src/jobs/scheduler.ts` in the `api` service (Sunday, Tuesday and Thursday at 2 AM ET), so the second schedule described in H2 is gone too. `POST /api/sync/all` stays as the manual trigger.
+
 ### M3. No alerting for ingestion failures, feed degradation or stale data
 
 **Description.** Every failure path ends in `console.error` plus a row in `sync_logs` or `ingestion_runs`. Nothing pages anyone. The readiness probe checks only that Postgres answers `SELECT 1`; it does not check whether the last FEC sync succeeded, whether the Kalshi socket is live, or whether the newest market snapshot is recent. The public UI does surface freshness in several places (finance coverage dates at `finance.service.ts:201-214`, outside-spending `coverage`, indicator `stale`, results `freshness`), which is good, but a silent failure still means visitors see yesterday's numbers with no banner on the candidate list or the state map.
@@ -356,6 +358,8 @@ where: { isActive: true, date: { gte: new Date() } }
 **Recommended fix.** Remove or rotate the `VERCEL_*` secrets. Pin third-party actions to a commit SHA (Dependabot can keep them current). Remove the `echo` of the URL.
 
 **How to verify.** `grep -rn 'uses:' .github/workflows | grep -v '@[0-9a-f]\{40\}'` lists only first-party `actions/*` and `github/*`; the repository secrets page shows no `VERCEL_*` entries.
+
+**Status (Dec 24).** `sync-fec-data.yml` is deleted, so its part of this finding (the echoed `API_URL` and the tag-pinned Slack action) no longer applies.
 
 ### L3. Admin login logs raw usernames (log injection, PII)
 

@@ -1256,7 +1256,8 @@ Every open `war-room-2.0` issue, in the order to work on it, plus nine tasks the
 - [x] Replace `.github/workflows/frontend-deploy.yml` and `admin-deploy.yml`, which deployed to Vercel, with Railway's GitHub autodeploy. *Oct 29: both workflows are deleted; neither ever succeeded, because `VERCEL_TOKEN` was never set. Railway builds `web` from `/CODE` and `admin` from `/admin-dashboard`: `Testing` from `2026Midterm_intel_v2`, `main-prod` from `main`.*
 - [x] Delete `.github/workflows/backend-deploy.yml` and `db-migrate.yml`, which ran `railway up` and `prisma migrate deploy` from GitHub Actions. *Nov 2: both are deleted. They failed on every push to `main` because `RAILWAY_TOKEN` and `PRODUCTION_DATABASE_URL` were never set, and both duplicated Railway: `Backend` deploys from GitHub (`Testing` from `2026Midterm_intel_v2`, `main-prod` from `main`), and its `preDeployCommand` runs the migrations before each deploy.*
 - [ ] Remove the Vercel secrets (`VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID_FRONTEND`, `VERCEL_PROJECT_ID_ADMIN`) from the repository's GitHub settings, if any are set.
-- [ ] Move `sync-fec-data.yml` and the in-process `node-cron` schedules to Railway cron services.
+- [x] Delete `.github/workflows/sync-fec-data.yml`, which called `POST /api/sync/all` from GitHub Actions three times a week. *Dec 24: deleted. It failed on every scheduled run because the `API_URL` and `SYNC_API_KEY` repository secrets were empty, and it duplicated the FEC sync that `api` runs itself (`backend/src/jobs/scheduler.ts`, Sunday, Tuesday and Thursday at 2 AM ET).*
+- [ ] Move the in-process `node-cron` schedules to Railway cron services.
 - [ ] Split the Kalshi live feed into `market-feed` and add Redis fan-out.
 - [ ] Add a Railway Bucket and point `RawArtifact` storage at it instead of the local filesystem.
 - [ ] Set up DNS for `www`, `api`, and `admin`. Set CORS through `FRONTEND_URL` and `ADMIN_URL`.
