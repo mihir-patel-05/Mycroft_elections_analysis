@@ -1,13 +1,13 @@
 # Track record: the models on past elections
 
-**The presidential model does not beat a simple rival.** On the three held-out elections (2016, 2020, 2024), moving the last map by one national swing did slightly better at every distance from the election, and 680 to 180 days out the national estimate missed by more than guessing a tied country.
+**The presidential model does not beat a simple rival.** On the three held-out elections (2016, 2020, 2024), moving the last map by one national swing did slightly better on the states at every distance from the election. The model's national margin missed by more than guessing a tied country, at every distance but 90 days.
 
 **The Senate and House models beat every rival on single seats.** On control of the Senate they do not: on the held-out years, guessing a tied national vote did better.
 
 **No forecast here used a poll.** These are scores for the lean, the national environment and the seat formula only.
 
 - Held-out years were scored once, on Dec 26, 2026, at commit `3edba141`, with seed 2028 and 10,000 simulations. No setting and no scoring code has changed since.
-- To see every table, by year: `uv run python -m whitehall.backtest.run` (tuning years) or `--held-out` (all). It takes about 25 seconds.
+- To see every table, by year: `uv run python -m whitehall.backtest.run` (tuning years) or `--held-out` (all). It takes under a minute.
 
 ## What was tested
 
@@ -69,7 +69,7 @@ Where a seat's last race had no two-party margin, a rival guesses that the party
 | Lean miss, held out | any | 5.22 | **5.05** | the same |
 | Lean miss, tuned on | any | **6.80** | 6.96 | the same |
 
-The lean miss is how far states landed from the nation, as if the national margin had been known. It is the larger part held out. The lean's extra work (a second past election, home states) helped on the tuning years and hurt after them, most of all in 2024: 3.74 against 2.96.
+The lean miss is how far states landed from the nation, as if the national margin had been known. It is the larger part held out. The lean's extra work (a second past election, home states) helped on the tuning years. Held out, it made 2020 slightly better, 2016 slightly worse and 2024 clearly worse (3.74 against 2.96).
 
 **The Democrat's chance of winning:**
 
@@ -146,7 +146,7 @@ Calibration, 7 days before: of the favorites given a chance in this band, how ma
 | 70 to 80% | 88% of 56 | too few (9) | 81% of 97 | too few (17) | 61% of 66 | 79% of 101 |
 | 80 to 90% | 92% of 72 | too few (15) | 87% of 109 | 94% of 35 | 74% of 137 | 94% of 185 |
 | 90 to 95% | 96% of 56 | too few (15) | 96% of 78 | 97% of 30 | 85% of 164 | 97% of 176 |
-| 95 to 100% | 100% of 131 | 100% of 94 | 97% of 70 | 100% of 58 | 97% of 1,054 | 100% of 867 |
+| 95 to 100% | 100% of 131 | 100% of 94 | 97% of 70 | 100% of 58 | 97% of 1,054 | 99.8% of 867 |
 
 - The **House was too sure of itself on the tuning years**: seats it called 80 to 90% were won 74% of the time. The waves of 2006, 2008 and 2010 did that. The held-out years had no wave as large as 2010's, so they don't show it is fixed.
 - We can't say whether a held-out presidential "70%" means 70%. There are too few of them.
