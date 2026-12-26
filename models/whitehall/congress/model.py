@@ -118,6 +118,10 @@ def _year_means(values: np.ndarray, years: np.ndarray) -> np.ndarray:
     return out
 
 
+MIN_RACES = 20
+"""How many races with a past margin a year needs before its shared error is measured."""
+
+
 def _rms(errors: np.ndarray, weights: np.ndarray) -> float:
     """Size around zero, a little larger when few elections stand behind it."""
     count = weights.sum() ** 2 / (weights**2).sum()
@@ -163,7 +167,9 @@ def fit_rows(
     )
 
     house = house_national(results)
-    seen = np.array(sorted(level))
+    # A handful of races says more about those seats than about the year. After new lines only at-large seats are left.
+    counts = Counter(years.tolist())
+    seen = np.array([t for t in sorted(level) if counts[t] >= MIN_RACES])
     off = np.array([level[t] - house[t] for t in seen])
     link, link_sd = national_link(results, before_year, settings)
     held = [r for r in rows if r.year in level]
