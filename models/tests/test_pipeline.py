@@ -109,6 +109,13 @@ def test_one_pollster_is_not_an_average(full):
     assert inputs.growth is None
 
 
+def test_a_missing_quarter_is_not_a_quarter_without_growth(full):
+    fast = full.gdp_growth.with_columns(value=pl.lit(4.0))
+    gap = fast.filter(pl.col("period") != date(2026, 4, 1))
+    assert pipeline.environment_inputs(replace(full, gdp_growth=fast), AS_OF).growth.value == pytest.approx(4.0)
+    assert pipeline.environment_inputs(replace(full, gdp_growth=gap), AS_OF).growth is None
+
+
 def test_nothing_missing_is_filled_in_from_the_committed_history(full):
     empty = replace(full, approval=[], generic_ballot=[], gdp_growth=full.gdp_growth[:0], candidates=field())
     assert set(pipeline.newest(empty, AS_OF).items()) == {
@@ -129,6 +136,18 @@ def test_polls_naming_possible_nominees_leave_the_headline_alone(full, forecast)
     national = after.poll_averages[0]
     assert (national.place, national.status, national.matchup) == ("US", "average", ("ann", "bob"))
     assert total(after, Office.PRESIDENT).win_probability_d > total(forecast, Office.PRESIDENT).win_probability_d
+
+
+def test_a_home_state_counts_once_both_nominees_are_known(full):
+    pennsylvania, ohio = {"home_state": "PA"}, {"home_state": "OH"}
+    chosen = field(candidate("ann", "D", "NOMINEE") | pennsylvania, candidate("bob", "R", "NOMINEE") | ohio)
+    generic = pipeline.estimates(replace(full, candidates=field()), AS_OF).leans
+    named = pipeline.estimates(replace(full, candidates=chosen), AS_OF).leans
+    assert named["PA"].lean > generic["PA"].lean and named["PA"].sd > generic["PA"].sd
+    assert named["OH"].lean < generic["OH"].lean
+    assert {u for u in UNITS if named[u] != generic[u]} == {"PA", "OH"}
+    half = full.candidates.with_columns(home_state=pl.lit("PA"))
+    assert pipeline.estimates(replace(full, candidates=half), AS_OF).leans == generic, "nobody is nominated yet"
 
 
 def test_every_unit_has_an_average_row(forecast):

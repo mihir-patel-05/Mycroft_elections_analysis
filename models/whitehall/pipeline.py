@@ -5,8 +5,9 @@ date, the seed and the committed tables, so a run can be rebuilt from its saved 
 """
 
 import logging
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field, fields, replace
 from datetime import date
+from math import hypot
 from typing import Any
 
 import numpy as np
@@ -15,7 +16,7 @@ import polars as pl
 from whitehall.common import database
 from whitehall.common.artifacts import Draws
 from whitehall.common.contract import OfficeTotals, to_json
-from whitehall.common.places import STATES, UNITS
+from whitehall.common.places import STATES, UNITS, state_of
 from whitehall.common.results import results_from_files
 from whitehall.common.types import Environment, Lean, NomineeEffect, Office, PollAverage, PollStatus, SeatForecast
 from whitehall.congress import house, senate
@@ -167,8 +168,16 @@ def _net_approval(polls: list[Poll], as_of: date) -> tuple[float, date] | tuple[
     return shares["approve"] - shares["disapprove"], site.newest_end_date
 
 
+def _quarter(day: date) -> int:
+    return day.year * 4 + (day.month - 1) // 3
+
+
 def _levels(growth: pl.DataFrame) -> list[tuple[date, float]]:
     """Quarterly growth at a yearly rate, turned back into a level that starts at 1 before the first quarter."""
+    days: list[date] = growth["period"].to_list()
+    # A missing quarter is unknown, not a quarter without growth, so only the unbroken run up to the newest counts.
+    gaps = [i for i in range(1, len(days)) if _quarter(days[i]) != _quarter(days[i - 1]) + 1]
+    growth = growth[gaps[-1] :] if gaps else growth
     levels = np.cumprod((1 + growth["value"].to_numpy() / 100) ** 0.25)
     first: date = growth["period"][0]
     before = date(first.year - (first.month <= 3), (first.month - 4) % 12 + 1, 1)
@@ -237,11 +246,29 @@ def presidential_averages(inputs: Inputs, as_of: date) -> list[PollAverage]:
     return result
 
 
+def _with_home_states(leans: dict[str, Lean], inputs: Inputs) -> dict[str, Lean]:
+    """Leans are measured without home-state advantages. Once both nominees are known, theirs are added."""
+    if not (nominees := _nominees(inputs.candidates)):
+        return leans
+    home_states = {m.key: m.home_state for m in field_members(inputs.candidates)}
+    advantages = home_state_effects(inputs.results, ELECTION_YEAR)
+    leans = dict(leans)
+    for key, sign in zip(nominees, (1, -1), strict=True):
+        if not (home := home_states[key]):
+            log.warning("%s has no home state in the list of candidates, so none is counted", key)
+            continue
+        effect, sd = advantages[home]
+        for place in (u for u in UNITS if state_of(u) == home):
+            lean = leans[place]
+            leans[place] = replace(lean, lean=lean.lean + sign * effect, sd=hypot(lean.sd, sd))
+    return leans
+
+
 def estimates(inputs: Inputs, as_of: date) -> RunInputs:
     """Models 1 to 3: what goes into the simulation, and what "why it moved" compares between two runs."""
     environment = estimate(environment_inputs(inputs, as_of), as_of, ELECTION_DAY)
     return RunInputs.of(
-        presidential_leans(inputs.results, ELECTION_YEAR),
+        _with_home_states(presidential_leans(inputs.results, ELECTION_YEAR), inputs),
         environment,
         presidential_averages(inputs, as_of),
         days_left=(ELECTION_DAY - as_of).days,
@@ -292,7 +319,7 @@ def compute(inputs: Inputs, as_of: date, *, seed: int, n_sims: int = N_SIMS) -> 
                     "r_wins_vote_only": president.r_wins_popular_vote_only,
                 },
                 "popular_vote_mean": president.popular_vote_mean,
-                "tie_rule": "269-269: half the ties go to each party",
+                "tie_rule": "269-269: a coin flip",
             },
         ),
         _chamber(Office.SENATE, senate_sims, senate.control(senate_sims, sims), {"tie_rule": senate.TIE_RULE}),
