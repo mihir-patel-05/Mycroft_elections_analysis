@@ -1,6 +1,7 @@
 import io
 import json
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -200,6 +201,16 @@ def finished(url, tmp_path):
     return run
 
 
+def publishable(url, **changes):
+    """Today's run with every file in a bucket."""
+    settings = {"as_of": datetime.now(UTC).date()} | changes
+    with forecast(BucketStore("b", FakeS3()), database_url=url, **settings) as run:
+        runs.save_inputs(run, INPUTS, DATES)
+        runs.save_simulations(run, draws())
+        runs.finish(run, **sample_parts())
+    return run
+
+
 def stored(url, run, table, columns, where="true"):
     """The columns of one of the run's rows."""
     key = "id" if table == "model_runs" else "run_id"
@@ -246,7 +257,7 @@ def test_a_result_with_the_wrong_shape_is_not_stored(tmp_path):
 
 @pytest.mark.db
 def test_a_published_run_is_frozen(url, tmp_path):
-    run = finished(url, tmp_path)
+    run = publishable(url)
     assert runs.publish(url, run.id)
     with pytest.raises(ValueError, match="already published"):
         runs.publish(url, run.id)
@@ -266,6 +277,63 @@ def test_a_published_run_is_frozen(url, tmp_path):
     other = finished(url, tmp_path)
     with pytest.raises(psycopg.errors.RestrictViolation), psycopg.connect(url) as conn:
         conn.execute("UPDATE model_lean SET run_id = %s, place = 'OH' WHERE run_id = %s", [run.id, other.id])
+    for table in (*TABLES, "model_runs"):
+        with pytest.raises(psycopg.errors.RestrictViolation, match="be emptied"), psycopg.connect(url) as conn:
+            conn.execute(f"TRUNCATE {table} CASCADE")
+    with pytest.raises(psycopg.errors.RestrictViolation, match="start out"), psycopg.connect(url) as conn:
+        conn.execute(
+            """INSERT INTO model_runs (id, model_key, model_version, status, as_of, seed, git_commit, completed_at,
+                 published_at) VALUES ('born', 'test-born', 'v0', 'SUCCEEDED', now(), 1, 'x', now(), now())"""
+        )
+
+
+@pytest.mark.db
+def test_only_todays_forecast_with_lasting_files_is_published(url, tmp_path):
+    today = datetime.now(UTC).date()
+    with pytest.raises(ValueError, match="aren't in the bucket"):
+        with forecast(LocalStore(tmp_path), database_url=url, as_of=today) as local:
+            runs.save_inputs(local, INPUTS, DATES)
+            runs.save_simulations(local, draws())
+            runs.finish(local, **sample_parts())
+        runs.publish(url, local.id)
+    with pytest.raises(ValueError, match="but was made on"):
+        runs.publish(url, publishable(url, as_of=today - timedelta(1)).id)
+    with forecast(BucketStore("b", FakeS3()), database_url=url, as_of=today, election_day=None) as scored:
+        runs.save_inputs(scored, INPUTS, DATES)
+        runs.finish_backtest(scored, [])
+    with pytest.raises(ValueError, match="is not a forecast"):
+        runs.publish(url, scored.id)
+
+    # Yesterday's own run, published after today's, would put an older forecast on top.
+    late, newer = publishable(url), publishable(url)
+    with psycopg.connect(url) as conn:
+        conn.execute(
+            "UPDATE model_runs SET as_of = as_of - 1, started_at = started_at - interval '1 day' WHERE id = %s",
+            [late.id],
+        )
+    runs.publish(url, newer.id)
+    with pytest.raises(ValueError, match="is older than the published one"):
+        runs.publish(url, late.id)
+
+
+@pytest.mark.db
+def test_a_run_that_was_killed_is_marked_failed_by_the_next_one(url, tmp_path):
+    def start():
+        return runs.start("test-killed", "v0", as_of=AS_OF, seed=1, store=LocalStore(tmp_path), database_url=url)
+
+    dead, busy = start(), start()
+    with psycopg.connect(url) as conn:
+        conn.execute("UPDATE model_runs SET started_at = now() - interval '7 hours' WHERE id = %s", [dead.id])
+    start()
+    assert stored(url, dead, "model_runs", "status::text, error_summary") == ("FAILED", "Never finished")
+    assert stored(url, busy, "model_runs", "status::text") == ("RUNNING",)
+    assert stored(url, busy, "model_runs", "started_at") == (busy.started_at,)
+
+
+def test_an_address_python_can_not_read_is_still_removed(monkeypatch):
+    address = "postgresql://someone:a[b@db.example.invalid/x"
+    monkeypatch.setenv("MODELS_POLLS_DATABASE_URL", address)
+    assert "example" not in runs.scrub(ValueError(f"could not reach {address}"))
 
 
 @pytest.mark.db

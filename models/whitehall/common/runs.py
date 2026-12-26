@@ -33,6 +33,7 @@ from uuid import uuid4
 import polars as pl
 import psycopg
 from psycopg import sql
+from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from whitehall.common import artifacts
@@ -123,13 +124,20 @@ def start(
         seed=seed,
         n_sims=n_sims,
         git_commit=git_commit(),
-        started_at=datetime.now(UTC),
+        # To the millisecond, as the document and the database hold it.
+        started_at=(now := datetime.now(UTC)).replace(microsecond=now.microsecond // 1000 * 1000),
         store=store,
         database_url=database_url,
     )
     if database_url:
         known = {f.name: getattr(run, f.name) for f in fields(run) if f.name not in NOT_IN_THE_ROW}
         with psycopg.connect(database_url) as conn:
+            # A run that was killed outright couldn't say so.
+            conn.execute(
+                """UPDATE model_runs SET status = 'FAILED', completed_at = now(), error_summary = 'Never finished'
+                   WHERE model_key = %s AND status = 'RUNNING' AND started_at < now() - interval '6 hours'""",
+                [model_key],
+            )
             _insert(conn, "model_runs", [{k: v for k, v in known.items() if k not in WRITTEN_AT_THE_END}])
     log.info("Run %s of %s %s started. Files go to %s", run.id, model_key, model_version, store.describe)
     return run
@@ -294,19 +302,44 @@ def fail(run: Run, error: BaseException | str) -> str:
 
 
 def publish(database_url: str, run_id: str) -> datetime:
-    """Shows the run on the site. It can't be undone or changed afterwards: a correction is a new run."""
+    """Shows the run on the site. It can't be undone or changed afterwards: a correction is a new run.
+
+    Only a forecast of the day it was made, with its files in the bucket, and never behind a newer one: a backtest or a
+    run for a past day isn't what the site shows, and files on one machine don't last.
+    """
     with psycopg.connect(database_url) as conn:
+        run = (
+            conn.cursor(row_factory=dict_row)
+            .execute(
+                """SELECT status::text, published_at, election_day, model_key, as_of,
+                          (started_at AT TIME ZONE 'UTC')::date AS made_on, artifacts,
+                          (SELECT max(o.as_of) FROM model_runs o
+                           WHERE o.model_key = r.model_key AND o.published_at IS NOT NULL) AS newest
+                   FROM model_runs r WHERE id = %s""",
+                [run_id],
+            )
+            .fetchone()
+        )
+        if not run:
+            raise ValueError(f"There is no run {run_id}")
+        kept = [run["artifacts"].get(name, "") for name in ("inputs", "simulations", "document")]
+        for problem, why in (
+            (run["published_at"], "is already published"),
+            (run["status"] != "SUCCEEDED", f"is {run['status']}, not SUCCEEDED"),
+            (run["election_day"] is None, "is not a forecast"),
+            (run["as_of"] != run["made_on"], f"is for {run['as_of']} but was made on {run['made_on']}"),
+            (run["newest"] and run["as_of"] < run["newest"], f"is older than the published one of {run['newest']}"),
+            (not all(key.startswith("bucket:") for key in kept), "has files that aren't in the bucket"),
+        ):
+            if problem:
+                raise ValueError(f"Run {run_id} {why}")
         row = conn.execute(
-            """UPDATE model_runs SET published_at = now()
-               WHERE id = %s AND status = 'SUCCEEDED' AND published_at IS NULL RETURNING published_at""",
+            "UPDATE model_runs SET published_at = now() WHERE id = %s AND published_at IS NULL RETURNING published_at",
             [run_id],
         ).fetchone()
-        if row:
-            return row[0]
-        found = conn.execute("SELECT status::text, published_at FROM model_runs WHERE id = %s", [run_id]).fetchone()
-    if not found:
-        raise ValueError(f"There is no run {run_id}")
-    raise ValueError(f"Run {run_id} is already published" if found[1] else f"Run {run_id} is {found[0]}, not SUCCEEDED")
+        if not row:
+            raise ValueError(f"Run {run_id} is already published")
+        return row[0]
 
 
 def _complete(run: Run, tables: Mapping[str, list[dict]]) -> None:
@@ -401,7 +434,10 @@ def scrub(error: BaseException | str) -> str:
     text = f"{type(error).__name__}: {error}" if isinstance(error, BaseException) else error
     for name, value in os.environ.items():
         if name.startswith("MODELS_") and value and re.search(r"URL|KEY|SECRET|ENDPOINT", name):
-            url = urlsplit(value) if "://" in value else None
+            try:
+                url = urlsplit(value) if "://" in value else None
+            except ValueError:  # libpq takes addresses that Python can't read
+                url = None
             for secret in (value, *((url.netloc, url.password, url.hostname) if url else ())):
                 text = text.replace(secret, "[removed]") if secret else text
     text = re.sub(r"\b[a-z][a-z0-9+.-]*://\S+", "[address]", text, flags=re.IGNORECASE)
