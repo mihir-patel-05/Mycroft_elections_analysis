@@ -321,10 +321,17 @@ def test_with_2026_the_house_is_whole_and_experimental(with_2026, sims):
 
 def test_one_missing_district_leaves_no_total(with_2026, sims):
     gone = with_2026.filter(~((pl.col("place") == "PA-07") & (pl.col("year") == 2026)))
-    extra = replace(house.seats_2028(with_2026)[0], place="PA-07", evidence="none", reason="missing")
-    drawn = house.simulate(sims, house.fit(gone), [*house.seats_2028(gone), extra], 1)
-    total = house.control(drawn)
+    seats = house.seats_2028(gone)
+    missing = [(s.place, s.reason) for s in seats if s.evidence == "none"]
+    assert len(seats) == 435 and missing == [("PA-07", "We don't have this district's 2026 result.")]
+    total = house.control(house.simulate(sims, house.fit(gone), seats, 1))
     assert (total.status, total.seats_forecast, total.seats_missing) == ("not_available", 434, 1)
+
+
+def test_a_house_of_another_size_has_no_total(with_2026, sims):
+    drawn = house.simulate(sims, house.fit(with_2026), house.seats_2028(with_2026)[:433], 1)
+    total = house.control(drawn)
+    assert total.status == "not_available" and total.control_probability_d is None and "433" in total.reason
 
 
 def test_new_lines_are_not_guessed(results, tables):

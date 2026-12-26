@@ -43,11 +43,15 @@ def fit(results: pl.DataFrame, before_year: int = 2028, tables: Tables | None = 
 
 
 def seats_2028(results: pl.DataFrame, tables: Tables | None = None) -> list[Seat]:
-    """All 435 districts, on the newest lines we know. Nobody's plans for 2028 are recorded, so `running` is unknown."""
+    """All 435 districts, on the newest lines we know. Nobody's plans for 2028 are recorded, so `running` is unknown.
+
+    A district missing from the newest results is still a seat: it is listed, without a forecast.
+    """
     history = History(results.filter(pl.col("year") < 2028), Office.HOUSE, tables or Tables.load())
     newest = max(r.year for r in history.races)
     seats = []
-    for place in sorted({r.place for r in history.races if r.year == newest}):
+    # The 2020 Census gave every state its number of districts until 2032.
+    for place in sorted({r.place for r in history.races if r.year in (newest, newest - 2)}):
         held = history.incumbent(place, 2028)
         name = f"{held[1]} {held[0]}" if held else None
         seats.append(
@@ -73,4 +77,8 @@ def simulate(sims: PresidentialSims, model: Model, seats: list[Seat], seed: int)
 
 def control(seat_sims: SeatSims) -> ChamberTotals:
     """Seats and control, only when every district has a forecast. 435 is odd, so there are no ties."""
+    if (n := len(seat_sims.seats)) != SEATS:
+        return ChamberTotals(
+            Office.HOUSE, "not_available", f"{n} districts are listed, not {SEATS}.", seat_sims.experimental, 0, n
+        )
     return count(seat_sims, {"D": 0, "R": 0})
