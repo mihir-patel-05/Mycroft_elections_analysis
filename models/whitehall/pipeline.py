@@ -5,6 +5,7 @@ date, the seed and the committed tables, so a run can be rebuilt from its saved 
 """
 
 import logging
+import os
 from dataclasses import dataclass, field, fields, replace
 from datetime import date
 from math import hypot
@@ -38,6 +39,9 @@ from whitehall.polls.average import ErrorSettings, averages, compute_average
 from whitehall.polls.types import Poll, Question
 
 log = logging.getLogger(__name__)
+
+RESULTS_SOURCES = "RESULTS_PROVIDER_ENABLED_IDS"
+"""The API's own setting: the results sources the site shows, separated by commas."""
 
 MODEL_KEY = "forecast-2028"
 MODEL_VERSION = "v1"
@@ -139,8 +143,12 @@ def gather_files() -> Inputs:
 
 
 def gather_database(as_of: date) -> Inputs:
+    sources = os.environ.get(RESULTS_SOURCES)
+    if sources is None:
+        raise RuntimeError(f"{RESULTS_SOURCES} is not set. Give it the API's value, or nothing for no 2026 results.")
+    providers = [key.strip() for key in sources.split(",") if key.strip()]
     with database.read_only() as main:
-        results = pl.concat([database.past_results(main), database.results_2026(main)])
+        results = pl.concat([database.past_results(main), database.results_2026(main, providers)])
         gdp, candidates = database.indicator(main), database.presidential_field(main)
     if results.is_empty():
         raise RuntimeError("The database holds no past results. Load them first (docs/plans/past-results-import.md).")

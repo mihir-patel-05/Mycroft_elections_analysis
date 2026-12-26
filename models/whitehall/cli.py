@@ -8,6 +8,7 @@ import argparse
 import json
 import logging
 import os
+import signal
 import sys
 import traceback
 from collections.abc import Sequence
@@ -18,7 +19,7 @@ from typing import Any
 from whitehall import pipeline
 from whitehall.backtest import run as backtests
 from whitehall.common import database, runs
-from whitehall.common.artifacts import ArtifactStore, store_from_env
+from whitehall.common.artifacts import ArtifactStore, LocalStore, store_from_env
 from whitehall.common.contract import RunInfo, check, to_document
 from whitehall.common.results import results_from_files
 from whitehall.congress.tables import election_day
@@ -59,9 +60,13 @@ def summary(document: dict[str, Any]) -> str:
 
 def run_forecast(args: argparse.Namespace) -> None:
     as_of = args.as_of or today()
-    database_url = os.environ.get(runs.WRITER_URL)
+    # A run from files has no polls and no 2026 results, so it never goes near the database.
+    database_url = None if args.from_files else os.environ.get(runs.WRITER_URL)
+    store = store_from_env(args.out)
     if args.publish:
         _writer_url()
+        if isinstance(store, LocalStore):
+            raise SystemExit("Publishing needs the bucket (MODELS_ARTIFACT_*), so the run's files last")
         if as_of != today() or args.from_files:
             # Results, revised GDP and the field are read as they are now, so an earlier day would be given hindsight.
             raise SystemExit("Only today's run, from the database, can be published")
@@ -73,7 +78,7 @@ def run_forecast(args: argparse.Namespace) -> None:
         election_day=pipeline.ELECTION_DAY,
         seed=seed,
         n_sims=args.sims,
-        store=store_from_env(args.out),
+        store=store,
         database_url=database_url,
     ) as run:
         inputs = pipeline.gather_files() if args.from_files else pipeline.gather_database(as_of)
@@ -193,6 +198,8 @@ def _parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stderr)
     args = _parser().parse_args(argv)
+    # What a container gets when it is stopped. As an exception, the run is still marked failed.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit("Stopped before it finished"))
     try:
         args.function(args)
     except Exception as error:

@@ -1,7 +1,9 @@
 """The whole run, from inputs to a saved document. Polls, candidates and 2026 results here are made up."""
 
 import json
+import os
 import re
+import signal
 from dataclasses import replace
 from datetime import date, timedelta
 
@@ -169,7 +171,13 @@ def test_no_run_after_the_election(full):
 
 @pytest.fixture(autouse=True)
 def no_environment(monkeypatch):
-    for name in (runs.WRITER_URL, "MODELS_DATABASE_URL", "MODELS_POLLS_DATABASE_URL", "MODELS_ARTIFACT_BUCKET"):
+    for name in (
+        runs.WRITER_URL,
+        "MODELS_DATABASE_URL",
+        "MODELS_POLLS_DATABASE_URL",
+        "MODELS_ARTIFACT_BUCKET",
+        pipeline.RESULTS_SOURCES,
+    ):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -215,19 +223,46 @@ def test_a_backtest_saves_its_scores_and_leaves_the_held_out_years_alone(capsys,
 @pytest.mark.parametrize(
     "args, message",
     [
-        (["run"], "MODELS_DATABASE_URL is not set"),
+        (["run"], "RESULTS_PROVIDER_ENABLED_IDS is not set"),
         (["run", "--publish"], "Publishing needs MODELS_WRITER_DATABASE_URL"),
         (["publish", "x"], "Publishing needs MODELS_WRITER_DATABASE_URL"),
     ],
 )
-def test_a_missing_address_is_said(args, message, tmp_path):
+def test_a_missing_setting_is_said(args, message, tmp_path):
     with pytest.raises(SystemExit, match=message):
         cli.main([*args, "--out", str(tmp_path)])
+
+
+def test_publishing_needs_the_bucket(monkeypatch, tmp_path):
+    monkeypatch.setenv(runs.WRITER_URL, "postgresql://nobody@127.0.0.1:1/none_test")
+    with pytest.raises(SystemExit, match="needs the bucket"):
+        cli.main(["run", "--publish", "--out", str(tmp_path)])
+
+
+def test_a_run_from_files_never_goes_to_the_database(capsys, monkeypatch, tmp_path):
+    monkeypatch.setenv(runs.WRITER_URL, "postgresql://nobody@127.0.0.1:1/none_test")
+    assert saved_run(capsys, tmp_path, "--from-files").startswith("local:")
+
+
+def test_a_stopped_run_is_marked_failed(monkeypatch, tmp_path):
+    def stopped(as_of):
+        os.kill(os.getpid(), signal.SIGTERM)
+
+    monkeypatch.setattr(pipeline, "gather_database", stopped)
+    before = signal.getsignal(signal.SIGTERM)
+    try:
+        with pytest.raises(SystemExit, match="Stopped"):
+            cli.main(["run", "--out", str(tmp_path)])
+    finally:
+        signal.signal(signal.SIGTERM, before)
+    record = json.loads(next((tmp_path / "runs").glob("*.json")).read_text())
+    assert (record["status"], record["error_summary"]) == ("FAILED", "SystemExit: Stopped before it finished")
 
 
 @pytest.mark.parametrize("args", [["--from-files"], ["--as-of", "2026-12-01"]])
 def test_only_todays_database_run_can_be_published(args, monkeypatch, tmp_path):
     monkeypatch.setenv(runs.WRITER_URL, "postgresql://nobody@127.0.0.1:1/none_test")
+    monkeypatch.setattr(cli, "store_from_env", lambda out: artifacts.BucketStore("b", None))
     with pytest.raises(SystemExit, match="can be published"):
         cli.main(["run", "--publish", *args, "--out", str(tmp_path)])
 
@@ -238,6 +273,7 @@ def test_a_run_from_the_database_to_the_database(capsys, tmp_path, monkeypatch):
     monkeypatch.setenv("MODELS_DATABASE_URL", address)
     monkeypatch.setenv("MODELS_POLLS_DATABASE_URL", database_url(POLLS))
     monkeypatch.setenv(runs.WRITER_URL, address)
+    monkeypatch.setenv(pipeline.RESULTS_SOURCES, "")
     monkeypatch.setattr(pipeline, "MODEL_KEY", "test-pipeline")
     key = saved_run(capsys, tmp_path)
     document = json.loads(artifacts.LocalStore(tmp_path).get(key))
