@@ -48,6 +48,7 @@ jobs:
       backup: ${{ steps.areas.outputs.backup }}
       audit: ${{ steps.areas.outputs.audit }}
       images: ${{ steps.areas.outputs.images }}
+      models: ${{ steps.areas.outputs.models }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -480,11 +481,107 @@ jobs:
           docker rm -f api-smoke > /dev/null
 
       - name: nginx serves the app as Railway runs it
-        if: matrix.image != 'backend'
+        if: matrix.image == 'CODE' || matrix.image == 'admin-dashboard'
         env:
           IMAGE: mycroft-ci:${{ github.sha }}
           KIND: ${{ matrix.image == 'CODE' && 'public' || 'admin' }}
         run: .github/scripts/smoke-web-image.sh "$IMAGE" "$KIND"
+
+      - name: The models' image has what a run needs
+        if: matrix.image == 'models'
+        env:
+          IMAGE: mycroft-ci:${{ github.sha }}
+        run: |
+          # The JSON Schemas and the input tables are read from beside the package, so an image without them only fails
+          # when a run starts.
+          docker run --rm --entrypoint python "$IMAGE" -c "
+          from whitehall.common import contract, database, runs
+          contract._validator('forecast-run'), contract._validator('simulations')
+          assert any((contract.CONTRACTS.parent / 'data').glob('*.csv')), 'no input tables'
+          "
+          if [[ "$(docker run --rm --entrypoint id "$IMAGE" -u)" == "0" ]]; then
+            echo "::error::The models' container runs as root."
+            exit 1
+          fi
+
+  # ---------------------------------------------------------------------------------------------
+  models:
+    name: Forecasting models (lint, tests on Postgres)
+    needs: changes
+    if: needs.changes.outputs.models == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        # Railway's Postgres is version 18 (ops/db-backup/Dockerfile).
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ci_main
+      POLLS_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ci_polls
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          # The same version as models/Dockerfile.
+          version: '0.13.9'
+          cache-dependency-glob: models/uv.lock
+
+      - name: Install dependencies
+        working-directory: models
+        # Fails when uv.lock does not match pyproject.toml.
+        run: uv sync --locked
+
+      - name: Lint and formatting
+        working-directory: models
+        run: |
+          uv run ruff check
+          uv run ruff format --check
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Build the databases the models read and write
+        working-directory: backend
+        run: |
+          npm ci
+          npm run prisma:generate
+          npm run prisma:deploy
+          npm run import:past-results -- --all
+
+      - name: Tests, including the database tests
+        working-directory: models
+        env:
+          # Without these two, every database test is skipped.
+          MODELS_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ci_main
+          MODELS_TEST_POLLS_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ci_polls
+        run: |
+          uv run pytest -rs --junitxml="$RUNNER_TEMP/models-tests.xml"
+          uv run python - "$RUNNER_TEMP/models-tests.xml" <<'PYTHON'
+          import sys
+          from xml.etree import ElementTree
+
+          suites = list(ElementTree.parse(sys.argv[1]).iter("testsuite"))
+          tests, skipped = (sum(int(suite.get(name)) for suite in suites) for name in ("tests", "skipped"))
+          print(f"{tests} tests, {skipped} skipped")
+          if skipped or not tests:
+              sys.exit(f"::error::{skipped} of {tests} model tests were skipped. CI has both databases, so none should be: a skipped test checks nothing.")
+          PYTHON
 
   # ---------------------------------------------------------------------------------------------
   backup:
@@ -595,7 +692,7 @@ jobs:
     name: CI passed
     # Runs even when a job above failed or was skipped, so this check always reports.
     if: always()
-    needs: [changes, repository, backend, web, admin, e2e, images, backup, audit]
+    needs: [changes, repository, backend, web, admin, e2e, images, models, backup, audit]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

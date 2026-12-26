@@ -711,13 +711,15 @@ flowchart LR
 
 ### 9.1 Step 4.1: set up `models/` (Mar 1 to 5)
 
-- [ ] **A uv project** in `models/` (uv installs packages and pins their versions) with ruff, pytest, Polars, DuckDB, NumPy, SciPy and statsmodels. Add the rest only when a model needs them.
-- [ ] **A Dockerfile and a CI job** that runs ruff and pytest when files in `models/` change.
-- [ ] **A Prisma migration for `model_runs`** and the first `model_*` tables. Python never changes the schema.
-- [ ] **Two database roles:** `models_reader` reads inputs, and `models_writer` can write only to `model_*` tables.
-- [ ] **Generated shapes:** Zod schemas → JSON Schema → Pydantic models, with a CI check that the generated files are up to date.
-- [ ] **A contract test:** CI runs a tiny model job on fixture data and checks that the API's Zod schemas accept its output.
-- [ ] **`runs.py`**, the bookkeeping every model shares:
+**Built Dec 26, 2026, ahead of its dates** (`specs/022-forecast-models/`). Python checks its output against the JSON Schema directly, so Pydantic wasn't needed. `sql/roles.sql` still has to be run in production, and there is no cron job yet.
+
+- [x] **A uv project** in `models/` (uv installs packages and pins their versions) with ruff, pytest, Polars, DuckDB, NumPy, SciPy and statsmodels. Add the rest only when a model needs them.
+- [x] **A Dockerfile and a CI job** that runs ruff and pytest when files in `models/` change.
+- [x] **A Prisma migration for `model_runs`** and the first `model_*` tables. Python never changes the schema.
+- [x] **Two database roles:** `models_reader` reads inputs, and `models_writer` can write only to `model_*` tables.
+- [x] **Generated shapes:** Zod schemas → JSON Schema → Python, with a CI check that the generated files are up to date.
+- [x] **A contract test:** CI runs a tiny model job on fixture data and checks that the API's Zod schemas accept its output.
+- [x] **`runs.py`**, the bookkeeping every model shares:
   - start a `model_runs` row
   - save the inputs as a Parquet snapshot in the bucket
   - record the input hash and git commit
@@ -760,8 +762,8 @@ sequenceDiagram
 ### 9.5 Done when
 
 - [ ] A scheduled Python run writes a published, versioned result, and Whitehall shows it with its run time and method link.
-- [ ] The contract test runs in CI, and a deliberate mismatch makes it fail.
-- [ ] Re-running a past run from its saved Parquet inputs gives the same output (with the same random seed).
+- [x] The contract test runs in CI, and a deliberate mismatch makes it fail.
+- [x] Re-running a past run from its saved Parquet inputs gives the same output (with the same random seed).
 - [ ] F-14 shows at least one 2027 special against its baseline.
 
 ---

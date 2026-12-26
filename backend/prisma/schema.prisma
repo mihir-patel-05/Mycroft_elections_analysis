@@ -1824,3 +1824,243 @@ model PresidentialCandidate {
   @@unique([cycle, key])
   @@map("presidential_candidates")
 }
+
+// The forecasting models' results (specs/022-forecast-models). Python in `models/` writes these tables and no others,
+// and the API only reads them. One run is one row in model_runs and its rows in the tables below. A trigger freezes a
+// run once it is published: its rows can't be changed, added to or deleted.
+// Every margin is Democratic minus Republican in points of the two-party vote, and `sd` is one standard deviation.
+// Null means unknown, never 0 or 50%.
+enum ModelRunStatus {
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+enum ModelPollStatus {
+  /// Two or more pollsters in the window.
+  AVERAGE
+  /// One pollster in the window.
+  TOO_FEW
+  /// Polls exist, none in the window.
+  STALE
+  /// No public polling.
+  NONE
+}
+
+enum ModelForecastStatus {
+  FORECAST
+  /// Every number is null, and `reason` says why.
+  INSUFFICIENT_DATA
+}
+
+enum ModelEvidence {
+  NONE
+  THIN
+  GOOD
+}
+
+enum ModelBacktestSplit {
+  /// The model's settings were chosen by scoring these elections.
+  TUNED_ON
+  /// Scored once, after the settings were fixed.
+  HELD_OUT
+}
+
+model ModelRun {
+  id           String         @id
+  /// "forecast-2028", or "backtest" for a run that only scores the model on past elections.
+  modelKey     String         @map("model_key")
+  modelVersion String         @map("model_version")
+  status       ModelRunStatus @default(RUNNING)
+  /// The day the run looks from: it uses nothing newer.
+  asOf         DateTime       @map("as_of") @db.Date
+  /// Null for a backtest, which covers many elections.
+  electionDay  DateTime?      @map("election_day") @db.Date
+  seed         BigInt
+  nSims        Int?           @map("n_sims")
+  /// Ends in "-dirty" when models/ had changes that were not committed.
+  gitCommit    String         @map("git_commit")
+  /// SHA-256 of the inputs, whatever order they were read in. Null until they are saved.
+  inputHash    String?        @map("input_hash")
+  /// How new each input is: {"polls": "2028-08-30", "gdp": null}. Null when that input was missing.
+  inputDates   Json           @default("{}") @map("input_dates")
+  /// The run's files in the bucket: {"inputs": "bucket:models/inputs/<sha256>.json", ...}.
+  artifacts    Json           @default("{}")
+  /// Why it failed, with addresses and secrets removed.
+  errorSummary String?        @map("error_summary")
+  startedAt    DateTime       @default(now()) @map("started_at") @db.Timestamptz(3)
+  completedAt  DateTime?      @map("completed_at") @db.Timestamptz(3)
+  /// Null until someone asks for the run to be published. The site shows published runs only.
+  publishedAt  DateTime?      @map("published_at") @db.Timestamptz(3)
+
+  leans          ModelLean[]
+  environment    ModelEnvironment[]
+  pollAverages   ModelPollAverage[]
+  forecasts      ModelForecast[]
+  totals         ModelForecastTotals[]
+  nomineeEffects ModelNomineeEffect[]
+  backtests      ModelBacktest[]
+
+  @@index([modelKey, publishedAt(sort: Desc)])
+  @@index([startedAt])
+  @@map("model_runs")
+}
+
+/// How far a place votes from the nation for president.
+model ModelLean {
+  runId     String  @map("run_id")
+  /// "PA", or "ME-02" for the districts that award their own electoral vote.
+  place     String
+  lean      Float
+  /// The error of this lean as a prediction of the next election.
+  sd        Float
+  /// The elections it was worked out from.
+  elections Int[]
+  method    String
+  note      String?
+
+  run ModelRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@id([runId, place])
+  @@map("model_lean")
+}
+
+/// The national margin expected on election day: one row for each part of the estimate, and "combined".
+model ModelEnvironment {
+  runId  String    @map("run_id")
+  /// The part ("approval", "generic_ballot", ...), or "combined".
+  key    String
+  label  String
+  /// What this part alone says. Null when the part is missing.
+  margin Float?
+  sd     Float?
+  /// The part's share of the combined estimate, 0 to 1. A missing part has 0, and "combined" has 1.
+  weight Float
+  /// How new the part's data is.
+  asOf   DateTime? @map("as_of") @db.Date
+  source String
+  detail Json      @default("{}")
+
+  run ModelRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@id([runId, key])
+  @@map("model_environment")
+}
+
+/// A polling average as the run used it.
+model ModelPollAverage {
+  id            BigInt           @id @default(autoincrement())
+  runId         String           @map("run_id")
+  office        HistoricalOffice
+  /// "US", "PA", "ME-02", "PA-07".
+  place         String
+  asOf          DateTime         @map("as_of") @db.Date
+  status        ModelPollStatus
+  margin        Float?
+  /// Sampling and pollster spread only, without the error that all polls share.
+  sd            Float?
+  polls         Int
+  pollsters     Int
+  newestEndDate DateTime?        @map("newest_end_date") @db.Date
+  method        String
+  /// Who the polls named. Both null for a generic ballot.
+  matchupD      String?          @map("matchup_d")
+  matchupR      String?          @map("matchup_r")
+
+  run ModelRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  // NULLS NOT DISTINCT in the migration, so a generic ballot can't be stored twice either.
+  @@unique([runId, office, place, asOf, method, matchupD, matchupR])
+  @@map("model_poll_averages")
+}
+
+/// One place in one office, summarized from the simulations.
+model ModelForecast {
+  runId           String              @map("run_id")
+  office          HistoricalOffice
+  place           String
+  /// A race to fill the rest of a term. A state can hold one beside its regular Senate race.
+  special         Boolean             @default(false)
+  status          ModelForecastStatus
+  mean            Float?
+  /// 10th percentile of the margin.
+  low             Float?
+  /// 90th percentile of the margin.
+  high            Float?
+  /// The share of simulations the Democrat wins, 0 to 1.
+  winProbabilityD Float?              @map("win_probability_d")
+  reason          String?
+
+  run ModelRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@id([runId, office, place, special])
+  @@map("model_forecast")
+}
+
+/// One office added up: electoral votes for president, seats for the Senate and the House.
+model ModelForecastTotals {
+  runId           String           @map("run_id")
+  office          HistoricalOffice
+  /// Who ends up with the office or the chamber, ties settled. The two add up to 1.
+  winProbabilityD Float            @map("win_probability_d")
+  winProbabilityR Float            @map("win_probability_r")
+  /// How often it was level (269-269, 50-50) before the tie was settled.
+  tieProbability  Float            @map("tie_probability")
+  /// [{"d": 270, "probability": 0.012}, ...]: the Democrats' electoral votes or seats, every count that came up.
+  distribution    Json
+  /// What only some offices have: tipping points, a popular vote won and the election lost, how a tie was settled.
+  extras          Json             @default("{}")
+
+  run ModelRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@id([runId, office])
+  @@map("model_forecast_totals")
+}
+
+/// How much better someone runs than a generic nominee of their party. Positive is better for them, whatever the party.
+model ModelNomineeEffect {
+  runId           String          @map("run_id")
+  /// `presidential_candidates.key`.
+  candidateKey    String          @map("candidate_key")
+  party           HistoricalParty
+  effect          Float
+  sd              Float
+  evidence        ModelEvidence
+  polls           Int
+  pollsters       Int
+  homeState       String?         @map("home_state") @db.Char(2)
+  homeStateEffect Float           @map("home_state_effect")
+  /// False: no backtest supports the estimate yet, so the site uses 0 and says so.
+  published       Boolean
+  method          String
+
+  run ModelRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@id([runId, candidateKey])
+  @@map("model_nominee_effects")
+}
+
+/// One score of the model on one past election, beside a simple rival's.
+model ModelBacktest {
+  id           BigInt             @id @default(autoincrement())
+  runId        String             @map("run_id")
+  /// The version that was scored.
+  modelVersion String             @map("model_version")
+  office       HistoricalOffice
+  year         Int
+  split        ModelBacktestSplit
+  /// "brier", "mean_absolute_error", "range_coverage", ...
+  metric       String
+  value        Float
+  /// "same_as_last_time", "uniform_swing". Null for a metric that no rival has.
+  rival        String?
+  rivalValue   Float?             @map("rival_value")
+  /// How many races the score covers.
+  n            Int
+
+  run ModelRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  // NULLS NOT DISTINCT in the migration, for the metrics without a rival.
+  @@unique([runId, modelVersion, office, year, split, metric, rival])
+  @@map("model_backtests")
+}

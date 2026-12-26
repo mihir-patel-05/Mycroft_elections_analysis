@@ -1,0 +1,269 @@
+{
+  "contractVersion": "1",
+  "environment": {
+    "asOf": "2028-09-01",
+    "electionDay": "2028-11-07",
+    "margin": 1.5,
+    "method": "sample",
+    "parts": [
+      {
+        "asOf": "2028-08-30",
+        "detail": {
+          "net": -4.0
+        },
+        "key": "approval",
+        "label": "Approval",
+        "margin": 1.5,
+        "sd": 5.0,
+        "source": "Sample",
+        "weight": 1.0
+      },
+      {
+        "asOf": null,
+        "detail": {
+          "reason": "missing"
+        },
+        "key": "gdp",
+        "label": "The economy",
+        "margin": null,
+        "sd": null,
+        "source": "Sample",
+        "weight": 0
+      }
+    ],
+    "sd": 4.0
+  },
+  "forecasts": [
+    {
+      "high": 7.2,
+      "low": -3.0,
+      "mean": 2.1,
+      "office": "PRESIDENT",
+      "place": "PA",
+      "reason": null,
+      "special": false,
+      "status": "forecast",
+      "winProbabilityD": 0.7
+    },
+    {
+      "high": 3.0,
+      "low": -11.0,
+      "mean": -4.0,
+      "office": "SENATE",
+      "place": "OH",
+      "reason": null,
+      "special": true,
+      "status": "forecast",
+      "winProbabilityD": 0.22
+    },
+    {
+      "high": null,
+      "low": null,
+      "mean": null,
+      "office": "HOUSE",
+      "place": "PA-07",
+      "reason": "New map",
+      "special": false,
+      "status": "insufficient_data",
+      "winProbabilityD": null
+    }
+  ],
+  "leans": [
+    {
+      "elections": [
+        2020,
+        2024
+      ],
+      "lean": 1.25,
+      "method": "sample",
+      "note": null,
+      "place": "PA",
+      "sd": 3.0
+    },
+    {
+      "elections": [
+        2024
+      ],
+      "lean": -9.5,
+      "method": "sample",
+      "note": "One election",
+      "place": "ME-02",
+      "sd": 4.0
+    }
+  ],
+  "nomineeEffects": [
+    {
+      "candidateKey": "democrat-a",
+      "effect": 0.8,
+      "evidence": "thin",
+      "homeState": "PA",
+      "homeStateEffect": 1.0,
+      "method": "sample",
+      "party": "D",
+      "polls": 4,
+      "pollsters": 3,
+      "published": false,
+      "sd": 2.0
+    },
+    {
+      "candidateKey": "republican-b",
+      "effect": 0.0,
+      "evidence": "none",
+      "homeState": null,
+      "homeStateEffect": 0.0,
+      "method": "sample",
+      "party": "R",
+      "polls": 0,
+      "pollsters": 0,
+      "published": false,
+      "sd": 3.0
+    }
+  ],
+  "pollAverages": [
+    {
+      "asOf": "2028-09-01",
+      "margin": 2.5,
+      "matchup": {
+        "d": "Democrat A",
+        "r": "Republican B"
+      },
+      "method": "sample",
+      "newestEndDate": "2028-09-01",
+      "office": "PRESIDENT",
+      "place": "PA",
+      "polls": 4,
+      "pollsters": 4,
+      "sd": 1.5,
+      "status": "average"
+    },
+    {
+      "asOf": "2028-09-01",
+      "margin": -6.0,
+      "matchup": null,
+      "method": "sample",
+      "newestEndDate": "2028-09-01",
+      "office": "PRESIDENT",
+      "place": "ME-02",
+      "polls": 1,
+      "pollsters": 1,
+      "sd": 1.5,
+      "status": "too_few"
+    },
+    {
+      "asOf": "2028-09-01",
+      "margin": null,
+      "matchup": null,
+      "method": "sample",
+      "newestEndDate": "2028-03-01",
+      "office": "PRESIDENT",
+      "place": "OH",
+      "polls": 2,
+      "pollsters": 2,
+      "sd": null,
+      "status": "stale"
+    },
+    {
+      "asOf": "2028-09-01",
+      "margin": null,
+      "matchup": null,
+      "method": "sample",
+      "newestEndDate": null,
+      "office": "PRESIDENT",
+      "place": "WY",
+      "polls": 0,
+      "pollsters": 0,
+      "sd": null,
+      "status": "none"
+    },
+    {
+      "asOf": "2028-09-01",
+      "margin": 1.0,
+      "matchup": null,
+      "method": "sample",
+      "newestEndDate": "2028-09-01",
+      "office": "HOUSE",
+      "place": "US",
+      "polls": 3,
+      "pollsters": 3,
+      "sd": 1.5,
+      "status": "average"
+    }
+  ],
+  "run": {
+    "artifacts": {
+      "inputs": "local:models/inputs/sample.json"
+    },
+    "asOf": "2028-09-01",
+    "electionDay": "2028-11-07",
+    "gitCommit": "sample",
+    "id": "sample-run",
+    "inputDates": {
+      "gdp": null,
+      "polls": "2028-08-30"
+    },
+    "inputHash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "modelKey": "sample",
+    "modelVersion": "made-up-numbers",
+    "nSims": 1000,
+    "seed": "9007199254740993",
+    "startedAt": "2028-09-01T12:00:00.000Z"
+  },
+  "totals": [
+    {
+      "distribution": [
+        {
+          "d": 251,
+          "probability": 0.44
+        },
+        {
+          "d": 269,
+          "probability": 0.01
+        },
+        {
+          "d": 270,
+          "probability": 0.3
+        },
+        {
+          "d": 306,
+          "probability": 0.25
+        }
+      ],
+      "extras": {
+        "popularVoteSplit": {
+          "dWinsVoteOnly": 0.06,
+          "rWinsVoteOnly": 0.01
+        },
+        "tieRule": "Half of the ties go to each party",
+        "tippingPoints": {
+          "ME-02": 0.01,
+          "PA": 0.3
+        }
+      },
+      "office": "PRESIDENT",
+      "tieProbability": 0.01,
+      "winProbabilityD": 0.555,
+      "winProbabilityR": 0.445
+    },
+    {
+      "distribution": [
+        {
+          "d": 49,
+          "probability": 0.5
+        },
+        {
+          "d": 50,
+          "probability": 0.1
+        },
+        {
+          "d": 51,
+          "probability": 0.4
+        }
+      ],
+      "extras": {},
+      "office": "SENATE",
+      "tieProbability": 0.1,
+      "winProbabilityD": 0.45,
+      "winProbabilityR": 0.55
+    }
+  ]
+}
