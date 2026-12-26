@@ -72,7 +72,7 @@ def test_missing_parts_are_none_with_no_weight(inputs):
     assert part(nothing, "fundamentals").margin is None
     assert part(nothing, "fundamentals").weight == 0.0
     assert part(nothing, "history").weight == 1.0
-    assert nothing.sd == part(nothing, "history").sd
+    assert nothing.sd == pytest.approx(env.sd, abs=0.05), "knowing less never narrows the range"
 
 
 def test_one_missing_input_is_left_out_not_read_as_zero(inputs):

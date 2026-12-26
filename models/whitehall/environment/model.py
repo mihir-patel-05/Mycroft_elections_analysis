@@ -162,6 +162,13 @@ def estimate(
         share, sd = _combine(fundamentals.sd, fitted.history_sd)
         margin = share * fundamentals.margin
         parts = [replace(past, weight=1 - share), replace(fundamentals, weight=share)]
+    if without:
+        # The two parts' errors are shared, so dropping one can narrow the range. Not knowing must never look surer.
+        days_left, on_ballot = (election_day - as_of).days, inputs.president_on_ballot
+        full = national_sd(
+            days_left, before_year=election_day.year, president_on_ballot=on_ballot, history=history, settings=settings
+        )
+        sd = max(sd, full)
     return Environment(
         as_of=as_of,
         election_day=election_day,
