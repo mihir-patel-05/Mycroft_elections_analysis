@@ -12,7 +12,7 @@ from whitehall.nominees.model import EffectSettings, FieldMember, effects, match
 from whitehall.polls.types import Poll, PollAnswer, Question
 
 AS_OF = date(2028, 3, 1)
-HOME = (3.0, 1.0)
+HOME = {"PA": (3.0, 2.0), "OH": (3.0, 2.0), "ME": (5.0, 2.0)}
 FIELD = [
     FieldMember("a", "D", "PA"),
     FieldMember("b", "D"),
@@ -217,7 +217,7 @@ def test_an_unpublished_effect_is_zero_with_a_wider_range():
 
 
 def test_the_home_bonus_applies_at_home_only_and_the_parties_pull_apart():
-    shift, sd = matchup_shift(fit([]).values(), "a", "x", home_sd=2)
+    shift, sd = matchup_shift(fit([]).values(), "a", "x", home_effects=HOME)
     at = dict(zip(UNITS, shift, strict=True))
     assert (at["PA"], at["OH"], at["MI"]) == (3, -3, 0)
     wide = dict(zip(UNITS, sd, strict=True))
@@ -227,7 +227,7 @@ def test_the_home_bonus_applies_at_home_only_and_the_parties_pull_apart():
     districts, _ = matchup_shift(
         effects([], [FieldMember("m", "D", "ME")], HOME, as_of=AS_OF), "m", None, ("ME-02", "NH")
     )
-    assert list(districts) == [3, 0]
+    assert list(districts) == [5, 0]  # a smaller state, a bigger bonus
 
 
 def test_someone_outside_the_field_is_an_error():

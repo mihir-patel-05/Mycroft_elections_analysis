@@ -22,7 +22,7 @@ historical head-to-head polls to run that test on. Until then the site uses 0 wi
 """
 
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from math import hypot
@@ -160,7 +160,10 @@ def _matchups(polls: Iterable[Poll], as_of: date, settings: EffectSettings) -> l
 
 
 def _solve(
-    rows: Sequence[_Matchup], homes: dict[tuple[str, str], str | None], home_effect: tuple[float, float], settings
+    rows: Sequence[_Matchup],
+    homes: dict[tuple[str, str], str | None],
+    home_effects: Mapping[str, tuple[float, float]],
+    settings,
 ) -> dict[tuple[str, str], tuple[float, float]]:
     """Each tested nominee's effect and sd, by (party, key). Positive is better for that person, whichever party."""
     column: dict[tuple, int] = {}
@@ -180,9 +183,10 @@ def _solve(
                 continue
             add(i, ("effect", party, key), sign, 0, settings.effect_sd**2)
             add(i, ("pollster", row.pollster, party, key), sign, 0, settings.pollster_sd**2)
-            if row.place != "US" and homes.get((party, key)) == state_of(row.place):
+            if row.place != "US" and (home := homes.get((party, key))) == state_of(row.place):
                 # The home state's own bonus is measured elsewhere; here it only has to be kept out of the effect.
-                add(i, ("home", party, key), sign, home_effect[0], max(home_effect[1], 1e-3) ** 2)
+                bonus, sd = home_effects[home]
+                add(i, ("home", party, key), sign, bonus, max(sd, 1e-3) ** 2)
 
     design = np.zeros((len(rows), len(start)))
     for i, j, sign in entries:
@@ -199,7 +203,7 @@ def _solve(
 def effects(
     polls: Iterable[Poll],
     field: Sequence[FieldMember],
-    home_effect: tuple[float, float],
+    home_effects: Mapping[str, tuple[float, float]],
     *,
     as_of: date,
     publish: bool = False,
@@ -207,16 +211,16 @@ def effects(
 ) -> list[NomineeEffect]:
     """One effect for everyone in `field`, in its order, by one formula.
 
-    `home_effect` is the average home-state bonus and its sd, the same for every candidate and measured from past
-    results by the caller. Someone no survey compares with another nominee of their party gets 0 with the starting sd.
-    Leave `publish` off until a backtest says the poll-based effects beat 0.
+    `home_effects` is the home-state bonus and its sd for a nominee from each state (`lean.home_state`). It depends on
+    the state's size, never on the person. Someone no survey compares with another nominee of their party gets 0
+    with the starting sd. Leave `publish` off until a backtest says the poll-based effects beat 0.
     """
     settings = settings or EffectSettings()
     if wrong := [m.key for m in field if m.party not in ("D", "R")]:
         raise ValueError(f"Nominee effects are for the two major parties: {wrong}")
     homes = {(m.party, m.key): m.home_state for m in field}
     rows = _matchups(_under_field_keys(polls, field), as_of, settings)
-    solved = _solve(rows, homes, home_effect, settings) if rows else {}
+    solved = _solve(rows, homes, home_effects, settings) if rows else {}
 
     in_survey: dict[tuple[str, int], set[str]] = defaultdict(set)
     for row in rows:
@@ -247,7 +251,7 @@ def effects(
                 polls=surveys,
                 pollsters=pollsters,
                 home_state=m.home_state,
-                home_state_effect=home_effect[0] if m.home_state else 0.0,
+                home_state_effect=home_effects[m.home_state][0] if m.home_state else 0.0,
                 published=publish and bool(seen),
                 method=METHOD,
             )
@@ -262,14 +266,14 @@ def matchup_shift(
     units: Sequence[str] = UNITS,
     use_unpublished: bool = False,
     *,
-    home_sd: float = 0.0,
+    home_effects: Mapping[str, tuple[float, float]] | None = None,
     settings: EffectSettings | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """What naming these two adds to the generic margin in each unit, and the extra sd: generic + D's effect - R's.
 
     None is a generic nominee, who adds nothing to either. An effect that isn't published counts as 0 with the starting
-    sd, unless `use_unpublished`. The home-state bonus applies in that state (and its districts) only; `home_sd` is its
-    sd. The extra error is one error shared by every unit, not a new draw in each.
+    sd, unless `use_unpublished`. The home-state bonus applies in that state (and its districts) only; `home_effects`
+    gives its sd. The extra error is one error shared by every unit, not a new draw in each.
     """
     settings = settings or EffectSettings()
     known = {(e.party, e.candidate_key): e for e in effects}
@@ -281,6 +285,7 @@ def matchup_shift(
             raise KeyError(f"No effect for {key} ({party})")
         e = known[party, key]
         effect, sd = (e.effect, e.sd) if e.published or use_unpublished else (0.0, settings.effect_sd)
+        home_sd = home_effects[e.home_state][1] if home_effects and e.home_state else 0.0
         at_home = np.array([e.home_state is not None and state_of(u) == e.home_state for u in units], dtype=bool)
         shift += sign * (effect + at_home * e.home_state_effect)
         variance += np.where(at_home, hypot(sd, home_sd), sd) ** 2
