@@ -1,6 +1,6 @@
 # Phase 2C: how we build the 2028 forecast
 
-**Status:** proposed on Dec 21, 2026. **The parts that need no forecast were built the same day, at the owner's request** (section 10); they aren't deployed yet. The forecast itself isn't built. `Phase_2C.md` says *what* the features are; this file says *how* and *in what order* to build them. Where they differ, the difference is marked **(change)** and needs the owner's yes. `PLAN.md` wins over both.
+**Status:** proposed on Dec 21, 2026. **The parts that need no forecast were built the same day, at the owner's request** (section 10); they aren't deployed yet. The Python models were built on Dec 26 (steps B4 and B5, and the model half of C2 to C4; `specs/022-forecast-models/`). They have no API or page yet. `Phase_2C.md` says *what* the features are; this file says *how* and *in what order* to build them. Where they differ, the difference is marked **(change)** and needs the owner's yes. `PLAN.md` wins over both.
 
 ## 1. The short version
 

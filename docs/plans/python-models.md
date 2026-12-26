@@ -1,6 +1,6 @@
 # The Python forecasting models
 
-**Status:** a guide to what we plan to build, written Dec 21, 2026. No Python model exists yet, and there is no `models/` folder. The features are in `Phase_2C.md`, the build order in `phase-2c-implementation.md`, and the setup in `Phase_dev.md` section 9. Numbers marked *(starting point)* are first guesses for a spec to test, not decisions.
+**Status:** written Dec 21, 2026 as a guide to what we planned. **Models 1 to 8 were built on Dec 26, 2026**, in [`models/`](../../models/README.md) (`specs/022-forecast-models/`). Nothing is published, and no page or API reads them yet. Models 9 and 10 aren't built: there are no final 2028 maps, and election night needs the stored 2026 snapshots. Section 9 says where the code differs from this guide. The features are in `Phase_2C.md`, the build order in `phase-2c-implementation.md`, and the setup in `Phase_dev.md` section 9. Numbers marked *(starting point)* are first guesses for a spec to test, not decisions.
 
 ## 1. The idea in one minute
 
@@ -170,6 +170,20 @@ Every run saves its inputs, version and random seed, so any past forecast can be
 
 ## 8. Questions for you
 
+*These are still open. The code uses the simplest answer to each until you decide: the site's own average for question 1, no old polls for question 2, and simple methods for question 3.*
+
 1. **Polling (model 3):** what is your design, and does it record which nominees each poll tested?
 2. **Old polls (models 6 and 8):** can we use an archive such as FiveThirtyEight's, if its terms allow it?
 3. **Complexity:** are you happy to start with simple methods and add more only when a backtest shows they help? I recommend it.
+
+## 9. What was built differently (Dec 26, 2026)
+
+| Model | This guide | The code |
+|---|---|---|
+| 1 Lean | Average the last few elections | The last two elections, the older one counting a tenth as much, with the nominees' home-state advantage taken out. On 1976 to 2012 it was barely better than using the last election alone |
+| 2 Environment | Approval, generic ballot, special elections, economy | Approval, growth and whether the president's party is in its first term, weighed against the spread of past elections. The generic ballot is shown but carries no weight, and special elections wait for F-14 |
+| 3 Polls | Waits for your design | The site's own average (`polls-avg-v1`) with an error size added, and a trend line that isn't used in the forecast. Your design can replace it |
+| 5 Senate and House | Each state's result plus incumbency | Learned from past races: the state's lean, the last margin for the seat, and an elected incumbent running. The House is experimental |
+| 6 Nominees | A cautious regression | The same, but every effect is 0 today: our polls database can't store presidential matchups yet |
+
+Each run saves its inputs, and `whitehall-forecast rerun` rebuilds it exactly. DuckDB, scikit-learn, GeoPandas and PyMC weren't needed.
