@@ -22,7 +22,7 @@ That reads only the files in the repository, takes about 3 seconds, and writes t
 | `rerun <document>` | Computes a saved run again from its saved inputs, and fails if any number differs |
 | `why <before> <after> --metric win:PA` | Says which input moved a number between two runs |
 | `backtest` | Scores the models on past elections |
-| `publish <run id>` | Shows a run on the site. **It can't be undone or edited:** a correction is a new run |
+| `publish <run id>` | Marks a run as the one to show. **It can't be undone or edited:** a correction is a new run. It has to be a forecast of the day it was made, with its files in the bucket |
 
 `<document>` is the key `run` prints after "Saved as".
 
@@ -33,7 +33,8 @@ That reads only the files in the repository, takes about 3 seconds, and writes t
 | `MODELS_DATABASE_URL` | Main database, read as `models_reader` | `run` needs `--from-files` |
 | `MODELS_POLLS_DATABASE_URL` | Polls database, read as `models_reader` | The same |
 | `MODELS_WRITER_DATABASE_URL` | Main database, written as `models_writer` | The run is kept in files only |
-| `MODELS_ARTIFACT_BUCKET`, `_ENDPOINT`, `_REGION`, `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY` | Where inputs, simulations and documents are saved | They go to `--out` (default `out/`) |
+| `RESULTS_PROVIDER_ENABLED_IDS` | The 2026 results sources the site shows. Copy the API's value | `run` stops. Set it to nothing for no 2026 results |
+| `MODELS_ARTIFACT_BUCKET`, `_ENDPOINT`, `_REGION`, `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY` | Where inputs, simulations and documents are saved | They go to `--out` (default `out/`), and the run can't be published |
 
 `sql/roles.sql` creates the two database roles.
 
@@ -91,6 +92,7 @@ Tests marked `db` are skipped unless `MODELS_TEST_DATABASE_URL` and `MODELS_TEST
 
 ## What it can't do yet
 
+- **The presidential model isn't better than a simple rule yet.** On 2016, 2020 and 2024, moving the last map by one national swing did slightly better ([BACKTESTS.md](BACKTESTS.md)). The Senate and House models did beat the simple rules on single seats.
 - **No polls of the presidential race.** The polls database can't store them yet, so nominee effects are all 0 and the forecast rests on past results, approval and the economy.
 - **Senate race polls aren't used.**
 - **Poll settings are untested.** We hold no historical polls to test them on. Each is marked in the code.

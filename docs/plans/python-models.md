@@ -186,4 +186,6 @@ Every run saves its inputs, version and random seed, so any past forecast can be
 | 5 Senate and House | Each state's result plus incumbency | Learned from past races: the state's lean, the last margin for the seat, and an elected incumbent running. The House is experimental |
 | 6 Nominees | A cautious regression | The same, but every effect is 0 today: our polls database can't store presidential matchups yet |
 
+**How they did.** Scored on elections no setting was chosen on ([`models/BACKTESTS.md`](../../models/BACKTESTS.md)), the presidential model was no better than moving the last map by one national swing. The Senate and House models beat every simple rule on single seats, but not on who controls the chamber. The ranges were wider than they needed to be. None of this could test polls.
+
 Each run saves its inputs, and `whitehall-forecast rerun` rebuilds it exactly. DuckDB, scikit-learn, GeoPandas and PyMC weren't needed.

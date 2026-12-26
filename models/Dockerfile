@@ -1,7 +1,8 @@
 # The 2028 forecasting models (specs/022-forecast-models): one run, then it stops. Not a server.
 #
 #   docker build -t whitehall-models models
-#   docker run --rm -e MODELS_DATABASE_URL -e MODELS_POLLS_DATABASE_URL -e MODELS_WRITER_DATABASE_URL whitehall-models ...
+#   docker run --rm -e MODELS_DATABASE_URL -e MODELS_POLLS_DATABASE_URL -e MODELS_WRITER_DATABASE_URL \
+#     -e RESULTS_PROVIDER_ENABLED_IDS whitehall-models run
 #
 # Built from models/ alone, so the image doesn't have the past-results files in CODE/public/. Here they come from the
 # database (MODELS_DATABASE_URL, common/database.py). The JSON Schemas and the small input tables are in the image.
