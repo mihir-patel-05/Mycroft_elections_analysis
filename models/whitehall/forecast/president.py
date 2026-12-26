@@ -8,7 +8,7 @@ Two choices to know about:
   then mirrors every output exactly: simulation 2k of one run is 2k+1 of the other.
 
 A 269-269 tie goes to the House, which we don't model here. Even-numbered simulations give it to the Democrat and
-odd-numbered ones to the Republican: a fair coin that a party swap mirrors, and one the browser can apply too.
+odd-numbered ones to the Republican: a coin flip that a party swap mirrors, and one the browser can apply too.
 """
 
 from collections.abc import Iterable, Mapping

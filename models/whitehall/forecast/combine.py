@@ -21,8 +21,8 @@ NATIONAL_DRIFT, 0.33 points squared a day. Opinion moves between a poll and the 
     at 50 days and about 4 at 150 to 200, a similar pace. Growth stops at 300 days, the span the figure was made for.
 STATE_DRIFT, 0.39 of that. States also move against the nation. 0.39 is our own: how much relative margins swung between
     elections up to 2012, vote-weighted, compared with the national margin, in points squared.
-ONE_POLLSTER_SD, 3 points of margin, for a TOO_FEW average, which can't average out a pollster's own lean.
-    The Economist's pollster effect: 0.06 on the logit scale, 1.5 points of share.
+
+How far a pollster sits from the others is already in the average's own sd (polls/average.py), also for a lone one.
 """
 
 from collections.abc import Iterable, Mapping
@@ -34,6 +34,7 @@ import polars as pl
 from whitehall.common.places import SPLIT_DISTRICTS, UNITS
 from whitehall.common.types import Environment, Lean, Office, PollAverage, PollStatus
 from whitehall.forecast.covariance import national_weights, relative_parts, weights
+from whitehall.lean.districts import load_districts
 
 METHOD = "combine-v1"
 NATIONAL = "US"
@@ -43,7 +44,6 @@ STATE_BIAS_SD = 2.5
 NATIONAL_DRIFT = (2 * 5) ** 2 / 300
 STATE_DRIFT = 0.39 * NATIONAL_DRIFT
 DRIFT_DAYS = 300
-ONE_POLLSTER_SD = 3.0
 
 
 @dataclass(frozen=True)
@@ -79,10 +79,13 @@ class Estimate:
 
 
 def votes_before(results: pl.DataFrame, target_year: int) -> dict[str, float]:
-    """Two-party votes by place in the last presidential election before `target_year`."""
+    """Two-party votes by place in the last presidential election before `target_year`, with Maine's and Nebraska's
+    districts from their own table: the results files hold states only."""
     past = results.filter(pl.col("office") == "PRESIDENT", pl.col("year") < target_year, pl.col("contested"))
     last = past.filter(pl.col("year") == pl.col("year").max())
-    return {p: float(d + r) for p, d, r in last.select("place", "votes_d", "votes_r").iter_rows()}
+    districts = load_districts().filter(pl.col("year") == last["year"].max()).rename({"district": "place"})
+    columns = ("place", "votes_d", "votes_r")
+    return {p: float(d + r) for table in (districts, last) for p, d, r in table.select(columns).iter_rows()}
 
 
 def shared_poll_sds(days_left: int) -> tuple[float, float]:
@@ -145,7 +148,7 @@ def combine(
         h = np.array([nation if p.place == NATIONAL else np.eye(len(UNITS))[UNITS.index(p.place)] for p in used])
         bias_shared, bias_local = relative_parts(np.full(len(UNITS), state_sd), w)
         bias_shared = bias_shared + national_sd**2 * everywhere
-        own = np.array([p.sd**2 + ONE_POLLSTER_SD**2 * (p.status == PollStatus.TOO_FEW) for p in used])
+        own = np.array([p.sd**2 for p in used])
         poll_shared = h @ bias_shared @ h.T
         poll_local = h @ bias_local @ h.T + np.diag(own)
 

@@ -16,7 +16,7 @@ QUANTILES = (0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95)
 class PresidentialTotals:
     simulations: int
     win_probability_d: float
-    """Ties included, half to each party (president.py). The two chances add up to 1."""
+    """Ties included, each settled by a coin flip (president.py). The two chances add up to 1."""
     win_probability_r: float
     tie_probability: float
     """269-269, before it is settled."""

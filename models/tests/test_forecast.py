@@ -147,7 +147,7 @@ def test_better_and_closer_polls_pull_harder(leans, votes):
     rough = after(poll("WI", 20.0, sd=5.0), 5)
     assert near[0] > rough[0] and near[1] < rough[1]
     alone = after(poll("WI", 20.0, status=PollStatus.TOO_FEW), 5)
-    assert near[0] > alone[0] and near[1] < alone[1]
+    assert alone == near, "a lone pollster's own bias is already in the average's sd"
     assert shared_poll_sds(0) == (2.5, 2.5) and shared_poll_sds(900) == shared_poll_sds(300)
 
 
@@ -296,3 +296,13 @@ def test_the_browsers_file_gives_the_same_winners(leans, votes):
     np.testing.assert_array_equal(outcome(decoded)[0], votes_d)
     np.testing.assert_array_equal(outcome(decoded)[1], winner_d)
     assert np.abs(decoded - sims.margins).max() <= 0.1
+
+
+def test_a_districts_votes_come_from_their_own_table(votes, leans):
+    known = votes_before(results_from_files(), 2028)
+    assert known["ME-01"] > known["ME-02"] > 0, "district 1 casts more votes, so equal weights would move both"
+    flat = {u: Lean(u, lean.lean, lean.sd, lean.elections, lean.method) for u, lean in leans.items()}
+    after = combine(flat, environment(), [], days_left=30, last_votes=votes)
+    for state, districts in (("ME", ("ME-01", "ME-02")), ("NE", ("NE-01", "NE-02", "NE-03"))):
+        shares = np.array([votes[d] for d in districts]) / sum(votes[d] for d in districts)
+        assert shares @ [after.mean[AT[d]] for d in districts] == pytest.approx(after.mean[AT[state]])
