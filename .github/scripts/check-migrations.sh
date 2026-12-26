@@ -53,11 +53,13 @@ one_statement_per_line() {
 #   - ALTER TABLE ... DROP is a column unless it names something else: the word COLUMN is optional.
 #   - UPDATE <table> SET counts anywhere, after a WITH too, but not in ON UPDATE, FOR UPDATE or DO UPDATE SET.
 #   - MERGE can update and delete.
+#   - TRUNCATE before ON or OR is not the statement but its name, in a trigger (BEFORE TRUNCATE ON votes) or a grant.
+#     Both words are reserved, so no table to empty can be called that without quotes.
 #   - A column given a new type is rewritten, and a smaller type can round or cut its values.
 removes_or_rewrites_data() {
   perl -ne '
     print if /\bDROP (?:TABLE|COLUMN|SCHEMA|TYPE|VIEW|MATERIALIZED)\b/i
-      || /\bTRUNCATE /i
+      || /\bTRUNCATE (?!(?:ON|OR) )/i
       || /\bDELETE FROM\b/i
       || /\bMERGE INTO\b/i
       || /\bALTER TABLE\b.*\bDROP\b(?! ?(?:CONSTRAINT|DEFAULT|NOT NULL|IDENTITY|EXPRESSION)\b)/i
