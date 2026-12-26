@@ -1,6 +1,6 @@
 # Phase 2C: Whitehall as a 2028 forecasting tool
 
-Written Dec 21, 2026. **The direction was decided on Dec 21** (`PLAN.md` section 0.2): Whitehall forecasts 2028 as well as analysing 2026. The features, their order and their dates here are still **proposed**, and none has a spec yet.
+Written Dec 21, 2026. **The direction was decided on Dec 21** (`PLAN.md` section 0.2): Whitehall forecasts 2028 as well as analysing 2026. The features, their order and their dates here are still **proposed**. **The models themselves were built on Dec 26** (F-80 to F-84, F-89, F-90 and F-100, `specs/022-forecast-models/`, `models/README.md`); no screen shows them yet.
 
 **Clickable prototype:** [Mycroft Whitehall 2028 forecast prototype](https://claude.ai/artifact/QkV54n7swuVwcvFjceEg7G). It shows these features in Whitehall's own look, with invented data. It is private until shared from the page's Share menu. Its screens are listed in section 4.6, and its sources are in `docs/prototypes/whitehall-forecast/`.
 

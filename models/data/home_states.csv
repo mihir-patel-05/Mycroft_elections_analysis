@@ -1,0 +1,53 @@
+year,office,party,name,home_state,source_url
+1976,PRESIDENT,D,Jimmy Carter,GA,https://www.archives.gov/electoral-college/1976
+1976,PRESIDENT,R,Gerald R. Ford,MI,https://www.archives.gov/electoral-college/1976
+1976,VICE_PRESIDENT,D,Walter F. Mondale,MN,https://www.archives.gov/electoral-college/1976
+1976,VICE_PRESIDENT,R,Robert Dole,KS,https://www.archives.gov/electoral-college/1976
+1980,PRESIDENT,D,Jimmy Carter,GA,https://www.archives.gov/electoral-college/1980
+1980,PRESIDENT,R,Ronald Reagan,CA,https://www.archives.gov/electoral-college/1980
+1980,VICE_PRESIDENT,D,Walter F. Mondale,MN,https://www.archives.gov/electoral-college/1980
+1980,VICE_PRESIDENT,R,George Bush,TX,https://www.archives.gov/electoral-college/1980
+1984,PRESIDENT,D,Walter F. Mondale,MN,https://www.archives.gov/electoral-college/1984
+1984,PRESIDENT,R,Ronald Reagan,CA,https://www.archives.gov/electoral-college/1984
+1984,VICE_PRESIDENT,D,Geraldine A. Ferraro,NY,https://www.archives.gov/electoral-college/1984
+1984,VICE_PRESIDENT,R,George Bush,TX,https://www.archives.gov/electoral-college/1984
+1988,PRESIDENT,D,Michael S. Dukakis,MA,https://www.archives.gov/electoral-college/1988
+1988,PRESIDENT,R,George Bush,TX,https://www.archives.gov/electoral-college/1988
+1988,VICE_PRESIDENT,D,Lloyd Bentsen,TX,https://www.archives.gov/electoral-college/1988
+1988,VICE_PRESIDENT,R,James Danforth Quayle,IN,https://www.archives.gov/electoral-college/1988
+1992,PRESIDENT,D,William J. Clinton,AR,https://www.archives.gov/electoral-college/1992
+1992,PRESIDENT,R,George Bush,TX,https://www.archives.gov/electoral-college/1992
+1992,VICE_PRESIDENT,D,"Albert Gore, Jr.",TN,https://www.archives.gov/electoral-college/1992
+1992,VICE_PRESIDENT,R,James Danforth Quayle,IN,https://www.archives.gov/electoral-college/1992
+1996,PRESIDENT,D,William J. Clinton,AR,https://www.archives.gov/electoral-college/1996
+1996,PRESIDENT,R,Robert Dole,KS,https://www.archives.gov/electoral-college/1996
+1996,VICE_PRESIDENT,D,"Albert Gore, Jr.",TN,https://www.archives.gov/electoral-college/1996
+1996,VICE_PRESIDENT,R,Jack Kemp,NY,https://www.archives.gov/electoral-college/1996
+2000,PRESIDENT,D,"Albert Gore, Jr.",TN,https://www.archives.gov/electoral-college/2000
+2000,PRESIDENT,R,George W. Bush,TX,https://www.archives.gov/electoral-college/2000
+2000,VICE_PRESIDENT,D,Joseph Lieberman,CT,https://www.archives.gov/electoral-college/2000
+2000,VICE_PRESIDENT,R,Richard B. Cheney,WY,https://www.archives.gov/electoral-college/2000
+2004,PRESIDENT,D,John F. Kerry,MA,https://www.archives.gov/electoral-college/2004
+2004,PRESIDENT,R,George W. Bush,TX,https://www.archives.gov/electoral-college/2004
+2004,VICE_PRESIDENT,D,John Edwards,NC,https://www.archives.gov/electoral-college/2004
+2004,VICE_PRESIDENT,R,Richard B. Cheney,WY,https://www.archives.gov/electoral-college/2004
+2008,PRESIDENT,D,Barack Obama,IL,https://www.archives.gov/electoral-college/2008
+2008,PRESIDENT,R,John McCain,AZ,https://www.archives.gov/electoral-college/2008
+2008,VICE_PRESIDENT,D,Joe Biden,DE,https://www.archives.gov/electoral-college/2008
+2008,VICE_PRESIDENT,R,Sarah Palin,AK,https://www.archives.gov/electoral-college/2008
+2012,PRESIDENT,D,Barack Obama,IL,https://www.archives.gov/electoral-college/2012
+2012,PRESIDENT,R,Mitt Romney,MA,https://www.archives.gov/electoral-college/2012
+2012,VICE_PRESIDENT,D,Joe Biden,DE,https://www.archives.gov/electoral-college/2012
+2012,VICE_PRESIDENT,R,Paul Ryan,WI,https://www.archives.gov/electoral-college/2012
+2016,PRESIDENT,D,Hillary Clinton,NY,https://www.archives.gov/electoral-college/2016
+2016,PRESIDENT,R,Donald Trump,NY,https://www.archives.gov/electoral-college/2016
+2016,VICE_PRESIDENT,D,Tim Kaine,VA,https://www.archives.gov/electoral-college/2016
+2016,VICE_PRESIDENT,R,Mike Pence,IN,https://www.archives.gov/electoral-college/2016
+2020,PRESIDENT,D,Joseph R. Biden Jr.,DE,https://www.archives.gov/electoral-college/2020
+2020,PRESIDENT,R,Donald J. Trump,FL,https://www.archives.gov/electoral-college/2020
+2020,VICE_PRESIDENT,D,Kamala D. Harris,CA,https://www.archives.gov/electoral-college/2020
+2020,VICE_PRESIDENT,R,Michael R. Pence,IN,https://www.archives.gov/electoral-college/2020
+2024,PRESIDENT,D,Kamala D. Harris,CA,https://www.archives.gov/electoral-college/2024
+2024,PRESIDENT,R,Donald J. Trump,FL,https://www.archives.gov/electoral-college/2024
+2024,VICE_PRESIDENT,D,Tim Walz,MN,https://www.archives.gov/electoral-college/2024
+2024,VICE_PRESIDENT,R,JD Vance,OH,https://www.archives.gov/electoral-college/2024

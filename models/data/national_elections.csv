@@ -1,0 +1,21 @@
+year,election_day,votes_d,votes_r,president,president_party,terms_in_a_row,president_on_ballot,president_withdrew_on,source_url
+1948,1948-11-02,24105810,21970064,Harry S. Truman,D,4,true,,https://www.presidency.ucsb.edu/statistics/elections/1948
+1952,1952-11-04,27314992,33777945,Harry S. Truman,D,5,false,1952-03-29,https://www.presidency.ucsb.edu/statistics/elections/1952
+1956,1956-11-06,26022752,35590472,Dwight D. Eisenhower,R,1,true,,https://www.presidency.ucsb.edu/statistics/elections/1956
+1960,1960-11-08,34226731,34108157,Dwight D. Eisenhower,R,2,false,,https://www.presidency.ucsb.edu/statistics/elections/1960
+1964,1964-11-03,43129566,27178188,Lyndon B. Johnson,D,1,true,,https://www.presidency.ucsb.edu/statistics/elections/1964
+1968,1968-11-05,31275166,31785480,Lyndon B. Johnson,D,2,false,1968-03-31,https://www.presidency.ucsb.edu/statistics/elections/1968
+1972,1972-11-07,29170383,47169911,Richard M. Nixon,R,1,true,,https://www.presidency.ucsb.edu/statistics/elections/1972
+1976,1976-11-02,40830763,39147793,Gerald R. Ford,R,2,true,,https://www.presidency.ucsb.edu/statistics/elections/1976
+1980,1980-11-04,35483883,43904153,Jimmy Carter,D,1,true,,https://www.presidency.ucsb.edu/statistics/elections/1980
+1984,1984-11-06,37577185,54455075,Ronald Reagan,R,1,true,,https://www.presidency.ucsb.edu/statistics/elections/1984
+1988,1988-11-08,41809074,48886097,Ronald Reagan,R,2,false,,https://www.presidency.ucsb.edu/statistics/elections/1988
+1992,1992-11-03,44909326,39103882,George Bush,R,3,true,,https://www.presidency.ucsb.edu/statistics/elections/1992
+1996,1996-11-05,47402357,39198755,William J. Clinton,D,1,true,,https://www.presidency.ucsb.edu/statistics/elections/1996
+2000,2000-11-07,50992335,50455156,William J. Clinton,D,2,false,,https://www.presidency.ucsb.edu/statistics/elections/2000
+2004,2004-11-02,59028444,62040610,George W. Bush,R,1,true,,https://www.presidency.ucsb.edu/statistics/elections/2004
+2008,2008-11-04,69456897,59934814,George W. Bush,R,2,false,,https://www.presidency.ucsb.edu/statistics/elections/2008
+2012,2012-11-06,65899660,60932152,Barack Obama,D,1,true,,https://www.presidency.ucsb.edu/statistics/elections/2012
+2016,2016-11-08,65788564,62955340,Barack Obama,D,2,false,,https://www.presidency.ucsb.edu/statistics/elections/2016
+2020,2020-11-03,81268773,74216728,Donald J. Trump,R,1,true,,https://www.presidency.ucsb.edu/statistics/elections/2020
+2024,2024-11-05,75019230,77303568,Joseph R. Biden,D,1,false,2024-07-21,https://www.presidency.ucsb.edu/statistics/elections/2024
