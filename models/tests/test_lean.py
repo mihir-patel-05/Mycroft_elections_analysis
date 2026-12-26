@@ -7,7 +7,7 @@ from whitehall.common.places import DISTRICTS, STATES, UNITS
 from whitehall.common.results import REPO, SCHEMA, results_from_files, swap_parties, two_party_margin
 from whitehall.lean.districts import load_districts, swap_district_parties
 from whitehall.lean.history import HOME_STATES, read_history
-from whitehall.lean.home_state import home_state_effect
+from whitehall.lean.home_state import HomeEffect, home_state_effect
 from whitehall.lean.model import DEFAULT, LeanSettings, presidential_leans
 from whitehall.lean.tune import LAST_TUNING_YEAR, SAME_AS_LAST, average_errors, typical_miss
 
@@ -39,7 +39,7 @@ def made_up(margins: dict[int, dict[str, float]]) -> pl.DataFrame:
 def test_a_lean_worked_out_by_hand():
     results = made_up({2004: {"PA": 20, "OH": -20}, 2008: {"PA": 10, "OH": -10}})
     settings = LeanSettings(
-        elections=2, decay=0.5, remove_home_state=False, error_elections=4, error_prior=4, offset_error=3,
+        elections=2, decay=0.5, home_effect=HomeEffect.NONE, error_elections=4, error_prior=4, offset_error=3,
         offset_unknown=10,
     )  # fmt: skip
     leans = presidential_leans(results, 2012, districts=NO_DISTRICTS, settings=settings)

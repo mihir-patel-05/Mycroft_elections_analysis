@@ -9,7 +9,7 @@ from whitehall.common.places import DISTRICTS, STATES, UNITS, state_of
 from whitehall.common.types import Lean
 from whitehall.lean.districts import average_offset, load_districts, offsets_by_year
 from whitehall.lean.history import History, read_history
-from whitehall.lean.home_state import effect_from
+from whitehall.lean.home_state import HomeEffect, can_measure, effects_from
 
 METHOD = "lean-v1"
 
@@ -22,8 +22,8 @@ class LeanSettings:
     """How many past elections the average uses."""
     decay: float
     """Each earlier election counts this much of the one after it."""
-    remove_home_state: bool
-    """Take the nominee's home-state effect out of past margins, so it isn't mistaken for the state's own lean."""
+    home_effect: HomeEffect
+    """The home-state effect taken out of past margins, so it isn't mistaken for the state's own lean."""
     error_elections: int
     """The error is measured on this many of the latest elections."""
     error_prior: float
@@ -38,7 +38,7 @@ class LeanSettings:
 DEFAULT = LeanSettings(
     elections=2,  # 6.87. Using only the last election gives 6.89; a third changes nothing (6.87).
     decay=0.1,  # The best tried. More weight on older elections is worse: 6.98 at one third, 7.11 at one half.
-    remove_home_state=True,  # 6.87 with, 6.94 without.
+    home_effect=HomeEffect.FLAT,
     error_elections=4,  # States swing less than they did in the 1980s; all elections gives a worse fit.
     error_prior=4.0,  # Beats one error size for every state; within 0.003 of the best tried and steadier.
     offset_error=2.8,  # Five districts, 1980 to 2012.
@@ -73,14 +73,19 @@ def presidential_leans(
 
 def state_leans(history: History, settings: LeanSettings) -> np.ndarray:
     """The lean expected in the election after `history`, by state."""
-    relative = history.relative
-    # The effect can only be measured once a home state has changed hands. Before that, margins stay as they are.
-    if settings.remove_home_state and np.diff(history.home, axis=0).any():
-        effect, _ = effect_from(history)
-        relative = relative - effect * history.home
-    recent = relative[-settings.elections :]
+    effects, _ = _home_effects(history, settings)
+    return _recent_average(history.relative - effects * history.home, settings)
+
+
+def _recent_average(values: np.ndarray, settings: LeanSettings) -> np.ndarray:
+    recent = values[-settings.elections :]
     weights = settings.decay ** np.arange(len(recent), dtype=float)[::-1]
     return weights @ recent / weights.sum()
+
+
+def _home_effects(history: History, settings: LeanSettings) -> tuple[np.ndarray, np.ndarray]:
+    # The effect can only be measured once a home state has changed hands. Before that, margins stay as they are.
+    return effects_from(history, settings.home_effect if can_measure(history) else HomeEffect.NONE)
 
 
 def lean_errors(history: History, settings: LeanSettings) -> np.ndarray:
@@ -94,10 +99,15 @@ def lean_errors(history: History, settings: LeanSettings) -> np.ndarray:
 
 
 def state_sds(history: History, settings: LeanSettings) -> np.ndarray:
-    """The error to expect next time: the recent all-state error, blended with the state's own."""
+    """The error to expect next time: the recent all-state error blended with the state's own.
+
+    Where a home-state effect was taken out, not knowing that effect exactly makes the lean less sure too.
+    """
     squared = lean_errors(history, settings)[-settings.error_elections :] ** 2
     prior = settings.error_prior
-    return np.sqrt((prior * squared.mean() + squared.sum(axis=0)) / (prior + len(squared)))
+    miss = np.sqrt((prior * squared.mean() + squared.sum(axis=0)) / (prior + len(squared)))
+    _, effect_errors = _home_effects(history, settings)
+    return np.hypot(miss, _recent_average(history.home, settings) * effect_errors)
 
 
 def _district_lean(place: str, state: Lean, by_year: dict[int, float], settings: LeanSettings) -> Lean:

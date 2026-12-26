@@ -22,10 +22,12 @@ class History:
     """The state's two-party margin minus the nation's."""
     home: np.ndarray
     """+1 in the Democratic nominee's home state, -1 in the Republican's, 0 elsewhere (and when both are from one)."""
+    size: np.ndarray
+    """The state's share of the national two-party vote. The shares of an election add up to 1."""
 
     def before(self, year: int) -> "History":
         n = sum(y < year for y in self.years)
-        return History(self.years[:n], self.relative[:n], self.home[:n])
+        return History(self.years[:n], self.relative[:n], self.home[:n], self.size[:n])
 
 
 def read_history(results: pl.DataFrame, before_year: int) -> History:
@@ -35,6 +37,7 @@ def read_history(results: pl.DataFrame, before_year: int) -> History:
     years = tuple(sorted(national))
     relative = np.empty((len(years), len(STATES)))
     home = np.zeros_like(relative)
+    size = np.empty_like(relative)
     for i, year in enumerate(years):
         race = races.filter(pl.col("year") == year)
         margins = dict(race.select("place", "margin").iter_rows())
@@ -42,10 +45,12 @@ def read_history(results: pl.DataFrame, before_year: int) -> History:
         if missing:
             raise ValueError(f"{year} has no presidential margin for {', '.join(missing)}")
         relative[i] = [margins[s] - national[year] for s in STATES]
+        votes = {s: d + r for s, d, r in race.select("place", "votes_d", "votes_r").iter_rows()}
+        size[i] = [votes[s] / sum(votes[s] for s in STATES) for s in STATES]
         names = race.row(0, named=True)
         for sign, name in ((1, names["name_d"]), (-1, names["name_r"])):
             home[i, STATES.index(_home_state(year, name))] += sign
-    return History(years, relative, home)
+    return History(years, relative, home, size)
 
 
 @cache

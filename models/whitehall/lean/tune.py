@@ -14,14 +14,14 @@ from whitehall.common.places import CENSUS_DIVISIONS, DIVISION_OF, STATES
 from whitehall.common.results import results_from_files
 from whitehall.lean.districts import average_offset, load_districts, offsets_by_year
 from whitehall.lean.history import History, read_history
-from whitehall.lean.home_state import effect_from
+from whitehall.lean.home_state import HomeEffect, effects_from, home_state_effect, home_state_effects
 from whitehall.lean.model import DEFAULT, LeanSettings, lean_errors, state_leans, state_sds
 
 LAST_TUNING_YEAR = 2012
 FIRST_TARGET = 1984  # two elections before it, so an average has something to average
 FIRST_SD_TARGET = 1992  # three past errors before it
 
-SAME_AS_LAST = replace(DEFAULT, elections=1, remove_home_state=False)
+SAME_AS_LAST = replace(DEFAULT, elections=1, home_effect=HomeEffect.NONE)
 
 
 def typical_miss(errors: np.ndarray) -> float:
@@ -44,6 +44,21 @@ def pulled_errors(history: History, settings: LeanSettings, share: float, toward
             goal = to_mean @ lean if toward_division else 0.0
             rows.append(actual - ((1 - share) * lean + share * goal))
     return np.array(rows)
+
+
+def near_home_errors(history: History, settings: LeanSettings) -> np.ndarray:
+    """The misses in states a nominee came from in the election or the two before it.
+
+    Here the target's own nominees get their effect back, as the forecast gives it, so this scores the effect itself.
+    """
+    misses = []
+    for i, year in enumerate(history.years):
+        if year >= FIRST_TARGET:
+            past = history.before(year)
+            effects, _ = effects_from(past, settings.home_effect)
+            miss = history.relative[i] - state_leans(past, settings) - effects * history.home[i]
+            misses.extend(miss[(history.home[i - 2 : i + 1] != 0).any(axis=0)])
+    return np.array(misses)
 
 
 def sd_fit(history: History, settings: LeanSettings) -> tuple[float, float]:
@@ -77,13 +92,22 @@ def main() -> None:
 
     print(f"Typical miss, {FIRST_TARGET} to {LAST_TUNING_YEAR}, points\n")
     print(f"{typical_miss(average_errors(history, SAME_AS_LAST)):6.3f}  same as last election (the simple rival)")
-    for remove in (False, True):
-        print(f"\nHome-state effect {'removed' if remove else 'left in'}")
-        print(
-            f"{typical_miss(average_errors(history, replace(SAME_AS_LAST, remove_home_state=remove))):6.3f}  last one"
-        )
+    print("\nThe home-state effect taken out of past margins, with the chosen average")
+    print("   all   near home   gain on none, in squared miss per election (standard error)")
+    none = average_errors(history, replace(DEFAULT, home_effect=HomeEffect.NONE))
+    for form in HomeEffect:
+        tried = replace(DEFAULT, home_effect=form)
+        errors = average_errors(history, tried)
+        gain = (none**2 - errors**2).mean(axis=1)
+        noise = gain.std(ddof=1) / len(gain) ** 0.5
+        near = typical_miss(near_home_errors(history, tried))
+        print(f"{typical_miss(errors):6.3f}  {near:6.3f}   {gain.mean():+.2f} ({noise:.2f})  {form}")
+
+    for form in (HomeEffect.NONE, HomeEffect.FLAT, HomeEffect.SIZE):
+        print(f"\nHome-state effect: {form}")
+        print(f"{typical_miss(average_errors(history, replace(SAME_AS_LAST, home_effect=form))):6.3f}  last one")
         for elections, decay in product((2, 3, 4), (0.05, 0.1, 0.15, 0.25, 0.33, 0.5, 1.0)):
-            tried = replace(DEFAULT, elections=elections, decay=decay, remove_home_state=remove)
+            tried = replace(DEFAULT, elections=elections, decay=decay, home_effect=form)
             print(
                 f"{typical_miss(average_errors(history, tried)):6.3f}  last {elections}, each worth {decay} of the next"
             )
@@ -99,8 +123,12 @@ def main() -> None:
         blend = "one size for all" if prior == 1e9 else f"all-state error counts as {prior:.0f}"
         print(f"{score:7.3f} {inside:5.0%}  last {recent} elections, {blend}")
 
-    effect, error = effect_from(history)
-    print(f"\nHome-state effect {effect:.2f}, standard error {error:.2f}")
+    print("\nHome-state effect (standard error), measured on 1976 to 2012")
+    for form in (HomeEffect.FLAT, HomeEffect.SIZE, HomeEffect.SHRUNK):
+        effects = home_state_effects(results, LAST_TUNING_YEAR + 1, form)
+        shown = {"average": home_state_effect(results, LAST_TUNING_YEAR + 1, form), **effects}
+        some = ("average", "CA", "TX", "IL", "MA", "AZ", "DE")
+        print(f"{form:>7}: " + ", ".join(f"{s} {shown[s][0]:.1f} ({shown[s][1]:.1f})" for s in some))
     moved, size = district_offset_errors(offsets_by_year(load_districts(), LAST_TUNING_YEAR + 1), DEFAULT)
     print(f"District gap to its state: moves {moved:.2f} from its average, usual size {size:.2f}")
 
