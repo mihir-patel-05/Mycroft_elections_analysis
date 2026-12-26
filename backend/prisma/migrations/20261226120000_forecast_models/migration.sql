@@ -248,6 +248,25 @@ BEGIN
   RETURN CASE TG_OP WHEN 'DELETE' THEN OLD ELSE NEW END;
 END $$;
 
+-- A run is published after it has finished, never as it is added.
+CREATE FUNCTION "model_run_starts_unpublished"() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW."published_at" IS NOT NULL THEN
+    RAISE EXCEPTION 'Model run % can not start out published', NEW."id" USING ERRCODE = 'restrict_violation';
+  END IF;
+  RETURN NEW;
+END $$;
+
+-- TRUNCATE skips the triggers for each row.
+CREATE FUNCTION "model_tables_keep_published"() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM "model_runs" WHERE "published_at" IS NOT NULL) THEN
+    RAISE EXCEPTION '% holds published model runs, so it can not be emptied', TG_TABLE_NAME USING ERRCODE = 'restrict_violation';
+  END IF;
+  RETURN NULL;
+END $$;
+
+CREATE TRIGGER "model_runs_start_unpublished" BEFORE INSERT ON "model_runs" FOR EACH ROW EXECUTE FUNCTION "model_run_starts_unpublished"();
 CREATE TRIGGER "model_runs_frozen" BEFORE UPDATE OR DELETE ON "model_runs" FOR EACH ROW EXECUTE FUNCTION "model_run_frozen"();
 CREATE TRIGGER "model_lean_frozen" BEFORE INSERT OR UPDATE OR DELETE ON "model_lean" FOR EACH ROW EXECUTE FUNCTION "model_rows_frozen"();
 CREATE TRIGGER "model_environment_frozen" BEFORE INSERT OR UPDATE OR DELETE ON "model_environment" FOR EACH ROW EXECUTE FUNCTION "model_rows_frozen"();
@@ -256,3 +275,11 @@ CREATE TRIGGER "model_forecast_frozen" BEFORE INSERT OR UPDATE OR DELETE ON "mod
 CREATE TRIGGER "model_forecast_totals_frozen" BEFORE INSERT OR UPDATE OR DELETE ON "model_forecast_totals" FOR EACH ROW EXECUTE FUNCTION "model_rows_frozen"();
 CREATE TRIGGER "model_nominee_effects_frozen" BEFORE INSERT OR UPDATE OR DELETE ON "model_nominee_effects" FOR EACH ROW EXECUTE FUNCTION "model_rows_frozen"();
 CREATE TRIGGER "model_backtests_frozen" BEFORE INSERT OR UPDATE OR DELETE ON "model_backtests" FOR EACH ROW EXECUTE FUNCTION "model_rows_frozen"();
+CREATE TRIGGER "model_runs_not_emptied" BEFORE TRUNCATE ON "model_runs" FOR EACH STATEMENT EXECUTE FUNCTION "model_tables_keep_published"();
+CREATE TRIGGER "model_lean_not_emptied" BEFORE TRUNCATE ON "model_lean" FOR EACH STATEMENT EXECUTE FUNCTION "model_tables_keep_published"();
+CREATE TRIGGER "model_environment_not_emptied" BEFORE TRUNCATE ON "model_environment" FOR EACH STATEMENT EXECUTE FUNCTION "model_tables_keep_published"();
+CREATE TRIGGER "model_poll_averages_not_emptied" BEFORE TRUNCATE ON "model_poll_averages" FOR EACH STATEMENT EXECUTE FUNCTION "model_tables_keep_published"();
+CREATE TRIGGER "model_forecast_not_emptied" BEFORE TRUNCATE ON "model_forecast" FOR EACH STATEMENT EXECUTE FUNCTION "model_tables_keep_published"();
+CREATE TRIGGER "model_forecast_totals_not_emptied" BEFORE TRUNCATE ON "model_forecast_totals" FOR EACH STATEMENT EXECUTE FUNCTION "model_tables_keep_published"();
+CREATE TRIGGER "model_nominee_effects_not_emptied" BEFORE TRUNCATE ON "model_nominee_effects" FOR EACH STATEMENT EXECUTE FUNCTION "model_tables_keep_published"();
+CREATE TRIGGER "model_backtests_not_emptied" BEFORE TRUNCATE ON "model_backtests" FOR EACH STATEMENT EXECUTE FUNCTION "model_tables_keep_published"();
