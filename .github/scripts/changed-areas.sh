@@ -53,7 +53,7 @@ touches '^(backend|CODE|e2e)/' && e2e=true
 touches '^(ops/db-backup/|backend/prisma/)' && backup=true
 touches '(^|/)package(-lock)?\.json$' && audit=true
 # The models' tests read the past results, the tables and shapes the backend owns, and a few of its formulas and files.
-touches '^(models/|CODE/public/data/past-results/|CODE/src/features/simulator/|backend/prisma/|backend/src/features/(forecast|history)/|backend/src/services/polls/|backend/src/scripts/import-past-results\.ts$)' && models=true
+touches '^(models/|CODE/public/data/past-results/|CODE/src/features/(simulator/|whitehall/seats2028\.ts$)|backend/prisma/|backend/src/features/(forecast/|history/|election-results/(final-status|read-model)\.ts$)|backend/src/services/polls/|backend/src/scripts/import-past-results\.ts$)' && models=true
 
 images=()
 [[ "$backend" == true ]] && images+=('"backend"')
