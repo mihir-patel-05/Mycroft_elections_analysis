@@ -2001,14 +2001,14 @@ model ModelForecast {
 model ModelForecastTotals {
   runId           String           @map("run_id")
   office          HistoricalOffice
-  /// The chance that a party has more electoral votes or seats than the other, and that they are level. The three add
-  /// up to 1. Who then holds the office or the chamber is in `extras`.
+  /// Who ends up with the office or the chamber, ties settled. The two add up to 1.
   winProbabilityD Float            @map("win_probability_d")
   winProbabilityR Float            @map("win_probability_r")
+  /// How often it was level (269-269, 50-50) before the tie was settled.
   tieProbability  Float            @map("tie_probability")
   /// [{"d": 270, "probability": 0.012}, ...]: the Democrats' electoral votes or seats, every count that came up.
   distribution    Json
-  /// What only some offices have: tipping points, a popular vote won and the election lost, control of the chamber.
+  /// What only some offices have: tipping points, a popular vote won and the election lost, how a tie was settled.
   extras          Json             @default("{}")
 
   run ModelRun @relation(fields: [runId], references: [id], onDelete: Cascade)

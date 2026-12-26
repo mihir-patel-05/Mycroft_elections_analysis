@@ -90,9 +90,10 @@ export const SeatForecastSchema = z.discriminatedUnion('status', [
 
 export const OfficeTotalsSchema = z.strictObject({
   office: Office,
-  /** More electoral votes or seats than the other party, or level with it. The three add up to 1. */
+  /** Who ends up with the office or the chamber, ties settled. The two add up to 1. */
   winProbabilityD: Probability,
   winProbabilityR: Probability,
+  /** How often it was level (269-269, 50-50) before `extras.tieRule` settled it. */
   tieProbability: Probability,
   /** The Democrats' electoral votes or seats: every count that came up, and how often. */
   distribution: z.array(z.strictObject({ d: Count, probability: Probability })).min(1),
@@ -102,8 +103,8 @@ export const OfficeTotalsSchema = z.strictObject({
     tippingPoints: z.record(z.string(), Probability).optional(),
     /** The popular vote won and the election lost. */
     popularVoteSplit: z.strictObject({ dWinsVoteOnly: Probability, rWinsVoteOnly: Probability }).optional(),
-    /** Who holds the office or the chamber once a tie is settled. */
-    control: z.strictObject({ probabilityD: Probability, tieRule: Text }).optional(),
+    /** How a tie was settled. */
+    tieRule: Text.optional(),
   }),
 });
 

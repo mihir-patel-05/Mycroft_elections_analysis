@@ -52,15 +52,16 @@ class OfficeTotals:
 
     office: Office
     win_probability_d: float
-    """More electoral votes or seats than the other party. With `r` and `tie` it adds up to 1."""
+    """Who ends up with the office or the chamber, ties settled. `d` and `r` add up to 1."""
     win_probability_r: float
     tie_probability: float
+    """How often it was level (269-269, 50-50) before the tie was settled."""
     distribution: Mapping[int, float]
     """How often each count of Democratic electoral votes or seats came up."""
     extras: Mapping[str, Any] = field(default_factory=dict)
     """What only some offices have. The contract fixes the shape of three names:
     tipping_points {place: probability}, popular_vote_split {d_wins_vote_only, r_wins_vote_only} and
-    control {probability_d, tie_rule}."""
+    tie_rule, the words for how a tie was settled."""
 
 
 def _camel(name: str) -> str:
@@ -101,7 +102,7 @@ def _poll_average(average: PollAverage) -> dict:
 
 
 def _totals(totals: OfficeTotals) -> dict:
-    chances = totals.win_probability_d + totals.win_probability_r + totals.tie_probability
+    chances = totals.win_probability_d + totals.win_probability_r
     for what, total in (("chances", chances), ("distribution", sum(totals.distribution.values()))):
         if not abs(total - 1) < SUM_TOLERANCE:
             raise ContractError(f"{totals.office}: the {what} add up to {total}, not 1")

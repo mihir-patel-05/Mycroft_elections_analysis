@@ -212,7 +212,7 @@ ALTER TABLE "model_forecast" ADD CONSTRAINT "model_forecast_missing" CHECK (
 
 ALTER TABLE "model_forecast_totals" ADD CONSTRAINT "model_forecast_totals_probabilities" CHECK (
   "win_probability_d" BETWEEN 0 AND 1 AND "win_probability_r" BETWEEN 0 AND 1 AND "tie_probability" BETWEEN 0 AND 1
-  AND abs("win_probability_d" + "win_probability_r" + "tie_probability" - 1) < 0.000001
+  AND abs("win_probability_d" + "win_probability_r" - 1) < 0.000001
 );
 
 ALTER TABLE "model_nominee_effects" ADD CONSTRAINT "model_nominee_effects_points" CHECK ("effect" BETWEEN -100 AND 100 AND "home_state_effect" BETWEEN -100 AND 100 AND "sd" BETWEEN 0 AND 100);

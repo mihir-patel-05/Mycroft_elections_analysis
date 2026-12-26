@@ -777,24 +777,9 @@
                 ],
                 "additionalProperties": false
               },
-              "control": {
-                "type": "object",
-                "properties": {
-                  "probabilityD": {
-                    "type": "number",
-                    "minimum": 0,
-                    "maximum": 1
-                  },
-                  "tieRule": {
-                    "type": "string",
-                    "minLength": 1
-                  }
-                },
-                "required": [
-                  "probabilityD",
-                  "tieRule"
-                ],
-                "additionalProperties": false
+              "tieRule": {
+                "type": "string",
+                "minLength": 1
               }
             },
             "additionalProperties": {}

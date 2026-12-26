@@ -82,14 +82,14 @@ def sample_parts() -> dict:
         ],
         "totals": [
             OfficeTotals(
-                Office.PRESIDENT, 0.55, 0.44, 0.01, {251: 0.44, 269: 0.01, 270: 0.3, 306: 0.25},
+                Office.PRESIDENT, 0.555, 0.445, 0.01, {251: 0.44, 269: 0.01, 270: 0.3, 306: 0.25},
                 {
                     "tipping_points": {"PA": 0.3, "ME-02": 0.01},
                     "popular_vote_split": {"d_wins_vote_only": 0.06, "r_wins_vote_only": 0.01},
-                    "control": {"probability_d": 0.55, "tie_rule": "The House chooses, and it is counted Republican"},
+                    "tie_rule": "Half of the ties go to each party",
                 },
             ),
-            OfficeTotals(Office.SENATE, 0.4, 0.5, 0.1, {49: 0.5, 50: 0.1, 51: 0.4}),
+            OfficeTotals(Office.SENATE, 0.45, 0.55, 0.1, {49: 0.5, 50: 0.1, 51: 0.4}),
         ],
         "nominee_effects": [
             NomineeEffect("democrat-a", "D", 0.8, 2.0, Evidence.THIN, 4, 3, "PA", 1.0, False, "sample"),
@@ -146,7 +146,7 @@ def test_a_mismatch_is_refused(path, value):
 def test_numbers_that_do_not_add_up_are_refused():
     totals = sample_parts()["totals"][1]
     with pytest.raises(ContractError, match="chances add up"):
-        to_document(RUN, totals=[replace(totals, tie_probability=0.3)])
+        to_document(RUN, totals=[replace(totals, win_probability_d=0.5)])
     with pytest.raises(ContractError, match="distribution add up"):
         to_document(RUN, totals=[replace(totals, distribution={50: 0.5})])
     with pytest.raises(ContractError, match="range runs"):

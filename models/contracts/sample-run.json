@@ -229,14 +229,11 @@
         }
       ],
       "extras": {
-        "control": {
-          "probabilityD": 0.55,
-          "tieRule": "The House chooses, and it is counted Republican"
-        },
         "popularVoteSplit": {
           "dWinsVoteOnly": 0.06,
           "rWinsVoteOnly": 0.01
         },
+        "tieRule": "Half of the ties go to each party",
         "tippingPoints": {
           "ME-02": 0.01,
           "PA": 0.3
@@ -244,8 +241,8 @@
       },
       "office": "PRESIDENT",
       "tieProbability": 0.01,
-      "winProbabilityD": 0.55,
-      "winProbabilityR": 0.44
+      "winProbabilityD": 0.555,
+      "winProbabilityR": 0.445
     },
     {
       "distribution": [
@@ -265,8 +262,8 @@
       "extras": {},
       "office": "SENATE",
       "tieProbability": 0.1,
-      "winProbabilityD": 0.4,
-      "winProbabilityR": 0.5
+      "winProbabilityD": 0.45,
+      "winProbabilityR": 0.55
     }
   ]
 }
