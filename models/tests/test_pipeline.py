@@ -185,6 +185,14 @@ def test_why_a_forecast_moved(capsys, tmp_path, monkeypatch, full):
     assert {float(v) for v in parts.values()} == {0.0}
 
 
+def test_a_backtest_saves_its_scores_and_leaves_the_held_out_years_alone(capsys, tmp_path):
+    out = run(capsys, "backtest", "--from-files", "--sims", "40", "--out", str(tmp_path))
+    scores = json.loads(artifacts.LocalStore(tmp_path).get(re.search(r"Saved as (\S+)", out)[1]))
+    assert {s["split"] for s in scores} == {"tuned_on"}
+    assert max(s["year"] for s in scores) == 2014
+    assert "held_out" not in out
+
+
 @pytest.mark.parametrize(
     "args, message",
     [

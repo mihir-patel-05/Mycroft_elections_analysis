@@ -16,9 +16,12 @@ from pathlib import Path
 from typing import Any
 
 from whitehall import pipeline
-from whitehall.common import runs
+from whitehall.backtest import run as backtests
+from whitehall.common import database, runs
 from whitehall.common.artifacts import ArtifactStore, store_from_env
 from whitehall.common.contract import RunInfo, check, to_document
+from whitehall.common.results import results_from_files
+from whitehall.congress.tables import election_day
 from whitehall.forecast.why import RunInputs, why_it_moved
 
 log = logging.getLogger("whitehall")
@@ -120,6 +123,33 @@ def why(args: argparse.Namespace) -> None:
         print(f"  {factor.replace('_', ' ')}: {scale * part:+.2f}")
 
 
+def backtest(args: argparse.Namespace) -> None:
+    """Scores past elections and saves the scores as a run of their own."""
+    if args.from_files:
+        results = results_from_files()
+    else:
+        with database.read_only() as conn:
+            results = database.past_results(conn)
+    with runs.running(
+        f"{pipeline.MODEL_KEY}-backtest",
+        pipeline.MODEL_VERSION,
+        as_of=today(),
+        seed=args.seed,
+        n_sims=args.sims,
+        store=store_from_env(args.out),
+        database_url=os.environ.get(runs.WRITER_URL),
+    ) as run:
+        runs.save_inputs(
+            run,
+            {"results": results, "settings": pipeline.SETTINGS},
+            {"results": election_day(int(results["year"].max()))},
+        )
+        record = backtests.run(results, held_out=args.held_out, seed=args.seed, n_sims=args.sims)
+        runs.finish_backtest(run, record.scores)
+    print(backtests.report(record))
+    print(f"\nSaved as {run.artifacts['scores']}")
+
+
 def publish(args: argparse.Namespace) -> None:
     print(f"Published at {runs.publish(_writer_url(), args.run_id).isoformat()}")
 
@@ -148,6 +178,12 @@ def _parser() -> argparse.ArgumentParser:
     moved.add_argument("before", help="the earlier run's artifacts.document")
     moved.add_argument("after", help="the later run's artifacts.document")
     moved.add_argument("--metric", default="win:president", help="win:president, win:PA, margin:US or margin:PA")
+
+    scored = command("backtest", backtest, "Score the models on past elections, each forecast from earlier ones only.")
+    scored.add_argument("--held-out", action="store_true", help="also the years no setting was chosen on")
+    scored.add_argument("--seed", type=int, default=backtests.SEED)
+    scored.add_argument("--sims", type=int, default=backtests.N_SIMS)
+    scored.add_argument("--from-files", action="store_true", help="read no database: the repository's files alone")
 
     out = command("publish", publish, "Show a finished run on the site. It can't be undone.")
     out.add_argument("run_id")
