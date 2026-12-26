@@ -91,7 +91,7 @@ class _Matchup:
     variance: float
 
 
-def _under_field_keys(polls: Iterable[Poll], field: Sequence[FieldMember]) -> list[Poll]:
+def under_field_keys(polls: Iterable[Poll], field: Sequence[FieldMember]) -> list[Poll]:
     """The same polls with every known spelling of a person replaced by their key in the field."""
     names = {(m.party, other): m.key for m in field for other in m.also_known_as}
 
@@ -219,7 +219,7 @@ def effects(
     if wrong := [m.key for m in field if m.party not in ("D", "R")]:
         raise ValueError(f"Nominee effects are for the two major parties: {wrong}")
     homes = {(m.party, m.key): m.home_state for m in field}
-    rows = _matchups(_under_field_keys(polls, field), as_of, settings)
+    rows = _matchups(under_field_keys(polls, field), as_of, settings)
     solved = _solve(rows, homes, home_effects, settings) if rows else {}
 
     in_survey: dict[tuple[str, int], set[str]] = defaultdict(set)
