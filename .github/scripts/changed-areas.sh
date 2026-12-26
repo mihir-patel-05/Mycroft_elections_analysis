@@ -15,7 +15,7 @@ set -euo pipefail
 
 event="${1:-}"
 out="${GITHUB_OUTPUT:-/dev/stdout}"
-areas=(backend web admin e2e backup audit)
+areas=(backend web admin e2e backup audit models)
 
 emit() {
   printf '%s=%s\n' "$1" "$2" >> "$out"
@@ -24,7 +24,7 @@ emit() {
 everything() {
   echo "Checking everything: $1"
   for area in "${areas[@]}"; do emit "$area" true; done
-  emit images '["backend","CODE","admin-dashboard"]'
+  emit images '["backend","CODE","admin-dashboard","models"]'
   exit 0
 }
 
@@ -43,21 +43,25 @@ if touches '^\.github/(workflows/ci\.yml|scripts/)'; then
   everything "the workflow or its scripts changed"
 fi
 
-backend=false; web=false; admin=false; e2e=false; backup=false; audit=false
-touches '^backend/' && backend=true
+backend=false; web=false; admin=false; e2e=false; backup=false; audit=false; models=false
+# The backend's tests read the shapes the models write to.
+touches '^(backend/|models/contracts/)' && backend=true
 touches '^CODE/' && web=true
 touches '^admin-dashboard/' && admin=true
 touches '^(backend|CODE|e2e)/' && e2e=true
 # The backup tool dumps and restores the schema the migrations build.
 touches '^(ops/db-backup/|backend/prisma/)' && backup=true
 touches '(^|/)package(-lock)?\.json$' && audit=true
+# The models' tests read the past results, the tables and shapes the backend owns, and a few of its formulas and files.
+touches '^(models/|CODE/public/data/past-results/|CODE/src/features/simulator/|backend/prisma/|backend/src/features/(forecast|history)/|backend/src/services/polls/|backend/src/scripts/import-past-results\.ts$)' && models=true
 
 images=()
 [[ "$backend" == true ]] && images+=('"backend"')
 [[ "$web" == true ]] && images+=('"CODE"')
 [[ "$admin" == true ]] && images+=('"admin-dashboard"')
-# docker-compose.yml builds all three.
+# docker-compose.yml builds the three that serve the site.
 touches '^docker-compose\.yml$' && images=('"backend"' '"CODE"' '"admin-dashboard"')
+touches '^models/' && images+=('"models"')
 
 emit backend "$backend"
 emit web "$web"
@@ -65,4 +69,5 @@ emit admin "$admin"
 emit e2e "$e2e"
 emit backup "$backup"
 emit audit "$audit"
+emit models "$models"
 emit images "[$(IFS=,; echo "${images[*]:-}")]"
