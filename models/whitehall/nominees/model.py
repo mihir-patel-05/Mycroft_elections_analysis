@@ -268,8 +268,9 @@ def matchup_shift(
     *,
     home_effects: Mapping[str, tuple[float, float]] | None = None,
     settings: EffectSettings | None = None,
-) -> tuple[np.ndarray, np.ndarray]:
-    """What naming these two adds to the generic margin in each unit, and the extra sd: generic + D's effect - R's.
+) -> tuple[dict[str, float], dict[str, float]]:
+    """What naming these two adds to the generic margin in each unit, and the extra sd, as `forecast.president.draw`
+    takes them: generic + D's effect - R's.
 
     None is a generic nominee, who adds nothing to either. An effect that isn't published counts as 0 with the starting
     sd, unless `use_unpublished`. The home-state bonus applies in that state (and its districts) only; `home_effects`
@@ -289,4 +290,4 @@ def matchup_shift(
         at_home = np.array([e.home_state is not None and state_of(u) == e.home_state for u in units], dtype=bool)
         shift += sign * (effect + at_home * e.home_state_effect)
         variance += np.where(at_home, hypot(sd, home_sd), sd) ** 2
-    return shift, np.sqrt(variance)
+    return dict(zip(units, shift.tolist(), strict=True)), dict(zip(units, np.sqrt(variance).tolist(), strict=True))

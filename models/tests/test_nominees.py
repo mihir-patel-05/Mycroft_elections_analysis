@@ -8,6 +8,8 @@ import pytest
 
 from whitehall.common.places import UNITS
 from whitehall.common.types import Evidence, Office
+from whitehall.forecast.combine import Estimate
+from whitehall.forecast.president import draw
 from whitehall.nominees.model import EffectSettings, FieldMember, effects, matchup_shift
 from whitehall.polls.types import Poll, PollAnswer, Question
 
@@ -194,8 +196,8 @@ def test_swapping_the_parties_gives_everyone_the_same_effect():
         assert (b[key].evidence, b[key].polls) == (e.evidence, e.polls)
     shift, sd = matchup_shift(a.values(), "a", "x", use_unpublished=True)
     mirror, mirror_sd = matchup_shift(b.values(), "x", "a", use_unpublished=True)
-    np.testing.assert_allclose(mirror, -shift, atol=1e-6)
-    np.testing.assert_allclose(mirror_sd, sd)
+    assert mirror == pytest.approx({u: -v for u, v in shift.items()}, abs=1e-6)
+    assert mirror_sd == pytest.approx(sd)
 
 
 # --- the matchup ----------------------------------------------------------------------------------------------------
@@ -203,31 +205,36 @@ def test_swapping_the_parties_gives_everyone_the_same_effect():
 
 def test_generic_nominees_change_nothing():
     shift, sd = matchup_shift(fit([]).values(), None, None)
-    assert shift.shape == (56,) and not shift.any() and not sd.any()
+    assert shift == sd == dict.fromkeys(UNITS, 0.0)
 
 
 def test_an_unpublished_effect_is_zero_with_a_wider_range():
     got = fit([p for s in surveys(10) for p in (ask("b", "x", 3, s), ask("c", "x", -3, s))])
     shift, sd = matchup_shift(got.values(), "b", None)
-    assert not shift.any() and (sd == START_SD).all()
+    assert set(shift.values()) == {0.0} and set(sd.values()) == {START_SD}
     used, narrower = matchup_shift(got.values(), "b", None, use_unpublished=True)
-    assert (used == got["b"].effect).all() and (narrower < START_SD).all()
+    assert set(used.values()) == {got["b"].effect} and max(narrower.values()) < START_SD
     published = effects([], FIELD, HOME, as_of=AS_OF, publish=True)
     assert not any(e.published for e in published)  # nothing to publish without a comparison
 
 
 def test_the_home_bonus_applies_at_home_only_and_the_parties_pull_apart():
     shift, sd = matchup_shift(fit([]).values(), "a", "x", home_effects=HOME)
-    at = dict(zip(UNITS, shift, strict=True))
-    assert (at["PA"], at["OH"], at["MI"]) == (3, -3, 0)
-    wide = dict(zip(UNITS, sd, strict=True))
-    assert wide["PA"] == pytest.approx(np.sqrt(2 * START_SD**2 + 4)) and wide["MI"] == pytest.approx(
-        np.sqrt(2) * START_SD
-    )
+    assert (shift["PA"], shift["OH"], shift["MI"]) == (3, -3, 0)
+    assert sd["PA"] == pytest.approx(np.sqrt(2 * START_SD**2 + 4))
+    assert sd["MI"] == pytest.approx(np.sqrt(2) * START_SD)
     districts, _ = matchup_shift(
         effects([], [FieldMember("m", "D", "ME")], HOME, as_of=AS_OF), "m", None, ("ME-02", "NH")
     )
-    assert list(districts) == [5, 0]  # a smaller state, a bigger bonus
+    assert districts == {"ME-02": 5, "NH": 0}  # a smaller state, a bigger bonus
+
+
+def test_the_simulation_takes_a_matchup_as_it_comes():
+    n = len(UNITS)
+    even = Estimate(UNITS, np.zeros(n), np.eye(n), np.eye(n), np.zeros(n), np.eye(n), np.full(n, 1 / n), ())
+    shift, sd = matchup_shift(fit([]).values(), "a", "x", home_effects=HOME)
+    margins = draw(even, seed=1, n_sims=2000, shift=shift, extra_sd=sd).margins.mean(axis=0)
+    assert margins[UNITS.index("PA")] == pytest.approx(3, abs=1e-6), "mirrored pairs cancel every error"
 
 
 def test_someone_outside_the_field_is_an_error():
