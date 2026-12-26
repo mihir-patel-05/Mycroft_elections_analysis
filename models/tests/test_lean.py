@@ -1,5 +1,6 @@
 import re
 
+import numpy as np
 import polars as pl
 import pytest
 
@@ -7,8 +8,8 @@ from whitehall.common.places import DISTRICTS, STATES, UNITS
 from whitehall.common.results import REPO, SCHEMA, results_from_files, swap_parties, two_party_margin
 from whitehall.lean.districts import load_districts, swap_district_parties
 from whitehall.lean.history import HOME_STATES, read_history
-from whitehall.lean.home_state import HomeEffect, home_state_effect
-from whitehall.lean.model import DEFAULT, LeanSettings, presidential_leans
+from whitehall.lean.home_state import HomeEffect, home_state_effect, home_state_effects
+from whitehall.lean.model import DEFAULT, LeanSettings, lean_errors, presidential_leans, state_sds
 from whitehall.lean.tune import LAST_TUNING_YEAR, SAME_AS_LAST, average_errors, typical_miss
 
 NOMINEES = {2000: ("AL GORE", "GEORGE W. BUSH"), 2004: ("JOHN KERRY", "GEORGE W. BUSH"),
@@ -62,9 +63,33 @@ def test_the_home_state_effect_is_found_and_taken_out():
 
 
 def test_the_home_state_effect_on_the_tuning_years(results):
-    effect, sd = home_state_effect(results, LAST_TUNING_YEAR + 1)
-    assert effect == pytest.approx(5.99, abs=0.01) and sd == pytest.approx(2.0, abs=0.01)
-    assert home_state_effect(swap_parties(results), LAST_TUNING_YEAR + 1) == pytest.approx((effect, sd))
+    effects = home_state_effects(results, LAST_TUNING_YEAR + 1)
+    assert set(effects) == set(STATES)
+    assert effects["CA"] == pytest.approx((2.4, 0.6), abs=0.06) and effects["AZ"] == pytest.approx((7.7, 1.9), abs=0.06)
+    average, sd = home_state_effect(results, LAST_TUNING_YEAR + 1)
+    assert average == pytest.approx(5.9, abs=0.05) and sd == pytest.approx(1.5, abs=0.05)
+    swapped = home_state_effects(swap_parties(results), LAST_TUNING_YEAR + 1)
+    assert all(swapped[s] == pytest.approx(effects[s]) for s in STATES)
+
+
+def test_the_home_state_effect_is_smaller_in_larger_states(results):
+    effects = home_state_effects(results, 2012)
+    size = read_history(results, 2012).size[-1]
+    by_size = [effects[s] for _, s in sorted(zip(size, STATES, strict=True))]
+    assert by_size == sorted(by_size, reverse=True) and by_size[-1][0] > 0
+
+
+def test_not_knowing_the_home_state_effect_widens_the_states_it_was_taken_from(results):
+    # Before 2012: Illinois and Arizona were home in 2008 (weight 1), Massachusetts and Texas in 2004 (weight 0.1).
+    history = read_history(results, 2012)
+    sds = state_sds(history, DEFAULT)
+    squared = lean_errors(history, DEFAULT)[-DEFAULT.error_elections :] ** 2
+    n = DEFAULT.error_prior
+    before = np.sqrt((n * squared.mean() + squared.sum(axis=0)) / (n + len(squared)))
+    effects = home_state_effects(results, 2012)
+    share = {"IL": 1 / 1.1, "AZ": 1 / 1.1, "MA": 0.1 / 1.1, "TX": 0.1 / 1.1}
+    for i, state in enumerate(STATES):
+        assert sds[i] == pytest.approx(np.hypot(before[i], share.get(state, 0) * effects[state][1]))
 
 
 def test_a_home_state_nobody_recorded_is_an_error_not_a_zero(results):
@@ -122,7 +147,7 @@ def test_one_past_election_is_not_enough(results):
 def test_the_settings_beat_the_same_as_last_election_on_the_tuning_years(results):
     history = read_history(results, LAST_TUNING_YEAR + 1)
     chosen, rival = (typical_miss(average_errors(history, s)) for s in (DEFAULT, SAME_AS_LAST))
-    assert chosen == pytest.approx(6.87, abs=0.01) and rival == pytest.approx(6.96, abs=0.01)
+    assert chosen == pytest.approx(6.81, abs=0.01) and rival == pytest.approx(6.96, abs=0.01)
 
 
 def test_district_votes_add_up_to_the_state(results):

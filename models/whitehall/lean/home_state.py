@@ -1,4 +1,13 @@
-"""How much better a presidential nominee does in their home state: one formula for every candidate and both parties."""
+"""How much better a presidential nominee does in their home state: one formula for every candidate and both parties.
+
+The effect is smaller in larger states. Two sources say so, and it also scored best on the tuning years (tune.py):
+- Lewis-Beck and Rice (1983), "Localism in Presidential Elections", doi 10.2307/2110984 (abstract read): the size of the
+  advantage depends "especially on the size of the state population".
+- Hummel and Rothschild (2013), "Fundamental Models for Forecasting Elections", working paper,
+  https://aeaweb.org/conference/2013/retrieve.php?pdfid=88: about 5 points of vote share (10 of margin) in states under
+  ten million people, and none that could be measured in larger ones.
+The curve is ours. It was fixed before scoring and has nothing in it to tune.
+"""
 
 from enum import StrEnum
 
@@ -25,7 +34,7 @@ class HomeEffect(StrEnum):
 
 
 def home_state_effects(
-    results: pl.DataFrame, before_year: int, form: HomeEffect = HomeEffect.FLAT
+    results: pl.DataFrame, before_year: int, form: HomeEffect = HomeEffect.SIZE
 ) -> dict[str, tuple[float, float]]:
     """{state: (effect, standard error)} in margin points, from elections before `before_year`.
 
@@ -36,7 +45,7 @@ def home_state_effects(
 
 
 def home_state_effect(
-    results: pl.DataFrame, before_year: int, form: HomeEffect = HomeEffect.FLAT
+    results: pl.DataFrame, before_year: int, form: HomeEffect = HomeEffect.SIZE
 ) -> tuple[float, float]:
     """One number: the average over the home states nominees have come from. Prefer `home_state_effects`."""
     history = read_history(results, before_year)

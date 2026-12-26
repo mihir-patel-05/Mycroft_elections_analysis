@@ -36,9 +36,9 @@ class LeanSettings:
 
 # Each score is the typical miss (root mean square, points) over 1984 to 2012; "same as last election" scores 6.96.
 DEFAULT = LeanSettings(
-    elections=2,  # 6.87. Using only the last election gives 6.89; a third changes nothing (6.87).
-    decay=0.1,  # The best tried. More weight on older elections is worse: 6.98 at one third, 7.11 at one half.
-    home_effect=HomeEffect.FLAT,
+    elections=2,  # 6.81. Using only the last election gives 6.84; a third changes nothing (6.80).
+    decay=0.1,  # The best tried. More weight on older elections is worse: 6.91 at one third, 7.04 at one half.
+    home_effect=HomeEffect.SIZE,  # 6.81, against 6.87 for one size everywhere and 6.94 for none. See home_state.py.
     error_elections=4,  # States swing less than they did in the 1980s; all elections gives a worse fit.
     error_prior=4.0,  # Beats one error size for every state; within 0.003 of the best tried and steadier.
     offset_error=2.8,  # Five districts, 1980 to 2012.
