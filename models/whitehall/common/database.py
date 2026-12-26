@@ -35,6 +35,7 @@ CURRENT_YEAR = 2026
 # These three follow backend/src/features/history/results-2026.ts and election-results/final-status.ts.
 SENATE_SPECIALS_2026 = {"FL", "OH"}
 RANKED_CHOICE_STATES = {"AK", "ME"}
+STABLE_AFTER_HOURS = 72
 OFFICES = {"US_SENATE": "SENATE", "US_HOUSE": "HOUSE"}
 
 
@@ -88,7 +89,8 @@ def results_2026(conn: psycopg.Connection, providers: Sequence[str] | None = Non
     - Published numbers from a live, enabled source. Mock and test data never count. `providers` narrows the sources,
       as RESULTS_PROVIDER_ENABLED_IDS does for the API.
     - A race whose stored numbers contradict each other is left out, with a warning.
-    - 0 votes in a whole race is a count that hasn't come, so its votes are null.
+    - 0 votes in a whole race is a count that hasn't come, so its votes are null. So are those of a race still being
+      counted: one that isn't complete or certified and changed in the last 72 hours (final-status.ts).
     - A race decided in a runoff has two rows, GENERAL and RUNOFF. One still waiting for its runoff has the first round.
     - Alaska and Maine have first-choice votes, before the ranked-choice count.
     """
@@ -98,7 +100,12 @@ def results_2026(conn: psycopg.Connection, providers: Sequence[str] | None = Non
                   c.election_district_id, s.id AS snapshot_id,
                   s.certification = 'CERTIFIED' AND s.reporting_status <> 'COMPLETE' AND NOT EXISTS (
                     SELECT 1 FROM certification_events e WHERE e.contest_id = c.id AND e.certification = 'CERTIFIED'
-                  ) AS contradicts
+                  ) AS contradicts,
+                  s.reporting_status = 'COMPLETE' OR s.certification = 'CERTIFIED'
+                    OR EXISTS (SELECT 1 FROM certification_events e
+                               WHERE e.contest_id = c.id AND e.certification = 'CERTIFIED')
+                    OR COALESCE(s.count_changed_at, s.published_at, s.received_at)
+                       <= (now() AT TIME ZONE 'UTC') - make_interval(hours => %(stable_hours)s) AS settled
            FROM contests c
            JOIN election_events ee ON ee.id = c.election_event_id
            JOIN data_sources d ON d.id = c.source_id
@@ -113,6 +120,7 @@ def results_2026(conn: psycopg.Connection, providers: Sequence[str] | None = Non
            ORDER BY c.id""",
         {
             "year": CURRENT_YEAR,
+            "stable_hours": STABLE_AFTER_HOURS,
             "offices": list(OFFICES),
             "providers": None if providers is None else list(providers),
         },
@@ -140,7 +148,8 @@ def results_2026(conn: psycopg.Connection, providers: Sequence[str] | None = Non
             left_out.append(contest["id"])
             continue
         total = whole["listed"] if whole["votes_counted"] is None else whole["votes_counted"]
-        rows.extend(_rows_2026(cursor, contest, whole["reporting_unit_id"], counted=total > 0))
+        final = total > 0 and contest["settled"] is True
+        rows.extend(_rows_2026(cursor, contest, whole["reporting_unit_id"], counted=final))
     if left_out:
         log.warning("Left out %d races of 2026 whose stored numbers contradict each other: %s", len(left_out), left_out)
     return _frame(rows)

@@ -1,5 +1,5 @@
 import logging
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 
 import polars as pl
 import psycopg
@@ -35,6 +35,18 @@ def insert(conn: psycopg.Connection, table: str, **values) -> None:
         values["updated_at"] = "2026-11-28"
     columns, marks = ", ".join(values), ", ".join(["%s"] * len(values))
     conn.execute(f"INSERT INTO {table} ({columns}) VALUES ({marks})", list(values.values()))
+
+
+def test_a_race_still_being_counted_has_no_votes(main):
+    add_source(main)
+    votes = {"Ann": ("D", 900), "Bob": ("R", 100)}
+    now = datetime.now(UTC).replace(tzinfo=None)
+    fresh, settled = now - timedelta(hours=71), now - timedelta(hours=73)
+    add_race(main, "PA", "07", votes, reporting_status="PARTIAL", count_changed_at=fresh)
+    add_race(main, "PA", "08", votes, reporting_status="PARTIAL", count_changed_at=settled)
+    add_race(main, "PA", "10", votes, reporting_status="COMPLETE", count_changed_at=fresh)
+    rows = {r["place"]: (r["votes_d"], r["margin"]) for r in database.results_2026(main).iter_rows(named=True)}
+    assert rows == {"PA-07": (None, None), "PA-08": (900, 80.0), "PA-10": (900, 80.0)}
 
 
 def test_past_results_equal_the_files():
