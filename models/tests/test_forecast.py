@@ -1,4 +1,3 @@
-import json
 from dataclasses import replace
 from datetime import date
 
@@ -6,13 +5,14 @@ import numpy as np
 import polars as pl
 import pytest
 
+from whitehall.common.artifacts import decode_draws, encode_draws
 from whitehall.common.places import DISTRICTS, STATES, UNITS
 from whitehall.common.results import national_margins, results_from_files
 from whitehall.common.types import Environment, Lean, Office, PollAverage, PollStatus, PresidentialSims
 from whitehall.forecast import covariance
 from whitehall.forecast.combine import combine, shared_poll_sds, votes_before
 from whitehall.forecast.president import draw, outcome, simulate
-from whitehall.forecast.summary import decode_sims, encode_sims, seat_forecasts, sims_manifest, tipping_points, totals
+from whitehall.forecast.summary import seat_forecasts, tipping_points, totals
 
 DAY = date(2028, 9, 1)
 AT = {u: i for i, u in enumerate(UNITS)}
@@ -177,7 +177,8 @@ def test_bad_inputs_are_refused(leans, votes):
 
 def test_same_seed_same_bytes(leans, votes):
     def run(seed):
-        return encode_sims(simulate(leans, environment(), POLLS, seed=seed, days_left=60, last_votes=votes))
+        sims = simulate(leans, environment(), POLLS, seed=seed, days_left=60, last_votes=votes)
+        return encode_draws(sims.margins, 0.01)
 
     assert run(7) == run(7) != run(8)
 
@@ -289,12 +290,9 @@ def test_the_browsers_file_gives_the_same_winners(leans, votes):
     sims = simulate(leans, environment(), POLLS, seed=6, days_left=60, last_votes=votes)
     sims.margins[0, :4] = [0.01, -0.01, 0.049, -0.049]
     votes_d, winner_d = outcome(sims.margins)
-    data, manifest = encode_sims(sims), json.loads(json.dumps(sims_manifest(sims, votes)))
-    assert len(data) == 10_000 * 56 * 2
-    assert np.frombuffer(data[:8], "<i2").tolist() == [1, -1, 1, -1]
-    decoded = decode_sims(data, manifest)
+    decoded = decode_draws(encode_draws(sims.margins, 0.1), len(UNITS), 0.1)
+    np.testing.assert_allclose(decoded[0, :4], [0.1, -0.1, 0.1, -0.1])
     np.testing.assert_array_equal(decoded > 0, sims.margins > 0)
     np.testing.assert_array_equal(outcome(decoded)[0], votes_d)
     np.testing.assert_array_equal(outcome(decoded)[1], winner_d)
     assert np.abs(decoded - sims.margins).max() <= 0.1
-    np.testing.assert_allclose((decoded @ manifest["popular_vote_weights"])[1:], sims.national[1:], atol=0.05)

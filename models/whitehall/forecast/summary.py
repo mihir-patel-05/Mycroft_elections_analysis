@@ -1,23 +1,15 @@
-"""What the simulations say, in the numbers the site shows, and the file the browser filters.
-
-The file is one little-endian int16 per simulation and unit: tenths of a point, all units of simulation 0 first. A lead
-too small to show as a tenth is stored as one tenth, never as 0, so the file gives the same winners and electoral votes
-as this summary.
-"""
+"""What the simulations say, in the numbers the site shows. The draws themselves are saved by common/artifacts.py."""
 
 from collections import Counter
-from collections.abc import Mapping
 from dataclasses import dataclass
 
 import numpy as np
 
-from whitehall.common.places import ELECTORAL_VOTES, TOTAL_ELECTORAL_VOTES, VOTES_TO_WIN
+from whitehall.common.places import TOTAL_ELECTORAL_VOTES, VOTES_TO_WIN
 from whitehall.common.types import Office, PresidentialSims, SeatForecast
-from whitehall.forecast.covariance import national_weights, weights
 from whitehall.forecast.president import UNIT_VOTES
 
 QUANTILES = (0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95)
-SCALE = 10
 
 
 @dataclass(frozen=True)
@@ -97,33 +89,3 @@ def totals(sims: PresidentialSims) -> PresidentialTotals:
         r_wins_popular_vote_only=float(((sims.national < 0) & sims.winner_d).mean()),
         tipping_point=tipping_points(sims),
     )
-
-
-def encode_sims(sims: PresidentialSims) -> bytes:
-    tenths = np.rint(sims.margins * SCALE)
-    tenths = np.where(tenths == 0, np.where(sims.margins > 0, 1, -1), tenths)
-    return tenths.astype("<i2").tobytes()
-
-
-def sims_manifest(sims: PresidentialSims, last_votes: Mapping[str, float] | None = None) -> dict:
-    """What a reader needs beside the bytes. With `last_votes` it can also add up the popular vote."""
-    manifest = {
-        "format": "int16-le-tenths",
-        "layout": "simulations x units",
-        "simulations": len(sims.margins),
-        "units": list(sims.units),
-        "electoral_votes": [ELECTORAL_VOTES[u] for u in sims.units],
-        "scale": SCALE,
-        "seed": sims.seed,
-        "margin": "two-party points, Democrat minus Republican; never 0",
-        "tie_rule": "269-269: even-numbered simulations (from 0) go to the Democrat, odd-numbered to the Republican",
-    }
-    if last_votes is not None:
-        manifest["popular_vote_weights"] = national_weights(weights(last_votes)).tolist()
-    return manifest
-
-
-def decode_sims(data: bytes, manifest: dict) -> np.ndarray:
-    """(simulations, units) margins in points. `president.outcome` turns them into electoral votes and winners."""
-    shape = (manifest["simulations"], len(manifest["units"]))
-    return np.frombuffer(data, dtype="<i2").reshape(shape) / manifest["scale"]
