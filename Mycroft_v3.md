@@ -592,3 +592,42 @@ Build these into existing screens. **Candidate sourcing and the correction ledge
 5. **The Referee.** Start collecting permitted records now. Expand the scorecard as comparable forecasts and results accumulate.
 
 Keep **Open Forecast** development moving in parallel under the existing 2028 plan. Add the **county contribution breakdown** to Race Autopsy once the county totals reconcile with the statewide count for the same round and version.
+
+---
+
+## 16. V3-41. Forecast Watch for the 2028 presidential race
+
+**Proposed Tier 2 addition.** A reader sees a debate headline and a new poll on the same morning. Did the poll reach anyone after the debate? Has Whitehall published a forecast since then? Forecast Watch should answer both questions from the bottom of the page.
+
+### What the reader sees
+
+On the 2028 hub, Primaries and Forecast, put one quiet, expandable line just above the [data status bar](CODE/src/features/whitehall/shell/StatusBar.tsx). Show the newest relevant event for the page. Keep it still while someone reads. Let them step through earlier alerts, open the evidence or dismiss the strip for the session. On a phone, use a two-line summary that opens a bottom sheet.
+
+> **MOCK · General election** · Presidential debate ends · **Awaiting new polling** · Details ↑
+
+Opening **Details** shows the event time and source, the specific question it raises, and the evidence available so far. Link to the original report, the relevant Whitehall page and, when available, the published forecast comparison. Keep the full article list in News.
+
+### What earns an alert
+
+| Presidential event | What the reader needs to know | What would update the alert |
+|---|---|---|
+| Primary candidate enters, suspends or withdraws | Which field changed and which recent polls still included that candidate? | A sourced change to the field, followed by the first comparable survey with the updated candidate list. Never redistribute support automatically. |
+| Primary calendar or delegate rule changes | Which contest, deadline or delegate calculation is affected? | The official rule and updated calendar or delegate arithmetic. |
+| General election debate | Has anyone measured opinion since the debate? | Compare survey fieldwork dates with the event. Separate polls conducted before, across and entirely after it. |
+| General election economic release | Does this release change an input Whitehall uses? | Match the exact data release to a published run, then link the model's breakdown of what moved. |
+
+**The distinctive part is the follow-up.** Update one event as evidence arrives. In a fictional example, a debate ends on September 12. A poll published September 13 interviewed people September 9–11, so it belongs under “Before the debate.” A September 11–14 survey straddles it. The first September 13–15 survey qualifies as “After the debate.” Even then, a difference between polls cannot establish what caused it.
+
+### How news and forecasting stay connected
+
+- **Show two separate answers.** “What evidence has arrived?” might say “First post-debate survey available.” “What did the model use?” might still say “This forecast does not use presidential polls.” On Primaries, show the field or delegate update without implying a nomination forecast exists.
+- **Require a record for every model claim.** A later forecast alone proves only timing. Say “Included in this run” when the saved inputs identify the matching data. Show a numerical contribution only at the level the model can isolate. If the model groups several inputs under the national environment, report the group and leave the individual event's effect unknown.
+- **Keep a high bar.** Start with editor-confirmed events and direct sources. Apply the same criteria to every candidate. Keep speculation, opinion, duplicate coverage and “may be related” matches out of the strip. Corrections update the original item and preserve its history.
+
+### First release and test
+
+Start with candidate field changes and debate follow-ups. Reuse the [2028 News feed](specs/021-2028-news/spec.md) for discovery and the existing field and polling records for evidence. Its daily collection supports a dated briefing. Show the last check time, hide the strip when disconnected and mark delayed coverage. Leave it out on quiet days.
+
+Add the link to [F-90, why the forecast moved](Phase_2C.md), once two comparable published runs and their input records are available. The [current model limitations](models/README.md) govern what the strip can claim. Headlines never change a probability directly.
+
+**First test.** Give a reader the September 13 headline and the pre-debate poll. They should be able to explain why it tells us nothing about reactions to the debate, find the first qualifying survey when it arrives, and check whether any forecast used it.
