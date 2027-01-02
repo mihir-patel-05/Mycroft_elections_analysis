@@ -21,8 +21,8 @@ test('a deployment without NODE_ENV runs as production and warns about a missing
   }
 });
 
-test('another NODE_ENV on a deployment is kept but warned about, and a short secret is named', () => {
+test('a deployment with a development setting keeps production safeguards', () => {
   const mode = deployedMode({ ...DEPLOYED, NODE_ENV: 'development' }, REAL);
-  assert.deepEqual([mode.NODE_ENV, mode.warnings.length], [undefined, 1]);
+  assert.deepEqual([mode.NODE_ENV, mode.warnings.length], ['production', 1]);
   assert.equal(deployedMode(DEPLOYED, 'too-short').warnings.length, 2);
 });

@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { config } from 'dotenv';
 import { z } from 'zod';
-import { deployedMode } from './deployed-mode.js';
+import { deployedMode, usableResearcherSecret } from './deployed-mode.js';
 import { refusedMadeUpData } from './made-up-data.js';
 import { settingProblems } from './env-problems.js';
 import { isPlaceholder } from './placeholders.js';
@@ -125,7 +125,7 @@ const envSchema = z.object({
   NEWS_2028_AI_MODEL: z.string().trim().default('claude-haiku-5-5'),
   NEWS_2028_AI_DAILY_BUDGET_USD: z.string().regex(/^\d+(\.\d+)?$/).default('0.10'),
   PORT: z.string().default('3001'),
-  // A Railway deployment without it runs as production (deployed-mode.ts).
+  // Railway deployments always run as production (deployed-mode.ts).
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   FEC_API_MAX_REQUESTS_PER_HOUR: z.string().default('1000'),
   // After the primaries, keep only general election candidates: the scheduled FEC
@@ -263,7 +263,7 @@ if (!parsed.success) {
 
 if (
   parsed.data.NODE_ENV === 'production' &&
-  (isPlaceholder(parsed.data.RESEARCHER_JWT_SECRET) || parsed.data.RESEARCHER_JWT_SECRET.length < 32)
+  !usableResearcherSecret(parsed.data.RESEARCHER_JWT_SECRET)
 ) {
   throw new Error('RESEARCHER_JWT_SECRET must be explicitly set to at least 32 characters in production, and not to the example value');
 }
@@ -275,11 +275,16 @@ for (const name of refusedMadeUpData({ ...parsed.data, ...deployed })) {
   parsed.data[name] = 'false';
 }
 
+const researcherSecret = parsed.data.RESEARCHER_JWT_SECRET;
+const useConfiguredSecret = deployed.NODE_ENV === 'production'
+  ? usableResearcherSecret(researcherSecret)
+  : researcherSecret && !isPlaceholder(researcherSecret);
+
 export const env = {
   ...parsed.data,
   ...deployed,
-  RESEARCHER_JWT_SECRET: parsed.data.RESEARCHER_JWT_SECRET && !isPlaceholder(parsed.data.RESEARCHER_JWT_SECRET)
-    ? parsed.data.RESEARCHER_JWT_SECRET
+  RESEARCHER_JWT_SECRET: useConfiguredSecret
+    ? researcherSecret
     : randomBytes(32).toString('hex'),
   PORT: parseInt(parsed.data.PORT, 10),
   FEC_API_MAX_REQUESTS_PER_HOUR: parseInt(parsed.data.FEC_API_MAX_REQUESTS_PER_HOUR, 10),
