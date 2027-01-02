@@ -4,6 +4,11 @@ node_modules/
 # Environment variables: every .env file, whatever its suffix, except the examples
 .env
 .env.*
+*.env
+.envrc
+.envrc.*
+.env-*
+.env_*
 !.env.example
 
 # Private keys, and database dumps (they hold password hashes and account emails)
@@ -13,6 +18,11 @@ node_modules/
 *.pfx
 id_rsa*
 id_ed25519*
+id_ecdsa*
+*.ppk
+*.jks
+*.keystore
+*.kdbx
 *.dump
 *.dump.age
 *.dump.gz

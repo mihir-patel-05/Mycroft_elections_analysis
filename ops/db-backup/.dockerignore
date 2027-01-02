@@ -1,0 +1,24 @@
+# Local settings, keys and backups, including nested files under public/ or src/.
+**/.env
+**/.env.*
+**/.env-*
+**/.env_*
+**/.envrc*
+**/*.env
+**/.local
+**/*.key
+**/*.pem
+**/*.p12
+**/*.pfx
+**/*.ppk
+**/*.jks
+**/*.keystore
+**/*.kdbx
+**/id_rsa*
+**/id_ed25519*
+**/id_ecdsa*
+**/*.dump
+**/*.dump.*
+**/*.sql.gz
+**/*backup*.sql
+**/*dump*.sql
