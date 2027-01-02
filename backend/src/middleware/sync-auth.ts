@@ -7,8 +7,10 @@ import { logSignIn } from '../services/sign-in-log.js';
 import { rateLimitKey } from '../utils/client-key.js';
 
 const MIN_KEY_LENGTH = 32;
-if (env.SYNC_API_KEY && !isPlaceholder(env.SYNC_API_KEY) && env.SYNC_API_KEY.length < MIN_KEY_LENGTH) {
-  console.warn(`⚠️  SYNC_API_KEY is shorter than ${MIN_KEY_LENGTH} characters. Replace it with a random one (openssl rand -hex 32).`);
+const expectedKey = env.SYNC_API_KEY;
+const shortKey = expectedKey && !isPlaceholder(expectedKey) && expectedKey.length < MIN_KEY_LENGTH;
+if (shortKey) {
+  console.warn(`⚠️  SYNC_API_KEY is shorter than ${MIN_KEY_LENGTH} characters. Sync is disabled in production with a short key. Replace it with a random one (openssl rand -hex 32).`);
 }
 
 /** Wrong keys per address. Checked before the key, so an address that keeps guessing can't tell when it is right. */
@@ -38,9 +40,8 @@ function safeEqual(left: string, right: string): boolean {
  * expose write-heavy FEC synchronization endpoints to the public internet.
  */
 export function verifySyncAuth(req: Request, res: Response, next: NextFunction): void {
-  const expectedKey = env.SYNC_API_KEY;
   // The example value is public, so it counts as no key at all.
-  if (!expectedKey || isPlaceholder(expectedKey)) {
+  if (!expectedKey || isPlaceholder(expectedKey) || (shortKey && env.NODE_ENV === 'production')) {
     res.status(503).json({
       error: 'Sync API is not configured',
       message: 'Set SYNC_API_KEY before using synchronization endpoints.',

@@ -1,23 +1,22 @@
 import { isPlaceholder } from './placeholders.js';
 
-/**
- * What to change when the API runs on Railway without NODE_ENV=production. It would otherwise act as a development server:
- * error details in answers and localhost origins. Refusing to start could take a running site down, so it starts with the
- * safe value and says so. env.ts replaces a missing or published researcher secret with a random one.
+export function usableResearcherSecret(value: string): boolean {
+  return value.trim().length >= 32 && !isPlaceholder(value);
+}
+
+/** Railway sets these IDs only on a deployment, not during local development with Railway variables.
+ * Preserve startup for a deployment with no explicit production setting, but never use a weak signing key.
  */
 export function deployedMode(settings: NodeJS.ProcessEnv, researcherSecret: string): { NODE_ENV?: 'production'; warnings: string[] } {
-  // Railway sets these on a deployment only, not for `railway run` on a developer's machine.
   const deployed = Boolean(settings.RAILWAY_DEPLOYMENT_ID || settings.RAILWAY_REPLICA_ID);
   if (!deployed || settings.NODE_ENV === 'production') return { warnings: [] };
-  const missing = !settings.NODE_ENV;
   return {
-    ...(missing ? { NODE_ENV: 'production' as const } : {}),
+    NODE_ENV: 'production',
     warnings: [
-      missing ? 'NODE_ENV is not set on this deployment, so the API runs as production. Set NODE_ENV=production.'
-        : `NODE_ENV is ${settings.NODE_ENV} on this deployment, so production safeguards are off. Set NODE_ENV=production.`,
-      ...(!researcherSecret || isPlaceholder(researcherSecret)
-        ? ['RESEARCHER_JWT_SECRET is not set, so a random one is used until the next restart. Set one of at least 32 characters before setting NODE_ENV=production.']
-        : researcherSecret.length < 32 ? ['RESEARCHER_JWT_SECRET is shorter than 32 characters. Set a longer one before setting NODE_ENV=production, or the API will not start.'] : []),
+      'Railway deployment detected. Running with production safeguards. Set NODE_ENV=production.',
+      ...(usableResearcherSecret(researcherSecret) ? [] : [
+        'RESEARCHER_JWT_SECRET is missing, short or a placeholder, so a random one is used until restart. Set a secret of at least 32 characters before setting NODE_ENV=production.',
+      ]),
     ],
   };
 }

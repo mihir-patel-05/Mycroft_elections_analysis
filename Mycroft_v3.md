@@ -514,3 +514,120 @@ Before adding another screen, try three tasks with a few reporters, researchers 
 Record time to a correct answer, errors and whether a second reader can reproduce the answer from the link. If people get faster but start describing provisional results as certified or inferred behavior as fact, revise the wording before expanding coverage.
 
 **My first choice for a new feature is V3-37. My first choice for engineering time is V3-03 with a reliable citation.** The first shows what makes Whitehall different. The second pays off on every race, including the next special.
+
+---
+
+## 15. Feature priorities by tier
+
+These tiers rank all 40 ideas by how much they help readers understand an election, investigate a claim or verify a result. **Tier 1 defines the product.** The build order at the end accounts for deadlines and dependencies. The release commitments in [PLAN.md](PLAN.md) still stand.
+
+### Tier 1 — Must build
+
+| Rank | ID | Feature | Why it belongs at the core |
+|---|---|---|---|
+| 1 | V3-03 | **Race Autopsy** | Give readers a short, printable account of the result, what changed and which comparisons hold up. Link each finding to the evidence. |
+| 2 | V3-01 | **Night Lab** | Use the archived snapshots to show when the lead changed, which counties reported and when the desk called the race. |
+| 3 | V3-24 | **2027 Special Elections Tracker** | Give readers a reason to return throughout 2027. Publish each comparison before the count starts and revisit it after the result. |
+| 4 | V3-02 | **The Referee** | Let readers compare predictions on the same races, see how many each source covered and investigate the misses. Include Whitehall's own forecast. |
+| 5 | V3-37 | **Check a Claim** | Answer questions like “Has this county always picked the statewide winner?” Put exceptions and missing years in plain sight. |
+| 6 | V3-05 | **Open Forecast** | Give readers a 2028 forecast they can explore, with visible assumptions, uncertainty and a public track record. |
+| 7 | V3-32 | **Citable Numbers** | Let a reader copy a result with its source, time, status and version, then reopen exactly what they cited. |
+| 8 | V3-38 | **Where Did the Winning Margin Come From?** | Show how each county added to or subtracted from the statewide winning margin in votes. Reconcile the breakdown with the result. |
+
+### Tier 2 — Strong features worth investing in
+
+| ID | Feature | What it adds |
+|---|---|---|
+| V3-04 | The Join | Save useful comparisons in Compare. Start with education and swing, then show how redrawn boundaries affect comparisons. |
+| V3-07 | What Would Have to Be True | Show which states a path to 270 requires and how far their margins would have to move under the selected assumptions. |
+| V3-08 | Chamber Coupling | Use the same simulation draws to show how often control of the presidency, House and Senate splits. |
+| V3-09 | Forecast with a Receipt | Give each published run a permanent link, model version and record of its inputs. |
+| V3-10 | Feed Forensics | Flag missing updates, falling vote totals and calls for which only the first observation time is known. |
+| V3-11 | Certification Delta | Show which candidate totals, margins or winners changed between the last unofficial count and certification. |
+| V3-17 | County Benchmarks | Put a county's result beside its state's result and its own history. |
+| V3-18 | Realignment Strips | Show how a place's presidential margin relative to the national margin has changed across elections. |
+| V3-28 | Polling-Miss Library | Let readers apply a historical polling error to a current map where office and geography match. |
+| V3-31 | Remaining-Vote Estimate | Test on the 2026 record using only information available at each moment. Publish the errors before using it live. |
+| V3-39 | Does One Special Change the Story? | Recalculate the national trend without each qualifying race in turn. Flag any race whose removal reverses the headline. |
+| V3-40 | Check an Old Citation | Put the cited result beside the current one so an editor can see whether the figures, winner or status changed. |
+
+### Tier 3 — Supporting features
+
+Build these into existing screens. **Candidate sourcing and the correction ledger belong in the early release work** even though neither needs a new navigation tab.
+
+| ID | Feature | Where it belongs |
+|---|---|---|
+| V3-12 | Recount and Runoff Desk | Add filters to the race list and show each round separately on the race page. |
+| V3-13 | Counting-Rules Book | Link the Night Lab to sourced state rules and label observed reporting times by election year. |
+| V3-14 | Classroom Night | Give Replay a teaching mode that hides later returns and final-count percentages. |
+| V3-19 | Votes Cast and Margin Decomposition | In Compare, separate the effects of changes in vote volume and margin. Individual voter choices remain unknown. |
+| V3-21 | Late Campaign Spending | List late expenditures on the race page with separate spending and filing dates. |
+| V3-22 | Donor Geography | Start with state-level shares of itemized receipts in the money panel. Show the unclassified share. |
+| V3-25 | 2028 Candidate Field with Sources | Add home state, dated status and a source link to each field entry. |
+| V3-26 | Primary-Poll Disagreement Board | Place comparable surveys side by side on the primaries page. |
+| V3-27 | Delegate Arithmetic | Show delegates won, delegates left and the share needed once the rules are available. |
+| V3-30 | Scenario Permalinks | Reopen a scenario with its original forecast run and assumptions. |
+| V3-33 | Historical As-Of Views | Extend versioned race citations to other pages as readers need them. |
+| V3-34 | Newsroom Kit | Pilot an embeddable result with a newsroom and test how readers see corrections. |
+| V3-35 | Correction Ledger | Link a corrected result to the earlier value, the change date and the reason. |
+| V3-36 | Share Images | Update the default branding first, then generate previews that preserve the cited result's status. |
+
+### Tier 4 — Deprioritize for now
+
+| ID | Feature | Why it can wait |
+|---|---|---|
+| V3-06 | Matchup Matrix | Sparse polling would leave too many speculative or empty cells. |
+| V3-15 | Analog Finder | Small changes in how demographics and past results are weighted can change the closest match. Try transparent benchmarks first. |
+| V3-16 | Place Twins That Diverged | The story depends on being able to explain why the two places qualified as similar. |
+| V3-20 | Geographic Clusters | Wait until readers repeatedly assemble the same groups of counties and can explain what they need from them. |
+| V3-23 | Candidate Residual | Readers could mistake everything the model missed for a measure of candidate quality. |
+| V3-29 | Nominee Sliders | A precise adjustment for a hypothetical nominee would imply more evidence than we have. |
+
+### Recommended build order
+
+1. **Race Autopsy with Citable Numbers.** Start with one result a second reader can reopen and verify.
+2. **2027 Special Elections Tracker.** Reuse the summary and publish the baseline before the first covered special. If the date is close, trim the first summary to protect that deadline.
+3. **Night Lab with Feed Forensics.** Let readers share a lead-change interval with any gaps clearly marked.
+4. **Check a Claim.** Start with one county question and a link to every election used to answer it.
+5. **The Referee.** Start collecting permitted records now. Expand the scorecard as comparable forecasts and results accumulate.
+
+Keep **Open Forecast** development moving in parallel under the existing 2028 plan. Add the **county contribution breakdown** to Race Autopsy once the county totals reconcile with the statewide count for the same round and version.
+
+---
+
+## 16. V3-41. Forecast Watch for the 2028 presidential race
+
+**Proposed Tier 2 addition.** A reader sees a debate headline and a new poll on the same morning. Did the poll reach anyone after the debate? Has Whitehall published a forecast since then? Forecast Watch should answer both questions from the bottom of the page.
+
+### What the reader sees
+
+On the 2028 hub, Primaries and Forecast, put one quiet, expandable line just above the [data status bar](CODE/src/features/whitehall/shell/StatusBar.tsx). Show the newest relevant event for the page. Keep it still while someone reads. Let them step through earlier alerts, open the evidence or dismiss the strip for the session. On a phone, use a two-line summary that opens a bottom sheet.
+
+> **MOCK · General election** · Presidential debate ends · **Awaiting new polling** · Details ↑
+
+Opening **Details** shows the event time and source, the specific question it raises, and the evidence available so far. Link to the original report, the relevant Whitehall page and, when available, the published forecast comparison. Keep the full article list in News.
+
+### What earns an alert
+
+| Presidential event | What the reader needs to know | What would update the alert |
+|---|---|---|
+| Primary candidate enters, suspends or withdraws | Which field changed and which recent polls still included that candidate? | A sourced change to the field, followed by the first comparable survey with the updated candidate list. Never redistribute support automatically. |
+| Primary calendar or delegate rule changes | Which contest, deadline or delegate calculation is affected? | The official rule and updated calendar or delegate arithmetic. |
+| General election debate | Has anyone measured opinion since the debate? | Compare survey fieldwork dates with the event. Separate polls conducted before, across and entirely after it. |
+| General election economic release | Does this release change an input Whitehall uses? | Match the exact data release to a published run, then link the model's breakdown of what moved. |
+
+**The distinctive part is the follow-up.** Update one event as evidence arrives. In a fictional example, a debate ends on September 12. A poll published September 13 interviewed people September 9–11, so it belongs under “Before the debate.” A September 11–14 survey straddles it. The first September 13–15 survey qualifies as “After the debate.” Even then, a difference between polls cannot establish what caused it.
+
+### How news and forecasting stay connected
+
+- **Show two separate answers.** “What evidence has arrived?” might say “First post-debate survey available.” “What did the model use?” might still say “This forecast does not use presidential polls.” On Primaries, show the field or delegate update without implying a nomination forecast exists.
+- **Require a record for every model claim.** A later forecast alone proves only timing. Say “Included in this run” when the saved inputs identify the matching data. Show a numerical contribution only at the level the model can isolate. If the model groups several inputs under the national environment, report the group and leave the individual event's effect unknown.
+- **Keep a high bar.** Start with editor-confirmed events and direct sources. Apply the same criteria to every candidate. Keep speculation, opinion, duplicate coverage and “may be related” matches out of the strip. Corrections update the original item and preserve its history.
+
+### First release and test
+
+Start with candidate field changes and debate follow-ups. Reuse the [2028 News feed](specs/021-2028-news/spec.md) for discovery and the existing field and polling records for evidence. Its daily collection supports a dated briefing. Show the last check time, hide the strip when disconnected and mark delayed coverage. Leave it out on quiet days.
+
+Add the link to [F-90, why the forecast moved](Phase_2C.md), once two comparable published runs and their input records are available. The [current model limitations](models/README.md) govern what the strip can claim. Headlines never change a probability directly.
+
+**First test.** Give a reader the September 13 headline and the pre-debate poll. They should be able to explain why it tells us nothing about reactions to the debate, find the first qualifying survey when it arrives, and check whether any forecast used it.
