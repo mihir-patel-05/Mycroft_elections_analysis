@@ -109,6 +109,9 @@
     },
     "get-uri": {
       "basic-ftp": "^6.2.1"
+    },
+    "@sentry/bundler-plugins": {
+      "glob": "^15.0.14"
     }
   }
 }
